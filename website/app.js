@@ -9,68 +9,11 @@ document.addEventListener("DOMContentLoaded", () => {
   fetchReleases();
 });
 
-let currentScrollAnimation = null;
-
 /**
- * Défilement fluide ultra-réactif sans aucun délai d'attente au clic
+ * Défilement instantané sans délai
  */
 function smoothScrollTo(targetY) {
-  if (currentScrollAnimation) {
-    cancelAnimationFrame(currentScrollAnimation);
-    currentScrollAnimation = null;
-  }
-
-  const startY = window.scrollY || window.pageYOffset || 0;
-  const distance = targetY - startY;
-
-  if (Math.abs(distance) < 2) {
-    window.scrollTo(0, targetY);
-    return;
-  }
-
-  // Durée réactive et équilibrée selon la distance (entre 180ms et 360ms max)
-  const duration = Math.min(360, Math.max(180, Math.abs(distance) * 0.1));
-  let startTime = null;
-
-  // Easing easeOutCubic : départ immédiat à pleine vitesse puis décélération soyeuse
-  const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
-
-  const stopOnInteraction = () => {
-    if (currentScrollAnimation) {
-      cancelAnimationFrame(currentScrollAnimation);
-      currentScrollAnimation = null;
-    }
-    window.removeEventListener("wheel", stopOnInteraction);
-    window.removeEventListener("touchstart", stopOnInteraction);
-  };
-
-  window.addEventListener("wheel", stopOnInteraction, { passive: true, once: true });
-  window.addEventListener("touchstart", stopOnInteraction, { passive: true, once: true });
-
-  function step(currentTime) {
-    if (startTime === null) {
-      // Démarre avec 16ms d'avance pour éviter tout frame mort ou valeur négative au 1er tick
-      startTime = currentTime - 16;
-    }
-    const elapsed = Math.max(0, currentTime - startTime);
-    const progress = Math.min(elapsed / duration, 1);
-    const ease = easeOutCubic(progress);
-
-    window.scrollTo(0, startY + distance * ease);
-
-    if (progress < 1) {
-      currentScrollAnimation = requestAnimationFrame(step);
-    } else {
-      currentScrollAnimation = null;
-      window.scrollTo(0, targetY);
-      window.removeEventListener("wheel", stopOnInteraction);
-      window.removeEventListener("touchstart", stopOnInteraction);
-    }
-  }
-
-  // Impulsion initiale immédiate dès le clic (sans attendre la prochaine frame)
-  window.scrollTo(0, startY + distance * easeOutCubic(16 / duration));
-  currentScrollAnimation = requestAnimationFrame(step);
+  window.scrollTo(0, targetY);
 }
 
 /**
