@@ -1,8 +1,14 @@
 const net = require('net');
+const http = require('http');
+const dgram = require('dgram');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const configService = require('./config-service');
+
+const CUBIRIUM_DOMAIN = 'cubirium.fr';
+const DEFAULT_CUBIRIUM_HOST = '141.253.126.241';
+const DEFAULT_CUBIRIUM_PORT = 80;
 
 class TunnelService {
   constructor() {
@@ -10,10 +16,20 @@ class TunnelService {
     this.publicAddress = null;
     this.activePort = null;
     this.preferredPort = null;
-    this.tunnelProvider = 'bore';
+    this.tunnelProvider = 'cubirium';
     this.tunnelAuthToken = '';
-    this.relayHost = 'bore.pub';
-    this.relayControlPort = 7835;
+    this.relayHost = DEFAULT_CUBIRIUM_HOST;
+    this.relayControlPort = DEFAULT_CUBIRIUM_PORT;
+    this.customDomainPrefix = '';
+    this.domainClaimed = false;
+    this.tunnelClientId = '';
+    this.tunnelOwnerToken = '';
+    this.bedrockActive = false;
+    this.bedrockPort = null;
+    this.localBedrockPort = 19132;
+    this.udpPeers = new Map(); // peer -> { socket, lastSeen }
+    this.udpCleanupTimer = null;
+
     this.controlSocket = null;
     this.localPort = 25565;
     this.activeSockets = new Set();
@@ -41,34 +57,35 @@ class TunnelService {
     this.logPath = path.join(baseDir, 'logs/tunnel.log');
     this.cachePath = path.join(baseDir, 'logs/tunnel-address.json');
 
-    this.publicAddress = this.loadCachedAddress();
-    if (this.publicAddress) {
-      const parts = this.publicAddress.split(':');
+    this.reloadConfig();
+
+    const cached = this.loadCachedAddress();
+    if (this.tunnelProvider === 'cubirium') {
+      if (this.customDomainPrefix) {
+        this.publicAddress = `${this.customDomainPrefix}.${CUBIRIUM_DOMAIN}`;
+      }
+    } else if (cached) {
+      this.publicAddress = cached;
+      const parts = cached.split(':');
       if (parts.length === 2) {
         const p = parseInt(parts[1], 10);
         if (p > 0) this.preferredPort = p;
       }
     }
-
-    this.reloadConfig();
   }
 
   reloadConfig() {
     try {
       const cfg = configService.getSettings();
       if (cfg) {
-        if (cfg.tunnelProvider) {
-          this.tunnelProvider = cfg.tunnelProvider;
-        }
-        if (cfg.tunnelRelayHost) {
-          this.relayHost = cfg.tunnelRelayHost.trim();
-        }
-        if (cfg.tunnelRelayPort) {
-          this.relayControlPort = parseInt(cfg.tunnelRelayPort, 10) || 7835;
-        }
-        if (cfg.tunnelAuthToken !== undefined) {
-          this.tunnelAuthToken = String(cfg.tunnelAuthToken).trim();
-        }
+        this.tunnelProvider = cfg.tunnelProvider || 'cubirium';
+        this.relayHost = (cfg.tunnelRelayHost || DEFAULT_CUBIRIUM_HOST).trim();
+        this.relayControlPort = parseInt(cfg.tunnelRelayPort, 10) || DEFAULT_CUBIRIUM_PORT;
+        this.tunnelAuthToken = cfg.tunnelAuthToken !== undefined ? String(cfg.tunnelAuthToken).trim() : '';
+        this.customDomainPrefix = (cfg.customDomainPrefix || '').trim().toLowerCase();
+        this.domainClaimed = Boolean(cfg.domainClaimed && this.customDomainPrefix);
+        this.tunnelClientId = cfg.tunnelClientId || '';
+        this.tunnelOwnerToken = cfg.tunnelOwnerToken || '';
       }
     } catch (_) {}
   }
@@ -112,13 +129,140 @@ class TunnelService {
     } catch (_) {}
   }
 
+  // ============================================================================
+  // Cubirium Registry API Client (check / generate / claim)
+  // ============================================================================
+  _relayApiRequest(method, apiPath, bodyObj = null) {
+    this.reloadConfig();
+    const host = this.tunnelProvider === 'cubirium' ? (this.relayHost || DEFAULT_CUBIRIUM_HOST) : DEFAULT_CUBIRIUM_HOST;
+    const port = this.tunnelProvider === 'cubirium' ? (this.relayControlPort || DEFAULT_CUBIRIUM_PORT) : DEFAULT_CUBIRIUM_PORT;
+
+    return new Promise((resolve, reject) => {
+      const payload = bodyObj ? Buffer.from(JSON.stringify(bodyObj), 'utf8') : null;
+      const headers = {
+        Host: host,
+        Accept: 'application/json'
+      };
+      if (payload) {
+        headers['Content-Type'] = 'application/json';
+        headers['Content-Length'] = payload.length;
+      }
+
+      const req = http.request({
+        hostname: host,
+        port,
+        path: apiPath,
+        method,
+        headers,
+        timeout: 8000
+      }, (res) => {
+        const chunks = [];
+        res.on('data', (c) => chunks.push(c));
+        res.on('end', () => {
+          const text = Buffer.concat(chunks).toString('utf8');
+          let json = {};
+          try { json = text ? JSON.parse(text) : {}; } catch (_) {}
+          resolve({ status: res.statusCode || 500, data: json });
+        });
+      });
+
+      req.on('timeout', () => {
+        req.destroy(new Error('Délai dépassé lors de la connexion au registre Cubirium.'));
+      });
+      req.on('error', (err) => reject(err));
+      if (payload) req.write(payload);
+      req.end();
+    });
+  }
+
+  async checkSubdomain(subdomain) {
+    this.reloadConfig();
+    const q = encodeURIComponent(String(subdomain || '').trim().toLowerCase());
+    const cid = encodeURIComponent(this.tunnelClientId || '');
+    const res = await this._relayApiRequest('GET', `/api/cubirium/check?subdomain=${q}&clientId=${cid}`);
+    if (res.status >= 400) {
+      throw new Error(res.data.error || 'Erreur lors de la vérification de l\'adresse.');
+    }
+    return res.data;
+  }
+
+  async generateSubdomain() {
+    const res = await this._relayApiRequest('GET', '/api/cubirium/generate');
+    if (res.status >= 400) {
+      throw new Error(res.data.error || 'Impossible de générer une adresse unique.');
+    }
+    return res.data;
+  }
+
+  async claimSubdomain(subdomain, options = {}) {
+    this.reloadConfig();
+    const res = await this._relayApiRequest('POST', '/api/cubirium/claim', {
+      subdomain: String(subdomain || '').trim().toLowerCase(),
+      clientId: this.tunnelClientId,
+      ownerToken: this.tunnelOwnerToken,
+      autoGenerate: Boolean(options.autoGenerate)
+    });
+
+    if (res.status >= 400 || !res.data || !res.data.success) {
+      const err = new Error((res.data && res.data.error) || 'Impossible de réserver cette adresse.');
+      err.statusCode = res.status || 400;
+      throw err;
+    }
+
+    const claimedSub = res.data.subdomain;
+    const fullDomain = res.data.fullDomain || `${claimedSub}.${CUBIRIUM_DOMAIN}`;
+    const prevSub = this.customDomainPrefix;
+
+    configService.saveSettings({
+      customDomainPrefix: claimedSub,
+      domainClaimed: true,
+      tunnelProvider: 'cubirium',
+      tunnelRelayHost: this.relayHost || DEFAULT_CUBIRIUM_HOST,
+      tunnelRelayPort: this.relayControlPort || DEFAULT_CUBIRIUM_PORT
+    });
+    this.reloadConfig();
+
+    if (this.status === 'RUNNING' && prevSub && prevSub !== claimedSub) {
+      this.log(`Adresse modifiée (${prevSub}.${CUBIRIUM_DOMAIN} -> ${fullDomain}). Reconnexion du tunnel...`);
+      this.restart(false).catch(() => {});
+    } else if (this.status === 'RUNNING') {
+      this.publicAddress = fullDomain;
+      this.saveCachedAddress(fullDomain);
+      this.emitChange();
+    }
+
+    return {
+      success: true,
+      subdomain: claimedSub,
+      fullDomain,
+      unchanged: Boolean(res.data.unchanged)
+    };
+  }
+
+  async ensureRegisteredSubdomain() {
+    this.reloadConfig();
+    if (this.customDomainPrefix && this.domainClaimed) {
+      return this.customDomainPrefix;
+    }
+    const result = await this.claimSubdomain(this.customDomainPrefix || '', { autoGenerate: true });
+    return result.subdomain;
+  }
+
   getState() {
+    const resolvedAddress = this.publicAddress ||
+      ((this.tunnelProvider === 'cubirium' && this.customDomainPrefix)
+        ? `${this.customDomainPrefix}.${CUBIRIUM_DOMAIN}`
+        : null);
     return {
       status: this.status,
-      publicAddress: this.publicAddress,
+      publicAddress: resolvedAddress,
       activePort: this.activePort,
       relay: this.relayHost,
       provider: this.tunnelProvider,
+      subdomain: this.customDomainPrefix || null,
+      domainClaimed: this.domainClaimed,
+      bedrockActive: this.bedrockActive,
+      bedrockPort: this.bedrockPort,
       connectionsCount: this.activeSockets.size,
       retryAttempts: this.retryAttempts,
       lastLogs: this.lastLogs.slice(-20)
@@ -153,7 +297,67 @@ class TunnelService {
       this.retryTimer = null;
     }
 
+    if (this.tunnelProvider === 'cubirium') {
+      try {
+        await this.ensureRegisteredSubdomain();
+      } catch (err) {
+        this.log(`Impossible de vérifier l'adresse unique : ${err.message}`);
+        if (this.shouldRun) {
+          this.scheduleReconnect();
+        } else {
+          this.status = 'ERROR';
+          this.emitChange();
+        }
+        return this.getState();
+      }
+    }
+
     return this._connect();
+  }
+
+  _openUpgradeSocket(host, port, onUpgraded, onError) {
+    const sock = net.connect({ host, port });
+    sock.setNoDelay(true);
+    let headerBuf = Buffer.alloc(0);
+    let upgraded = false;
+
+    const onData = (chunk) => {
+      if (upgraded) return;
+      headerBuf = Buffer.concat([headerBuf, chunk]);
+      const sepIdx = headerBuf.indexOf('\r\n\r\n');
+      if (sepIdx === -1) {
+        if (headerBuf.length > 8192) {
+          sock.destroy(new Error('Invalid HTTP upgrade response'));
+        }
+        return;
+      }
+      const headStr = headerBuf.slice(0, sepIdx).toString('utf8');
+      const rest = headerBuf.slice(sepIdx + 4);
+      if (!headStr.startsWith('HTTP/1.1 101')) {
+        sock.destroy(new Error(`Upgrade refusé par le relais (${headStr.split('\r\n')[0]})`));
+        return;
+      }
+      upgraded = true;
+      sock.removeListener('data', onData);
+      // Mettre en pause immédiatement après le 101 pour ne perdre aucun octet avant le pipe/handler
+      sock.pause();
+      onUpgraded(sock, rest);
+    };
+
+    sock.on('connect', () => {
+      sock.write(
+        'GET /_cubirium_tunnel HTTP/1.1\r\n' +
+        `Host: ${host}\r\n` +
+        'Upgrade: cubirium-tunnel\r\n' +
+        'Connection: Upgrade\r\n' +
+        '\r\n'
+      );
+    });
+    sock.on('data', onData);
+    sock.on('error', (err) => {
+      if (!upgraded && typeof onError === 'function') onError(err);
+    });
+    return sock;
   }
 
   _connect() {
@@ -181,9 +385,14 @@ class TunnelService {
     this.status = this.retryAttempts > 0 ? 'RECONNECTING' : 'STARTING';
     this.emitChange();
 
-    const targetPort = this.preferredPort || 0;
-    const portDesc = targetPort > 0 ? ` (demande port ${targetPort})` : '';
-    this.log(`Connexion au relais ${this.relayHost}:${this.relayControlPort} pour le port local ${this.localPort}${portDesc}...`);
+    const isCubirium = this.tunnelProvider === 'cubirium';
+    if (isCubirium) {
+      this.log(`Connexion au relais Cubirium pour ${this.customDomainPrefix}.${CUBIRIUM_DOMAIN} (port local ${this.localPort})...`);
+    } else {
+      const targetPort = this.preferredPort || 0;
+      const portDesc = targetPort > 0 ? ` (demande port ${targetPort})` : '';
+      this.log(`Connexion au relais ${this.relayHost}:${this.relayControlPort} pour le port local ${this.localPort}${portDesc}...`);
+    }
 
     return new Promise((resolve) => {
       let settled = false;
@@ -198,52 +407,41 @@ class TunnelService {
         }
       };
 
-      try {
-        const control = net.connect({
-          host: this.relayHost,
-          port: this.relayControlPort
-        });
+      const attachControlHandlers = (control, initialRest = Buffer.alloc(0)) => {
+        if (this.connectTimeoutTimer) {
+          clearTimeout(this.connectTimeoutTimer);
+          this.connectTimeoutTimer = null;
+        }
+        control.setTimeout(0);
+        control.setKeepAlive(true, 10000);
+        this.lastActivityTime = Date.now();
+        this.log('Liaison de contrôle établie.');
 
-        this.controlSocket = control;
-        control.setNoDelay(true);
-
-        // Timeout uniquement pendant la poignée de main initiale (10s)
-        this.connectTimeoutTimer = setTimeout(() => {
-          this.log('Délai d\'attente de connexion dépassé (10s)');
-          try {
-            control.destroy(new Error('Connection timeout'));
-          } catch (_) {}
-        }, 10000);
-
-        control.on('connect', () => {
-          if (this.connectTimeoutTimer) {
-            clearTimeout(this.connectTimeoutTimer);
-            this.connectTimeoutTimer = null;
-          }
-
-          // Désactiver tout timeout d'inactivité Socket.setTimeout
-          // afin d'empêcher les déconnexions prématurées au repos
-          control.setTimeout(0);
-          control.setKeepAlive(true, 10000);
-
-          this.lastActivityTime = Date.now();
-          this.log('Liaison de contrôle établie. Demande d\'attribution de port...');
-
-          try {
-            const helloPayload = { Hello: targetPort };
+        try {
+          if (isCubirium) {
+            control.write(JSON.stringify({
+              Hello: 0,
+              subdomain: this.customDomainPrefix,
+              clientId: this.tunnelClientId,
+              ownerToken: this.tunnelOwnerToken,
+              bedrock: true
+            }) + '\0');
+          } else {
+            const helloPayload = { Hello: this.preferredPort || 0 };
             if (this.tunnelAuthToken) {
               helloPayload.auth = this.tunnelAuthToken;
               helloPayload.token = this.tunnelAuthToken;
             }
             control.write(JSON.stringify(helloPayload) + '\0');
-          } catch (err) {
-            this.log(`Échec d'envoi du message Hello : ${err.message}`);
-            finish(this.getState());
           }
-        });
+        } catch (err) {
+          this.log(`Échec d'envoi du message Hello : ${err.message}`);
+          finish(this.getState());
+          return;
+        }
 
         let rxBuffer = '';
-        control.on('data', (chunk) => {
+        const processChunk = (chunk) => {
           this.lastActivityTime = Date.now();
           rxBuffer += chunk.toString('utf8');
           const frames = rxBuffer.split('\0');
@@ -255,11 +453,46 @@ class TunnelService {
             try {
               const msg = JSON.parse(trimmed);
               this.handleServerMessage(msg, control, finish);
-            } catch (parseErr) {
-              this.log(`Message serveur invalide : ${trimmed}`);
+            } catch (_) {
+              this.log(`Message serveur invalide : ${trimmed.slice(0, 120)}`);
             }
           }
-        });
+        };
+
+        control.on('data', processChunk);
+        control.resume();
+        if (initialRest && initialRest.length > 0) {
+          processChunk(initialRest);
+        }
+      };
+
+      try {
+        let control;
+        if (isCubirium) {
+          control = this._openUpgradeSocket(
+            this.relayHost,
+            this.relayControlPort,
+            (sock, rest) => attachControlHandlers(sock, rest),
+            (err) => {
+              this.log(`Erreur de connexion au relais Cubirium : ${err.message}`);
+              finish(this.getState());
+            }
+          );
+        } else {
+          control = net.connect({
+            host: this.relayHost,
+            port: this.relayControlPort
+          });
+          control.setNoDelay(true);
+          control.on('connect', () => attachControlHandlers(control));
+        }
+
+        this.controlSocket = control;
+
+        this.connectTimeoutTimer = setTimeout(() => {
+          this.log('Délai d\'attente de connexion dépassé (10s)');
+          try { control.destroy(new Error('Connection timeout')); } catch (_) {}
+        }, 10000);
 
         control.on('error', (err) => {
           this.log(`Erreur du socket de contrôle : ${err.message}`);
@@ -269,6 +502,7 @@ class TunnelService {
         control.on('close', (hadError) => {
           this.log(`Connexion de contrôle fermée${hadError ? ' avec erreur' : ''}`);
           this.cleanupSockets();
+          this.cleanupUdpPeers();
           if (this.watchdogTimer) {
             clearInterval(this.watchdogTimer);
             this.watchdogTimer = null;
@@ -282,11 +516,12 @@ class TunnelService {
             this.scheduleReconnect();
           } else {
             this.status = 'STOPPED';
+            this.bedrockActive = false;
+            this.bedrockPort = null;
             this.emitChange();
           }
           finish(this.getState());
         });
-
       } catch (err) {
         this.log(`Exception lors de la connexion : ${err.message}`);
         if (this.shouldRun) {
@@ -301,7 +536,6 @@ class TunnelService {
   }
 
   handleServerMessage(msg, control, onReady) {
-    // 1. Heartbeats standard Bore et pings/pongs personnalisés
     if (typeof msg === 'string') {
       if (msg === 'Heartbeat' || msg === 'pong') {
         this.lastActivityTime = Date.now();
@@ -326,15 +560,26 @@ class TunnelService {
         return;
       }
 
+      if (msg.UdpIn && this.tunnelProvider === 'cubirium') {
+        this.handleIncomingUdp(msg.UdpIn, control);
+        return;
+      }
+
       if (msg.Hello !== undefined || msg.port !== undefined) {
         const assignedPort = msg.Hello !== undefined ? msg.Hello : msg.port;
         this.activePort = assignedPort;
-        this.preferredPort = assignedPort;
-        this.publicAddress = `${this.relayHost}:${assignedPort}`;
+        if (this.tunnelProvider === 'cubirium') {
+          this.publicAddress = msg.publicAddress || `${this.customDomainPrefix}.${CUBIRIUM_DOMAIN}`;
+          this.bedrockActive = Boolean(msg.bedrockActive);
+          this.bedrockPort = msg.bedrockPort || null;
+        } else {
+          this.preferredPort = assignedPort;
+          this.publicAddress = `${this.relayHost}:${assignedPort}`;
+        }
         this.status = 'RUNNING';
         this.retryAttempts = 0;
         this.saveCachedAddress(this.publicAddress);
-        this.log(`Tunnel public prêt et actif : ${this.publicAddress}`);
+        this.log(`Tunnel public prêt et actif : ${this.publicAddress}${this.bedrockActive ? ` (Bedrock UDP ${this.bedrockPort})` : ''}`);
         this.startWatchdog();
         this.emitChange();
         if (typeof onReady === 'function') onReady(this.getState());
@@ -350,17 +595,75 @@ class TunnelService {
       const errMsg = msg.Error || msg.error;
       if (errMsg) {
         this.log(`Message d'erreur reçu du relais : ${errMsg}`);
-        // Si un port précis a été refusé (ex: déjà occupé), basculer sur n'importe quel port
-        if (this.preferredPort) {
-          this.log(`Port préféré (${this.preferredPort}) refusé ou occupé. Prochaine tentative sur port aléatoire.`);
+        if (this.tunnelProvider !== 'cubirium' && this.preferredPort) {
           this.preferredPort = null;
         }
-        try {
-          control.destroy();
-        } catch (_) {}
+        try { control.destroy(); } catch (_) {}
         return;
       }
     }
+  }
+
+  handleIncomingUdp(udpIn, control) {
+    const peer = String(udpIn.peer || '');
+    const b64 = String(udpIn.data || '');
+    if (!peer || !b64) return;
+
+    let entry = this.udpPeers.get(peer);
+    if (!entry) {
+      const sock = dgram.createSocket('udp4');
+      entry = { socket: sock, lastSeen: Date.now() };
+      this.udpPeers.set(peer, entry);
+
+      sock.on('message', (replyBuf) => {
+        entry.lastSeen = Date.now();
+        if (control && !control.destroyed) {
+          try {
+            control.write(JSON.stringify({
+              UdpOut: { peer, data: replyBuf.toString('base64') }
+            }) + '\0');
+          } catch (_) {}
+        }
+      });
+      sock.on('error', () => {
+        try { sock.close(); } catch (_) {}
+        this.udpPeers.delete(peer);
+      });
+    }
+
+    entry.lastSeen = Date.now();
+    try {
+      const raw = Buffer.from(b64, 'base64');
+      entry.socket.send(raw, this.localBedrockPort, '127.0.0.1');
+    } catch (_) {}
+
+    if (!this.udpCleanupTimer) {
+      this.udpCleanupTimer = setInterval(() => {
+        const now = Date.now();
+        for (const [k, v] of this.udpPeers.entries()) {
+          if (now - v.lastSeen > 60000) {
+            try { v.socket.close(); } catch (_) {}
+            this.udpPeers.delete(k);
+          }
+        }
+        if (this.udpPeers.size === 0 && this.udpCleanupTimer) {
+          clearInterval(this.udpCleanupTimer);
+          this.udpCleanupTimer = null;
+        }
+      }, 30000);
+      this.udpCleanupTimer.unref();
+    }
+  }
+
+  cleanupUdpPeers() {
+    if (this.udpCleanupTimer) {
+      clearInterval(this.udpCleanupTimer);
+      this.udpCleanupTimer = null;
+    }
+    for (const v of this.udpPeers.values()) {
+      try { v.socket.close(); } catch (_) {}
+    }
+    this.udpPeers.clear();
   }
 
   startWatchdog() {
@@ -373,10 +676,8 @@ class TunnelService {
       if (this.status !== 'RUNNING' || !this.shouldRun) return;
 
       const idleMs = Date.now() - this.lastActivityTime;
-
-      // Pour les relais personnalisés (ou non bore.pub), ping actif toutes les 15s
       pingTick++;
-      if (pingTick % 3 === 0 && (this.tunnelProvider === 'custom' || this.relayHost !== 'bore.pub')) {
+      if (pingTick % 3 === 0) {
         if (this.controlSocket && !this.controlSocket.destroyed) {
           try {
             this.controlSocket.write(JSON.stringify({ ping: true }) + '\0');
@@ -384,24 +685,15 @@ class TunnelService {
         }
       }
 
-      // Si 35 secondes s'écoulent sans aucune donnée reçue, la liaison est gelée/perdue
       if (idleMs > 35000) {
         this.log(`Inactivité du relais détectée (${Math.round(idleMs / 1000)}s sans signal). Relance du tunnel...`);
         if (this.controlSocket) {
-          try {
-            this.controlSocket.destroy(new Error('Watchdog inactivity timeout'));
-          } catch (_) {}
+          try { this.controlSocket.destroy(new Error('Watchdog inactivity timeout')); } catch (_) {}
         }
       }
     }, 5000);
   }
 
-  /**
-   * Lorsqu'un joueur externe se connecte sur le relais public,
-   * le serveur nous envoie un identifiant/UUID de connexion.
-   * Nous ouvrons alors une nouvelle connexion TCP vers le port de contrôle,
-   * envoyons { Accept: uuid }\0, et la branchons directement sur le serveur Minecraft local.
-   */
   spawnProxyStream(connId) {
     let relayStream = null;
     let localStream = null;
@@ -420,47 +712,59 @@ class TunnelService {
       }
     };
 
-    try {
-      relayStream = net.connect({
-        host: this.relayHost,
-        port: this.relayControlPort
+    const onRelayReady = (sock, initialRest = Buffer.alloc(0)) => {
+      localStream = net.connect({
+        host: '127.0.0.1',
+        port: this.localPort
       });
 
-      this.activeSockets.add(relayStream);
-      relayStream.setNoDelay(true);
-      relayStream.setKeepAlive(true, 10000);
+      this.activeSockets.add(localStream);
+      localStream.setNoDelay(true);
+      localStream.setKeepAlive(true, 10000);
 
-      relayStream.on('connect', () => {
+      localStream.on('connect', () => {
         try {
           const acceptPayload = { Accept: connId };
-          if (this.tunnelAuthToken) {
+          if (this.tunnelProvider !== 'cubirium' && this.tunnelAuthToken) {
             acceptPayload.auth = this.tunnelAuthToken;
             acceptPayload.token = this.tunnelAuthToken;
           }
-          relayStream.write(JSON.stringify(acceptPayload) + '\0');
+          sock.write(JSON.stringify(acceptPayload) + '\0');
         } catch (_) {
           cleanup();
           return;
         }
-
-        localStream = net.connect({
-          host: '127.0.0.1',
-          port: this.localPort
-        });
-
-        this.activeSockets.add(localStream);
-        localStream.setNoDelay(true);
-        localStream.setKeepAlive(true, 10000);
-
-        localStream.on('connect', () => {
-          relayStream.pipe(localStream);
-          localStream.pipe(relayStream);
-        });
-
-        localStream.on('error', () => cleanup());
-        localStream.on('close', () => cleanup());
+        if (initialRest && initialRest.length > 0) {
+          localStream.write(initialRest);
+        }
+        sock.pipe(localStream);
+        localStream.pipe(sock);
+        sock.resume();
       });
 
+      localStream.on('error', () => cleanup());
+      localStream.on('close', () => cleanup());
+    };
+
+    try {
+      if (this.tunnelProvider === 'cubirium') {
+        relayStream = this._openUpgradeSocket(
+          this.relayHost,
+          this.relayControlPort,
+          (sock, rest) => onRelayReady(sock, rest),
+          () => cleanup()
+        );
+      } else {
+        relayStream = net.connect({
+          host: this.relayHost,
+          port: this.relayControlPort
+        });
+        relayStream.setNoDelay(true);
+        relayStream.setKeepAlive(true, 10000);
+        relayStream.on('connect', () => onRelayReady(relayStream));
+      }
+
+      this.activeSockets.add(relayStream);
       relayStream.on('error', () => cleanup());
       relayStream.on('close', () => cleanup());
     } catch (_) {
@@ -480,13 +784,10 @@ class TunnelService {
     this.status = 'RECONNECTING';
     this.emitChange();
 
-    // Après 3 échecs consécutifs avec un port préféré, abandonner pour tenter un nouveau port
-    if (this.retryAttempts >= 3 && this.preferredPort) {
-      this.log(`Échecs répétés : abandon du port préféré ${this.preferredPort} pour tenter une nouvelle attribution.`);
+    if (this.tunnelProvider !== 'cubirium' && this.retryAttempts >= 3 && this.preferredPort) {
       this.preferredPort = null;
     }
 
-    // Backoff exponentiel plafonné à 15s max (tentatives continues et infinies tant que Minecraft tourne)
     const delay = Math.min(1500 * Math.pow(1.35, Math.min(this.retryAttempts - 1, 8)), 15000);
     this.log(`Tentative de reconnexion dans ${Math.round(delay / 1000)}s (essai ${this.retryAttempts})...`);
 
@@ -500,16 +801,11 @@ class TunnelService {
 
   cleanupSockets() {
     for (const socket of this.activeSockets) {
-      try {
-        socket.destroy();
-      } catch (_) {}
+      try { socket.destroy(); } catch (_) {}
     }
     this.activeSockets.clear();
   }
 
-  /**
-   * Arrête le tunnel
-   */
   async stop() {
     this.shouldRun = false;
     this.preferredPort = null;
@@ -529,8 +825,12 @@ class TunnelService {
 
     this.retryAttempts = 0;
     this.status = 'STOPPED';
-    this.publicAddress = null;
+    this.publicAddress = (this.tunnelProvider === 'cubirium' && this.customDomainPrefix)
+      ? `${this.customDomainPrefix}.${CUBIRIUM_DOMAIN}`
+      : null;
     this.activePort = null;
+    this.bedrockActive = false;
+    this.bedrockPort = null;
 
     if (this.controlSocket) {
       try {
@@ -541,6 +841,7 @@ class TunnelService {
     }
 
     this.cleanupSockets();
+    this.cleanupUdpPeers();
     this.clearCachedAddress();
     this.log('Tunnel arrêté proprement.');
     this.emitChange();
@@ -548,12 +849,9 @@ class TunnelService {
     return this.getState();
   }
 
-  /**
-   * Redémarre le tunnel (avec option pour forcer une nouvelle adresse IP/port)
-   */
   async restart(forceNewPort = false) {
-    this.log(`Redémarrage manuel du tunnel demandé${forceNewPort ? ' (nouveau port forcé)' : ''}...`);
-    if (forceNewPort) {
+    this.log(`Redémarrage manuel du tunnel demandé...`);
+    if (forceNewPort && this.tunnelProvider !== 'cubirium') {
       this.preferredPort = null;
       this.clearCachedAddress();
     }

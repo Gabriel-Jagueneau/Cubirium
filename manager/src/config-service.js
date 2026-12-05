@@ -2,6 +2,7 @@
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const crypto = require('crypto');
 
 const isWin = process.platform === 'win32';
 const isBundled = __dirname.includes('.app/Contents') || process.env.APP_BUNDLED === 'true';
@@ -186,11 +187,29 @@ const DEFAULT_CONFIG = {
   defaultSimulationDistance: 4,
   defaultGamemode: 'survival',
   defaultDifficulty: 'normal',
-  tunnelProvider: 'bore',
-  tunnelRelayHost: 'bore.pub',
-  tunnelRelayPort: 7835,
-  tunnelAuthToken: ''
+  maxLogLines: 1000,
+  tunnelProvider: 'cubirium',
+  tunnelRelayHost: '141.253.126.241',
+  tunnelRelayPort: 80,
+  tunnelAuthToken: '',
+  customDomainPrefix: '',
+  domainClaimed: false,
+  tunnelClientId: '',
+  tunnelOwnerToken: ''
 };
+
+function ensureClientIdentity(cfg) {
+  let changed = false;
+  if (!cfg.tunnelClientId || typeof cfg.tunnelClientId !== 'string' || cfg.tunnelClientId.length < 32) {
+    cfg.tunnelClientId = crypto.randomUUID();
+    changed = true;
+  }
+  if (!cfg.tunnelOwnerToken || typeof cfg.tunnelOwnerToken !== 'string' || cfg.tunnelOwnerToken.length < 32) {
+    cfg.tunnelOwnerToken = crypto.randomBytes(32).toString('hex');
+    changed = true;
+  }
+  return changed;
+}
 
 function getSettings() {
   const realSystemDownloads = getRealSystemDownloadsDir();
@@ -212,6 +231,11 @@ function getSettings() {
         needsAutoFix = true;
       }
 
+      const isLegacyBore = !data.tunnelProvider || data.tunnelProvider === 'bore' || data.tunnelRelayHost === 'bore.pub';
+      if (isLegacyBore) {
+        needsAutoFix = true;
+      }
+
       const settings = {
         ...DEFAULT_CONFIG,
         ...data,
@@ -220,11 +244,20 @@ function getSettings() {
         defaultSimulationDistance: parseInt(data.defaultSimulationDistance, 10) || DEFAULT_CONFIG.defaultSimulationDistance,
         defaultGamemode: data.defaultGamemode || DEFAULT_CONFIG.defaultGamemode,
         defaultDifficulty: data.defaultDifficulty || DEFAULT_CONFIG.defaultDifficulty,
-        tunnelProvider: (data.tunnelProvider === 'custom') ? 'custom' : DEFAULT_CONFIG.tunnelProvider,
-        tunnelRelayHost: data.tunnelRelayHost ? data.tunnelRelayHost.trim() : DEFAULT_CONFIG.tunnelRelayHost,
-        tunnelRelayPort: parseInt(data.tunnelRelayPort, 10) || DEFAULT_CONFIG.tunnelRelayPort,
-        tunnelAuthToken: data.tunnelAuthToken !== undefined ? String(data.tunnelAuthToken).trim() : DEFAULT_CONFIG.tunnelAuthToken
+        maxLogLines: Math.min(10000, Math.max(100, parseInt(data.maxLogLines, 10) || DEFAULT_CONFIG.maxLogLines)),
+        tunnelProvider: isLegacyBore ? 'cubirium' : (data.tunnelProvider === 'custom' ? 'custom' : 'cubirium'),
+        tunnelRelayHost: isLegacyBore ? DEFAULT_CONFIG.tunnelRelayHost : (data.tunnelRelayHost ? data.tunnelRelayHost.trim() : DEFAULT_CONFIG.tunnelRelayHost),
+        tunnelRelayPort: isLegacyBore ? DEFAULT_CONFIG.tunnelRelayPort : (parseInt(data.tunnelRelayPort, 10) || DEFAULT_CONFIG.tunnelRelayPort),
+        tunnelAuthToken: data.tunnelAuthToken !== undefined ? String(data.tunnelAuthToken).trim() : DEFAULT_CONFIG.tunnelAuthToken,
+        customDomainPrefix: typeof data.customDomainPrefix === 'string' && data.customDomainPrefix !== 'lesMondesAvecMesPotes'
+          ? data.customDomainPrefix.trim().toLowerCase()
+          : '',
+        domainClaimed: Boolean(data.domainClaimed && data.customDomainPrefix && data.customDomainPrefix !== 'lesMondesAvecMesPotes')
       };
+
+      if (ensureClientIdentity(settings)) {
+        needsAutoFix = true;
+      }
 
       if (needsAutoFix) {
         try {
@@ -243,6 +276,7 @@ function getSettings() {
     ...DEFAULT_CONFIG,
     downloadPath: realSystemDownloads
   };
+  ensureClientIdentity(initialSettings);
   try {
     const parentDir = path.dirname(CONFIG_PATH);
     if (!fs.existsSync(parentDir)) {
@@ -255,10 +289,15 @@ function getSettings() {
 
 function saveSettings(newSettings) {
   const current = getSettings();
+  const safeNew = { ...newSettings };
+  // Never allow client UI payloads to overwrite cryptographic ownership credentials
+  delete safeNew.tunnelClientId;
+  delete safeNew.tunnelOwnerToken;
   const updated = {
     ...current,
-    ...newSettings
+    ...safeNew
   };
+  ensureClientIdentity(updated);
 
   // Normalisation du dossier d'export
   if (updated.downloadPath && typeof updated.downloadPath === 'string') {
@@ -281,8 +320,9 @@ function saveSettings(newSettings) {
 
   updated.defaultViewDistance = Math.min(32, Math.max(2, parseInt(updated.defaultViewDistance, 10) || 12));
   updated.defaultSimulationDistance = Math.min(32, Math.max(2, parseInt(updated.defaultSimulationDistance, 10) || 4));
+  updated.maxLogLines = Math.min(10000, Math.max(100, parseInt(updated.maxLogLines, 10) || DEFAULT_CONFIG.maxLogLines));
   if (updated.tunnelProvider) {
-    updated.tunnelProvider = updated.tunnelProvider === 'custom' ? 'custom' : 'bore';
+    updated.tunnelProvider = updated.tunnelProvider === 'custom' ? 'custom' : (updated.tunnelProvider === 'bore' ? 'bore' : 'cubirium');
   }
   if (updated.tunnelRelayHost) {
     updated.tunnelRelayHost = updated.tunnelRelayHost.trim();
@@ -292,6 +332,9 @@ function saveSettings(newSettings) {
   }
   if (updated.tunnelAuthToken !== undefined) {
     updated.tunnelAuthToken = String(updated.tunnelAuthToken).trim();
+  }
+  if (typeof updated.customDomainPrefix === 'string') {
+    updated.customDomainPrefix = updated.customDomainPrefix.trim().toLowerCase().replace(/\.cubirium\.fr$/i, '');
   }
 
   try {

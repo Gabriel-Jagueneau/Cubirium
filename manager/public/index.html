@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Cubirium</title>
   <link rel="icon" type="image/png" href="/assets/favicon.png?v=5">
-  <link rel="stylesheet" href="styles.css?v=1.5.5">
+  <link rel="stylesheet" href="styles.css?v=1.6.0">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link
@@ -231,26 +231,16 @@
                 onclick="copyTunnelShareIp(); event.stopPropagation();" title="Copier l'adresse IP">
                 Copier l'IP
               </button>
-              <button type="button" class="btn-copy-tunnel btn-restart-tunnel" id="btnRestartTunnel"
-                onclick="restartTunnelManual(event); event.stopPropagation();"
-                title="Reconnexion rapide / Actualiser le tunnel" style="padding: 0 7px; margin-left: 2px;">
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-                  stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67" />
-                </svg>
-              </button>
             </div>
-            <button class="btn-primary-small" id="btnLaunchViewedWorld" style="display: none;">
+            <button class="btn-primary-small" id="btnLaunchViewedWorld" style="display: none; flex-shrink: 0; white-space: nowrap;">
               <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
                 <polygon points="5 3 19 12 5 21 5 3"></polygon>
               </svg>
               Lancer ce monde
             </button>
-            <button class="btn-danger" id="btnStopActiveServer" style="display: none;">
+            <button class="btn-danger" id="btnStopActiveServer" style="display: none; flex-shrink: 0; white-space: nowrap;">
               Arrêter le Serveur
             </button>
-            <button class="btn-small btn-clear-console" id="btnClearConsole" title="Effacer les logs de ce monde"
-              style="display: none;">Effacer</button>
           </div>
         </div>
 
@@ -420,56 +410,9 @@
                   </span>
                 </div>
                 <p class="crossplay-banner-desc">
-                  Vos amis sur consoles et smartphones peuvent vous rejoindre sans compte Java. Le serveur écoute
-                  simultanément les connexions Java (TCP 25565) et Bedrock (UDP 19132).
+                  Vos amis sur PC, mobile et console se connectent simplement avec votre adresse
+                  <strong>cubirium.fr</strong> (port <code>25565</code> sur Java et Bedrock).
                 </p>
-
-                <button type="button" class="crossplay-guide-toggle" id="btnToggleCrossplayGuide">
-                  <span class="guide-toggle-text">Guide de connexion détaillé</span>
-                  <svg class="guide-toggle-icon" width="12" height="12" viewBox="0 0 24 24" fill="none"
-                    stroke="currentColor" stroke-width="2.4">
-                    <polyline points="6 9 12 15 18 9"></polyline>
-                  </svg>
-                </button>
-
-                <div class="crossplay-guide-drawer" id="crossplayGuideDrawer">
-                  <div class="crossplay-guide-steps">
-                    <div class="guide-step-item">
-                      <div class="guide-step-badge">1</div>
-                      <div class="guide-step-body">
-                        <strong class="guide-step-title">Joueurs PC, Mac &amp; Linux (Java Edition)</strong>
-                        <p class="guide-step-text">Dans <em>Multijoueur &gt; Nouveau serveur</em>, saisissez l'adresse
-                          de connexion générée par Cubirium. Port par défaut : <code>25565</code>.</p>
-                      </div>
-                    </div>
-                    <div class="guide-step-item">
-                      <div class="guide-step-badge">2</div>
-                      <div class="guide-step-body">
-                        <strong class="guide-step-title">Joueurs Mobiles &amp; Windows (Bedrock Edition)</strong>
-                        <p class="guide-step-text">Dans <em>Jouer &gt; Onglet Serveurs &gt; Ajouter un serveur</em>,
-                          entrez l'adresse avec le port Bedrock : <code>19132</code> (ou le port public attribué). Aucun
-                          compte Java n'est nécessaire.</p>
-                      </div>
-                    </div>
-                    <div class="guide-step-item">
-                      <div class="guide-step-badge">3</div>
-                      <div class="guide-step-body">
-                        <strong class="guide-step-title">Joueurs Consoles (Xbox, PlayStation, Nintendo Switch)</strong>
-                        <p class="guide-step-text">Rejoignez via la liste d'amis de l'hôte ou via un relais
-                          communautaire (ex: <em>BedrockConnect</em>) dans les paramètres réseau de la console.</p>
-                      </div>
-                    </div>
-                    <div class="guide-step-item">
-                      <div class="guide-step-badge">4</div>
-                      <div class="guide-step-body">
-                        <strong class="guide-step-title">Multijoueur en ligne automatique</strong>
-                        <p class="guide-step-text">Dès le lancement du serveur, Cubirium établit un lien public direct
-                          et sécurisé. Vos amis peuvent vous rejoindre immédiatement, sans aucune ouverture de port ni
-                          manipulation sur votre box Internet.</p>
-                      </div>
-                    </div>
-                  </div>
-                </div>
               </div>
 
               <div class="form-group-checkbox">
@@ -989,6 +932,105 @@
         <div class="modal-footer">
           <button type="button" class="btn-secondary" id="btnCancelProps">Annuler</button>
           <button type="button" class="btn-primary" id="btnSaveProps">Enregistrer</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Migrate Minecraft Version Modal (2 étapes) -->
+    <div class="modal-backdrop" id="migrateVersionModal" style="display: none; z-index: 1120;">
+      <div class="modal-card modal-large">
+        <div class="modal-header">
+          <div class="modal-title-wrap">
+            <h3 id="migrateModalTitle">Migrer la version Minecraft</h3>
+            <span class="sub-brand" id="migrateModalSub">Étape 1 / 2 — Sauvegarde &amp; version cible</span>
+          </div>
+          <button type="button" class="btn-close" id="btnCloseMigrateModal" onclick="closeMigrateVersionModal()"
+            title="Fermer">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+          </button>
+        </div>
+
+        <!-- Étape 1 : Sauvegarde préalable et choix de la version -->
+        <div id="migrateStep1" class="modal-content" style="display: flex; flex-direction: column; gap: 14px;">
+          <div class="repair-warning-box">
+            <div class="repair-warning-icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+                stroke-linecap="round" stroke-linejoin="round">
+                <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z">
+                </path>
+                <line x1="12" y1="9" x2="12" y2="13"></line>
+                <line x1="12" y1="17" x2="12.01" y2="17"></line>
+              </svg>
+            </div>
+            <div class="repair-warning-text">
+              <strong>Sauvegarde préalable recommandée</strong>
+              <p>La migration met à jour les fichiers du serveur tout en conservant votre monde et vos réglages.
+                Une sauvegarde stockée dans l'application vous permettra de restaurer votre monde en un clic en cas de
+                problème.</p>
+            </div>
+          </div>
+
+          <div class="form-group" style="margin: 0;">
+            <label for="migrateTargetVersion">Version Minecraft cible</label>
+            <select id="migrateTargetVersion" class="option-select" style="width: 100%;"></select>
+          </div>
+
+          <div class="repair-backup-row">
+            <div class="repair-backup-info" style="display: flex; align-items: center; gap: 8px;">
+              <input type="checkbox" id="migrateAutoBackup" checked />
+              <label for="migrateAutoBackup" style="cursor: pointer;">Sauvegarder automatiquement dans l'app avant la
+                migration</label>
+            </div>
+            <button type="button" class="btn-secondary" id="btnBackupBeforeMigrate"
+              onclick="backupWorldBeforeMigrate()">
+              Sauvegarder maintenant
+            </button>
+          </div>
+          <div id="migrateBackupStatus" class="domain-availability-row" style="display: none; margin-top: 0;"></div>
+
+          <div class="modal-footer" style="padding: 8px 0 0 0;">
+            <button type="button" class="btn-secondary" onclick="closeMigrateVersionModal()">Annuler</button>
+            <button type="button" class="btn-primary" id="btnStartVersionMigrate" onclick="startWorldVersionMigration()">
+              Lancer la migration
+            </button>
+          </div>
+        </div>
+
+        <!-- Étape 2 : Barre de progression & résultat -->
+        <div id="migrateStep2" class="modal-content" style="display: none; flex-direction: column; gap: 14px;">
+          <div class="repair-timeline-header">
+            <span class="timeline-title" id="migrateProgressTitle">Migration en cours...</span>
+            <span class="timeline-eta" id="migrateProgressPct">0%</span>
+          </div>
+
+          <div class="repair-progress-track">
+            <div class="repair-progress-bar" id="migrateProgressBar" style="width: 0%;"></div>
+          </div>
+
+          <div class="repair-action-minibloc" id="migrateActionMinibloc">
+            <span class="minibloc-spinner" id="migrateSpinner"></span>
+            <span class="minibloc-text" id="migrateProgressText">Initialisation de la migration...</span>
+          </div>
+
+          <div id="migrateResultBox" class="repair-diagnosis-box" style="display: none;">
+            <div class="repair-diag-label" id="migrateResultLabel">Statut</div>
+            <div class="repair-diag-text" id="migrateResultText"></div>
+          </div>
+
+          <div class="modal-footer" style="padding: 8px 0 0 0;">
+            <button type="button" class="btn-secondary" id="btnRestoreAfterMigrate" style="display: none;"
+              onclick="restoreWorldFromMigrate()">
+              Restaurer la sauvegarde
+            </button>
+            <button type="button" class="btn-primary" id="btnCloseMigrateAfterDone" style="display: none;"
+              onclick="closeMigrateVersionModal()">
+              Terminer
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -1637,6 +1679,28 @@
             <div class="action-status-box" id="dimResetStatusBox"></div>
           </div>
 
+          <!-- 3b. Migration de Version Minecraft -->
+          <div class="manage-section">
+            <h4 class="manage-section-title">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="23 4 23 10 17 10"></polyline>
+                <polyline points="1 20 1 14 7 14"></polyline>
+                <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+              </svg>
+              Version Minecraft &amp; Migration
+            </h4>
+            <div class="export-box">
+              <div class="export-desc">
+                <strong id="manageWorldVersionDisplay">Version actuelle : -</strong>
+                <p>Changez la version Minecraft de ce monde avec sauvegarde interne préalable.</p>
+              </div>
+              <button type="button" class="btn-secondary" id="btnOpenMigrateVersion"
+                onclick="openMigrateVersionModal()">
+                Migrer de version
+              </button>
+            </div>
+          </div>
+
           <!-- 4. Démarrage Forcé -->
           <div class="manage-section">
             <h4 class="manage-section-title">
@@ -1747,7 +1811,7 @@
                   <polyline points="7 10 12 15 17 10"></polyline>
                   <line x1="12" y1="15" x2="12" y2="3"></line>
                 </svg>
-                <span>Sauvegarder le monde (Exporter)</span>
+                <span>Sauvegarder dans l'app</span>
               </button>
             </div>
           </div>
@@ -1828,6 +1892,10 @@
           <button type="button" class="btn-primary" id="btnStartInteractiveRepair"
             onclick="startInteractiveWorldRepair()">
             Commencer la réparation
+          </button>
+          <button type="button" class="btn-secondary" id="btnRestoreAfterRepair" style="display: none;"
+            onclick="restoreWorldFromRepair()">
+            Restaurer la sauvegarde
           </button>
           <button type="button" class="btn-secondary" id="btnOpenFolderAfterCorrupted" style="display: none;"
             onclick="openWorldFolderFromRepair()">
@@ -1924,10 +1992,14 @@
                     <ellipse cx="12" cy="12" rx="4.5" ry="10"></ellipse>
                   </svg>
                   <input type="text" id="settingsCustomDomainPrefix" class="custom-domain-prefix-input"
-                    placeholder="lesMondesAvecMesPotes" value="lesMondesAvecMesPotes" spellcheck="false"
-                    autocomplete="off" />
+                    placeholder="mon-serveur" value="" maxlength="30" spellcheck="false"
+                    autocomplete="off" oninput="onSettingsDomainInput(this.value)" />
                   <span class="custom-domain-suffix">.cubirium.fr</span>
                 </div>
+                <button type="button" class="btn-primary" id="btnSaveSettingsDomain" onclick="saveSettingsDomain(event)"
+                  title="Enregistrer cette nouvelle adresse" style="display: none;">
+                  <span>Appliquer</span>
+                </button>
                 <button type="button" class="btn-secondary" onclick="copyCustomDomainDemo(event)"
                   title="Copier l'adresse">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -1937,13 +2009,14 @@
                   <span>Copier</span>
                 </button>
               </div>
-              <span class="settings-hint">Partagez cette adresse directe avec vos amis pour leur permettre de se
-                connecter facilement à votre serveur.</span>
+              <div id="settingsDomainStatus" class="domain-availability-row" style="display: none;"></div>
+              <span class="settings-hint">Votre adresse unique sur cubirium.fr. Vous pouvez la modifier à tout moment
+                tant qu'elle n'est pas déjà utilisée par un autre joueur.</span>
             </div>
 
             <!-- Éléments techniques masqués conservant la compatibilité app.js / diagnose.js -->
-            <input type="hidden" id="settingsTunnelRelayHost" value="bore.pub" />
-            <input type="hidden" id="settingsTunnelRelayPort" value="7835" />
+            <input type="hidden" id="settingsTunnelRelayHost" value="141.253.126.241" />
+            <input type="hidden" id="settingsTunnelRelayPort" value="80" />
             <input type="hidden" id="settingsTunnelAuthToken" value="" />
             <button type="button" id="btnToggleTunnelToken" style="display: none;"
               onclick="toggleTunnelTokenVisibility()"></button>
@@ -2038,6 +2111,27 @@
                     <option value="hard">Difficile</option>
                   </select>
                 </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Section Console & Journaux -->
+          <div class="settings-section" style="margin-top: 22px;">
+            <div class="settings-section-header">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="4 17 10 11 4 5"></polyline>
+                <line x1="12" y1="19" x2="20" y2="19"></line>
+              </svg>
+              <h4>Terminal &amp; Journaux</h4>
+            </div>
+            <p class="settings-section-desc">Nombre maximal de lignes conservées dans la console de chaque monde.</p>
+            <div class="settings-path-group" style="margin-top: 14px;">
+              <label for="settingsMaxLogLines" class="settings-field-label">Lignes de logs conservées :</label>
+              <div class="settings-input-with-action">
+                <input type="number" id="settingsMaxLogLines" class="option-input-number" min="100" max="10000"
+                  step="100" value="1000" style="width: 140px;" />
+                <span class="settings-hint" style="margin: 0;">Entre 100 et 10 000 lignes (défaut : 1 000).</span>
               </div>
             </div>
           </div>
@@ -2179,7 +2273,7 @@
               <div class="settings-update-info">
                 <div class="settings-update-title-wrap">
                   <span class="settings-update-title">Version installée</span>
-                  <span class="settings-update-tag" id="settingsCurrentVersionTag">v1.5.0</span>
+                  <span class="settings-update-tag" id="settingsCurrentVersionTag">v1.6.0</span>
                   <button type="button" class="btn-changelog-pill" id="btnShowUpdateNotes"
                     onclick="showCurrentUpdateNotes()" title="Consulter les notes de version et nouveautés">
                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
@@ -2290,7 +2384,7 @@
               <div class="about-hero-text">
                 <div class="about-hero-title-row">
                   <strong class="about-app-name">Cubirium</strong>
-                  <span class="about-version-tag">v1.5.0</span>
+                  <span class="about-version-tag">v1.6.0</span>
                 </div>
                 <span class="about-app-desc">Gestionnaire autonome et hébergement de serveurs Minecraft locaux.</span>
                 <span class="about-author-line">Développé et maintenu par <strong>Gabriel Jagueneau</strong>.</span>
@@ -2614,7 +2708,7 @@
             <span id="welcomeHeaderTitle">Cubirium</span>
           </div>
           <div class="welcome-header-counter">
-            <span class="counter-badge" id="welcomeStepBadge">1 / 2</span>
+            <span class="counter-badge" id="welcomeStepBadge">1 / 3</span>
           </div>
         </div>
 
@@ -2796,7 +2890,72 @@
               </svg>
               <span>Précédent</span>
             </button>
-            <button type="button" class="btn-primary" id="btnConfirmWelcome" onclick="closeWelcomeModal()">
+            <button type="button" class="btn-primary" id="btnWelcomeNextToDomain" onclick="goToWelcomePage(3)">
+              <span>Suivant</span>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+                stroke-linecap="round" stroke-linejoin="round">
+                <line x1="5" y1="12" x2="19" y2="12"></line>
+                <polyline points="12 5 19 12 12 19"></polyline>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Page 3 / 3 : Choix de l'adresse unique *.cubirium.fr -->
+        <div id="welcomePage3" class="welcome-page" style="display: none;">
+          <div class="modal-content welcome-modal-content">
+            <h3 class="welcome-title">Choisissez votre adresse serveur</h3>
+            <p class="welcome-intro">
+              Définissez votre adresse unique sur <strong>cubirium.fr</strong> pour inviter vos amis. Elle est réservée
+              exclusivement à votre installation et peut être modifiée à tout moment dans les paramètres.
+            </p>
+
+            <div class="welcome-domain-box">
+              <label for="welcomeDomainInput" class="settings-field-label">Votre adresse unique :</label>
+              <div class="settings-input-with-action" style="margin-top: 8px;">
+                <div class="settings-input-wrapper custom-domain-field-wrap">
+                  <svg class="settings-input-icon" width="16" height="16" viewBox="0 0 24 24" fill="none"
+                    stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <line x1="2" y1="12" x2="22" y2="12"></line>
+                    <ellipse cx="12" cy="12" rx="4.5" ry="10"></ellipse>
+                  </svg>
+                  <input type="text" id="welcomeDomainInput" class="custom-domain-prefix-input"
+                    placeholder="mon-serveur" maxlength="30" spellcheck="false" autocomplete="off"
+                    oninput="onWelcomeDomainInput(this.value)" />
+                  <span class="custom-domain-suffix">.cubirium.fr</span>
+                </div>
+                <button type="button" class="btn-secondary" id="btnWelcomeGenerateDomain"
+                  onclick="generateWelcomeDomain()" title="Générer une autre adresse unique">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="23 4 23 10 17 10"></polyline>
+                    <polyline points="1 20 1 14 7 14"></polyline>
+                    <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+                  </svg>
+                  <span>Générer</span>
+                </button>
+              </div>
+              <div id="welcomeDomainStatus" class="domain-availability-row is-checking">
+                <span>Vérification de disponibilité...</span>
+              </div>
+              <div class="welcome-domain-rules">
+                3 à 30 caractères : lettres minuscules, chiffres et tirets uniquement. Impossible d'utiliser une adresse
+                déjà réservée par un autre joueur.
+              </div>
+            </div>
+          </div>
+          <div class="modal-footer welcome-modal-footer">
+            <button type="button" class="btn-secondary" onclick="goToWelcomePage(2)">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+                stroke-linecap="round" stroke-linejoin="round">
+                <line x1="19" y1="12" x2="5" y2="12"></line>
+                <polyline points="12 19 5 12 12 5"></polyline>
+              </svg>
+              <span>Précédent</span>
+            </button>
+            <button type="button" class="btn-primary" id="btnConfirmWelcome" onclick="confirmWelcomeDomainAndClose()"
+              disabled>
               Accéder à l'application
             </button>
           </div>
@@ -2904,7 +3063,7 @@
   <div class="toast" id="toast"></div>
 
   <script src="libs/skinview3d.bundle.js"></script>
-  <script src="app.js?v=1.5.5"></script>
+  <script src="app.js?v=1.6.0"></script>
 </body>
 
 </html>

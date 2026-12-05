@@ -200,27 +200,28 @@ broadcast-console-to-ops=false
 
     // 6. run.sh et run.bat
     if (onProgress) onProgress(96, "Génération des scripts d'exécution multi-plateforme...");
-    const reqMajor = effectiveVersion.startsWith('26.') || effectiveVersion.startsWith('25.') ? 25 : 21;
+    const reqMajor = vanillaInstaller._computeRequiredJava(effectiveVersion);
+    fs.writeFileSync(path.join(targetDir, 'version.txt'), `${effectiveVersion}\n`, 'utf8');
     const runScript = `#!/usr/bin/env sh
-# Script de lancement automatique Crossplay (PaperMC + GeyserMC) pour ${cleanId}
+# Script de lancement automatique Crossplay (PaperMC + GeyserMC) pour ${cleanId} (Java ${reqMajor})
 
+JAVA_CUBIRIUM="$HOME/Library/Application Support/Cubirium/runtime/java-${reqMajor}/bin/java"
 JAVA_CUBIRIUM_25="$HOME/Library/Application Support/Cubirium/runtime/java-25/bin/java"
 JAVA_CUBIRIUM_21="$HOME/Library/Application Support/Cubirium/runtime/java-21/bin/java"
-JAVA_CUBIRIUM="$HOME/Library/Application Support/Cubirium/runtime/java-${reqMajor}/bin/java"
 
 JAVA_BIN=""
 if [ -n "$JAVA_EXEC" ] && [ -x "$JAVA_EXEC" ]; then
     JAVA_BIN="$JAVA_EXEC"
 elif [ -n "$JAVA_BIN" ] && [ -x "$JAVA_BIN" ]; then
     JAVA_BIN="$JAVA_BIN"
-elif [ -x "$JAVA_CUBIRIUM_25" ]; then
-    JAVA_BIN="$JAVA_CUBIRIUM_25"
-elif [ -x "$JAVA_CUBIRIUM_21" ]; then
-    JAVA_BIN="$JAVA_CUBIRIUM_21"
 elif [ -x "$JAVA_CUBIRIUM" ]; then
     JAVA_BIN="$JAVA_CUBIRIUM"
 elif [ -n "$JAVA_HOME" ] && [ -x "$JAVA_HOME/bin/java" ]; then
     JAVA_BIN="$JAVA_HOME/bin/java"
+elif [ -x "$JAVA_CUBIRIUM_21" ]; then
+    JAVA_BIN="$JAVA_CUBIRIUM_21"
+elif [ -x "$JAVA_CUBIRIUM_25" ]; then
+    JAVA_BIN="$JAVA_CUBIRIUM_25"
 elif command -v java >/dev/null 2>&1; then
     JAVA_BIN="java"
 else
@@ -247,20 +248,17 @@ exec "$JAVA_BIN" -Xms3G -Xmx6G \\
     fs.writeFileSync(path.join(targetDir, 'run.sh'), runScript, { mode: 0o755 });
 
     const runBatScript = `@echo off
-rem Script de démarrage Crossplay PaperMC ${effectiveVersion}
+rem Script de démarrage Crossplay PaperMC ${effectiveVersion} (Java ${reqMajor})
 cd /d "%~dp0"
 set "JAVA_EXEC="
 if defined JAVA_BIN if exist "%JAVA_BIN%" set "JAVA_EXEC=%JAVA_BIN%"
-if not defined JAVA_EXEC if exist "%LOCALAPPDATA%\\Cubirium\\runtime\\java-25\\bin\\java.exe" set "JAVA_EXEC=%LOCALAPPDATA%\\Cubirium\\runtime\\java-25\\bin\\java.exe"
-if not defined JAVA_EXEC if exist "%LOCALAPPDATA%\\Cubirium\\runtime\\java-21\\bin\\java.exe" set "JAVA_EXEC=%LOCALAPPDATA%\\Cubirium\\runtime\\java-21\\bin\\java.exe"
 if not defined JAVA_EXEC if exist "%LOCALAPPDATA%\\Cubirium\\runtime\\java-${reqMajor}\\bin\\java.exe" set "JAVA_EXEC=%LOCALAPPDATA%\\Cubirium\\runtime\\java-${reqMajor}\\bin\\java.exe"
-if not defined JAVA_EXEC if exist "%APPDATA%\\Cubirium\\runtime\\java-25\\bin\\java.exe" set "JAVA_EXEC=%APPDATA%\\Cubirium\\runtime\\java-25\\bin\\java.exe"
-if not defined JAVA_EXEC if exist "%APPDATA%\\Cubirium\\runtime\\java-21\\bin\\java.exe" set "JAVA_EXEC=%APPDATA%\\Cubirium\\runtime\\java-21\\bin\\java.exe"
 if not defined JAVA_EXEC if exist "%APPDATA%\\Cubirium\\runtime\\java-${reqMajor}\\bin\\java.exe" set "JAVA_EXEC=%APPDATA%\\Cubirium\\runtime\\java-${reqMajor}\\bin\\java.exe"
 if not defined JAVA_EXEC if defined JAVA_HOME if exist "%JAVA_HOME%\\bin\\java.exe" set "JAVA_EXEC=%JAVA_HOME%\\bin\\java.exe"
+if not defined JAVA_EXEC if exist "%LOCALAPPDATA%\\Cubirium\\runtime\\java-21\\bin\\java.exe" set "JAVA_EXEC=%LOCALAPPDATA%\\Cubirium\\runtime\\java-21\\bin\\java.exe"
 if not defined JAVA_EXEC set "JAVA_EXEC=java"
 
-"%JAVA_EXEC%" -Xms3G -Xmx6G -XX:+UnlockExperimentalVMOptions -XX:+UseG1GC -jar server.jar nogui %*
+"%JAVA_EXEC%" ${reqMajor <= 8 ? '-Xms2G -Xmx4G -XX:+UseG1GC' : '-Xms3G -Xmx6G -XX:+UnlockExperimentalVMOptions -XX:+UseG1GC'} -jar server.jar nogui %*
 `;
     fs.writeFileSync(path.join(targetDir, 'run.bat'), runBatScript, 'utf8');
 

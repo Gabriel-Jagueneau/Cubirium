@@ -136,6 +136,11 @@ class MinecraftService {
     if (!fs.existsSync(this.gamesDir)) {
       fs.mkdirSync(this.gamesDir, { recursive: true });
     }
+    this.internalBackupsDir = path.join(path.dirname(this.gamesDir), 'world-backups');
+    if (!fs.existsSync(this.internalBackupsDir)) {
+      try { fs.mkdirSync(this.internalBackupsDir, { recursive: true }); } catch (_) {}
+    }
+    this.migrationProgress = new Map();
 
     this.activeWorld = null;
     this.activeProcess = null;
@@ -160,6 +165,15 @@ class MinecraftService {
 
     // Vérification et pré-chargement silencieux de Java 25 en arrière-plan
     this.checkJavaInBackground();
+  }
+
+  getMaxLogLines() {
+    try {
+      const cfg = configService.getSettings();
+      const val = parseInt(cfg && cfg.maxLogLines, 10);
+      if (!isNaN(val) && val >= 100) return Math.min(10000, val);
+    } catch (_) {}
+    return 1000;
   }
 
   /**
@@ -188,6 +202,16 @@ class MinecraftService {
   getWorldVersion(worldId) {
     if (!worldId) return null;
     const worldPath = path.join(this.gamesDir, worldId);
+
+    // 1. Source de vérité prioritaire : version.txt (écrit lors de la création et de la migration)
+    const versionTxt = path.join(worldPath, 'version.txt');
+    if (fs.existsSync(versionTxt)) {
+      try {
+        const v = fs.readFileSync(versionTxt, 'utf8').trim();
+        if (v) return v;
+      } catch (_) {}
+    }
+
     const runSh = path.join(worldPath, 'run.sh');
     const runBat = path.join(worldPath, 'run.bat');
     const props = path.join(worldPath, 'server.properties');
@@ -196,8 +220,8 @@ class MinecraftService {
       if (fs.existsSync(f)) {
         try {
           const content = fs.readFileSync(f, 'utf8');
-          const m = content.match(/Vanilla\s+([0-9.]+)|MC\s+([0-9.]+)|Minecraft\s+([0-9.]+)|forge\s+([0-9.]+)|neoforge\s+([0-9.]+)/i);
-          if (m) return m[1] || m[2] || m[3] || m[4] || m[5];
+          const m = content.match(/(?:Vanilla|Crossplay|PaperMC\s+MC|MC|Minecraft|forge|neoforge)\s+([0-9]+(?:\.[0-9]+)*(?:-[a-z0-9.-]+)?|[0-9]{2}w[0-9]{2}[a-z])/i);
+          if (m && m[1]) return m[1];
         } catch (e) {}
       }
     }
@@ -321,20 +345,20 @@ class MinecraftService {
     // 2. Détection par motif de version Minecraft du monde
     const target = (ver || content).toLowerCase();
 
-    // Versions modernes 25.x / 26.x et snapshots 25w / 26w (fonctionnent sous Java 21 LTS de référence)
-    if (/^(?:25|26|27)\./.test(target) || /^(?:24|25|26|27)w/.test(target) ||
-        /(?:mc|minecraft|vanilla)\s*(?:25|26|27)\./i.test(target)) {
-      return 21;
+    // Versions modernes 25.x / 26.x / 27.x et snapshots 25w / 26w (requièrent Java 25)
+    if (/^(?:25|26|27)\./.test(target) || /^(?:25|26|27)w/.test(target) ||
+        /(?:mc|minecraft|vanilla|crossplay)\s*(?:25|26|27)\./i.test(target)) {
+      return 25;
     }
 
-    // Minecraft 1.20.5 et 1.21.x (requiert Java 21)
-    if (/^1\.(?:20\.[5-9]|2[1-9])/.test(target) ||
+    // Minecraft 1.20.5+, 1.21.x et snapshots 24w (requièrent Java 21)
+    if (/^1\.(?:20\.[5-9]|2[1-9])/.test(target) || /^24w/.test(target) ||
         /(?:mc|minecraft|vanilla|crossplay|paper|purpur|fabric|forge|neoforge)?\s*1\.(?:20\.[5-9]|2[1-9])/i.test(target)) {
       return 21;
     }
 
-    // Minecraft 1.17 à 1.20.4 (requiert Java 17)
-    if (/^1\.(?:1[7-9]|20(?:\.[0-4])?)(?:[^\d]|$)/.test(target) ||
+    // Minecraft 1.17 à 1.20.4 et snapshots 21w-23w (requièrent Java 17)
+    if (/^1\.(?:1[7-9]|20(?:\.[0-4])?)(?:[^\d]|$)/.test(target) || /^2[1-3]w/.test(target) ||
         /(?:mc|minecraft|vanilla|crossplay|paper|purpur|fabric|forge|neoforge)?\s*1\.(?:1[7-9]|20(?:\.[0-4])?)/i.test(target)) {
       return 17;
     }
@@ -367,21 +391,20 @@ class MinecraftService {
   isJavaCompatible(installedMajor, requiredMajor, isModded = false) {
     if (!installedMajor || installedMajor <= 0) return false;
     if (requiredMajor === 8) {
-      // Les vieux mods 1.12 nécessitent Java 8 strict ; Vanilla 1.0-1.16 tourne aussi sur plus récent si disponible
-      return isModded ? installedMajor === 8 : (installedMajor === 8 || installedMajor >= 17);
+      // Minecraft 1.2.5 à 1.16.5 nécessite Java 8 (Java 17/21/25 provoquent des crashs sur ces versions)
+      return installedMajor === 8;
     }
     if (requiredMajor === 17) {
-      // Mods Forge 1.17-1.20.2 nécessitent Java 17 strict à cause de la réflexion interne JVM
-      // Tout monde Vanilla ou Fabric tourne parfaitement sur Java >= 17 (17, 21, 25+)
-      return isModded ? installedMajor === 17 : (installedMajor >= 17);
+      // Minecraft 1.17 à 1.20.4 : Java 17 garanti compatible (Vanilla, Paper, Forge, Fabric)
+      return installedMajor === 17;
     }
     if (requiredMajor === 21) {
-      // Tout monde 1.20.5+ et moderne tourne sur Java >= 21 (21, 22, 23, 24, 25+)
-      return installedMajor >= 21;
+      // Minecraft 1.20.5 à 1.21.x : Java 21 LTS (ou 21+ pour Vanilla)
+      return isModded ? installedMajor === 21 : (installedMajor >= 21);
     }
     if (requiredMajor >= 25) {
-      // Rétrocompatibilité : tout runtime Java 21+ satisfait les versions récentes
-      return installedMajor >= 21;
+      // Minecraft 26.x+ compilé en classfile 69.0 : Java 25+ obligatoire
+      return installedMajor >= 25;
     }
     return installedMajor >= requiredMajor;
   }
@@ -403,8 +426,13 @@ class MinecraftService {
     let isModded = false;
     if (worldId) {
       const worldPath = path.join(this.gamesDir, worldId);
-      if (fs.existsSync(path.join(worldPath, 'mods')) ||
-          fs.existsSync(path.join(worldPath, 'type.txt')) ||
+      let typeVal = '';
+      try {
+        const tp = path.join(worldPath, 'type.txt');
+        if (fs.existsSync(tp)) typeVal = fs.readFileSync(tp, 'utf8').trim().toLowerCase();
+      } catch (_) {}
+      if (typeVal === 'modded' ||
+          fs.existsSync(path.join(worldPath, 'mods')) ||
           fs.existsSync(path.join(worldPath, 'libraries', 'net', 'minecraftforge')) ||
           fs.existsSync(path.join(worldPath, 'libraries', 'net', 'neoforged'))) {
         isModded = true;
@@ -658,8 +686,13 @@ class MinecraftService {
     let isModded = false;
     if (worldId) {
       const worldPath = path.join(this.gamesDir, worldId);
-      if (fs.existsSync(path.join(worldPath, 'mods')) ||
-          fs.existsSync(path.join(worldPath, 'type.txt')) ||
+      let typeVal = '';
+      try {
+        const tp = path.join(worldPath, 'type.txt');
+        if (fs.existsSync(tp)) typeVal = fs.readFileSync(tp, 'utf8').trim().toLowerCase();
+      } catch (_) {}
+      if (typeVal === 'modded' ||
+          fs.existsSync(path.join(worldPath, 'mods')) ||
           fs.existsSync(path.join(worldPath, 'libraries', 'net', 'minecraftforge')) ||
           fs.existsSync(path.join(worldPath, 'libraries', 'net', 'neoforged'))) {
         isModded = true;
@@ -670,11 +703,7 @@ class MinecraftService {
     }
 
     let reqMajor = javaInfo.requiredMajor || 21;
-    // Si le monde n'est pas un monde moddé exigeant strictement Java 8 ou Java 17,
-    // cibler Java 21 LTS de référence
-    if (!isModded && reqMajor < 21 && reqMajor > 8) {
-      reqMajor = 21;
-    }
+    if (reqMajor === 16) reqMajor = 17;
 
     this.isDownloadingJava = true;
     this.javaDownloadStep = `Configuration du runtime Java ${reqMajor}...`;
@@ -805,8 +834,9 @@ class MinecraftService {
         }
       }
 
-      // Si une version plus récente existe déjà dans runtimeBase, ne jamais retélécharger une version antérieure
-      if (fs.existsSync(runtimeBase)) {
+      // Ne réutiliser automatiquement une version supérieure QUE pour Java >= 21
+      // (Java 8 et Java 17 doivent être installés exactement pour MC <= 1.20.4)
+      if (Number(version) >= 21 && fs.existsSync(runtimeBase)) {
         try {
           const installedRuntimes = fs.readdirSync(runtimeBase, { withFileTypes: true });
           const higherCandidates = [];
@@ -1277,16 +1307,17 @@ if not defined JAVA_EXEC set "JAVA_EXEC=java"`;
     }
 
     // 6. Ajouter au buffer et diffuser uniquement les logs pertinents
+    const maxLines = this.getMaxLogLines();
     if (wid) {
       if (!this.worldLogs[wid]) this.worldLogs[wid] = [];
       this.worldLogs[wid].push(trimmed);
-      while (this.worldLogs[wid].length > 500) {
+      while (this.worldLogs[wid].length > maxLines) {
         this.worldLogs[wid].shift();
       }
     }
 
     this.logsBuffer.push(trimmed);
-    while (this.logsBuffer.length > 500) {
+    while (this.logsBuffer.length > maxLines) {
       this.logsBuffer.shift();
     }
 
@@ -1317,8 +1348,9 @@ if not defined JAVA_EXEC set "JAVA_EXEC=java"`;
 
   async getWorldLogs(worldId) {
     if (!worldId) return [];
+    const maxLines = this.getMaxLogLines();
     if (this.worldLogs[worldId] !== undefined && this.worldLogs[worldId].length > 0) {
-      return this.worldLogs[worldId].slice(-500);
+      return this.worldLogs[worldId].slice(-maxLines);
     }
     // Tenter de charger les logs récents depuis le fichier latest.log du monde en filtrant le spam
     const logFilePath = path.join(this.gamesDir, worldId, 'logs', 'latest.log');
@@ -1332,7 +1364,7 @@ if not defined JAVA_EXEC set "JAVA_EXEC=java"`;
             if (l.includes('players online:') || (l.includes('There are') && l.includes('players online'))) return false;
             return true;
           });
-        this.worldLogs[worldId] = lines.slice(-500);
+        this.worldLogs[worldId] = lines.slice(-maxLines);
         return this.worldLogs[worldId];
       } catch (e) {
         return [];
@@ -1592,6 +1624,8 @@ if not defined JAVA_EXEC set "JAVA_EXEC=java"`;
 
       if (type === 'Vanilla') {
         launcherVersion = detectedVer ? `Vanilla ${detectedVer}` : 'Vanilla';
+      } else if (type === 'Crossplay') {
+        launcherVersion = detectedVer ? `PaperMC + Geyser ${detectedVer}` : 'PaperMC + Geyser';
       } else {
         const ldrName = detectedLdr || 'Moddé';
         if (detectedVer && !ldrName.includes(detectedVer)) {
@@ -1674,6 +1708,7 @@ if not defined JAVA_EXEC set "JAVA_EXEC=java"`;
         name: entry.name,
         path: worldPath,
         type,
+        version: detectedVer || '',
         launcherVersion,
         modsCount,
         port,
@@ -1828,7 +1863,8 @@ if not defined JAVA_EXEC set "JAVA_EXEC=java"`;
     if (!this.worldLogs[worldId]) {
       this.worldLogs[worldId] = [];
     }
-    while (this.worldLogs[worldId].length > 500) {
+    const maxLines = this.getMaxLogLines();
+    while (this.worldLogs[worldId].length > maxLines) {
       this.worldLogs[worldId].shift();
     }
     this.logsBuffer = [...this.worldLogs[worldId]];
@@ -1849,6 +1885,15 @@ if not defined JAVA_EXEC set "JAVA_EXEC=java"`;
       this.broadcast('tunnel', tunnelState);
       if (tunnelState.publicAddress) {
         this.appendLog(`[Tunnel] En ligne : ${tunnelState.publicAddress}`, worldId);
+        const isCrossplayWorld = fs.existsSync(path.join(worldPath, 'plugins', 'Geyser-Spigot.jar')) ||
+          (fs.existsSync(path.join(worldPath, 'type.txt')) && fs.readFileSync(path.join(worldPath, 'type.txt'), 'utf8').trim() === 'crossplay');
+        if (isCrossplayWorld) {
+          if (tunnelState.bedrockActive) {
+            this.appendLog(`[Tunnel] Crossplay Bedrock actif : ${tunnelState.publicAddress} (port ${tunnelState.bedrockPort || 25565})`, worldId);
+          } else {
+            this.appendLog('[Tunnel] Crossplay : le port Bedrock (25565/UDP) est déjà utilisé par un autre serveur. Java reste actif.', worldId);
+          }
+        }
       }
     }).catch(err => {
       this.appendLog(`[Tunnel] Erreur: ${err.message}`, worldId);
@@ -4449,7 +4494,7 @@ if not defined JAVA_EXEC set "JAVA_EXEC=java"
             const content = fs.readFileSync(logPath, 'utf8');
             const lines = content.split('\n').map(l => l.trimEnd()).filter(l => l.length > 0);
             if (lines.length > 0) {
-              this.worldLogs[cleanId] = lines.slice(-500);
+              this.worldLogs[cleanId] = lines.slice(-this.getMaxLogLines());
               break;
             }
           } catch (_) {}
@@ -4513,6 +4558,242 @@ if not defined JAVA_EXEC set "JAVA_EXEC=java"
       if (fs.existsSync(tempExtract)) {
         try { fs.rmSync(tempExtract, { recursive: true, force: true }); } catch (e) {}
       }
+    }
+  }
+
+  _copyDirFiltered(src, dest, skipNames = new Set()) {
+    fs.mkdirSync(dest, { recursive: true });
+    const entries = fs.readdirSync(src, { withFileTypes: true });
+    for (const entry of entries) {
+      if (skipNames.has(entry.name)) continue;
+      const srcPath = path.join(src, entry.name);
+      const destPath = path.join(dest, entry.name);
+      try {
+        if (entry.isDirectory()) {
+          this._copyDirFiltered(srcPath, destPath, skipNames);
+        } else if (entry.isFile()) {
+          fs.copyFileSync(srcPath, destPath);
+        }
+      } catch (_) {}
+    }
+  }
+
+  async createInternalWorldBackup(worldId, reason = 'manual', extraMeta = {}) {
+    const cleanId = path.basename(String(worldId || '').trim());
+    const worldDir = path.join(this.gamesDir, cleanId);
+    if (!cleanId || !fs.existsSync(worldDir)) {
+      throw new Error(`Monde '${cleanId}' introuvable.`);
+    }
+
+    const worldBackupRoot = path.join(this.internalBackupsDir, cleanId);
+    fs.mkdirSync(worldBackupRoot, { recursive: true });
+
+    const ts = new Date().toISOString().replace(/[:.]/g, '-');
+    const safeReason = String(reason || 'manual').replace(/[^a-z0-9_-]/gi, '');
+    const backupId = `${ts}_${safeReason}`;
+    const destDir = path.join(worldBackupRoot, backupId);
+
+    this._copyDirFiltered(worldDir, destDir, new Set(['logs', 'crash-reports', 'session.lock', 'cache']));
+
+    let currentVersion = '';
+    try {
+      const vf = path.join(worldDir, 'version.txt');
+      if (fs.existsSync(vf)) currentVersion = fs.readFileSync(vf, 'utf8').trim();
+    } catch (_) {}
+
+    const sizeBytes = getDirectorySizeBytes(destDir);
+    const meta = {
+      backupId,
+      worldId: cleanId,
+      reason: safeReason,
+      version: currentVersion,
+      createdAt: new Date().toISOString(),
+      sizeBytes,
+      sizeFormatted: formatBytesToFrench(sizeBytes),
+      ...extraMeta
+    };
+    fs.writeFileSync(path.join(destDir, 'backup-meta.json'), JSON.stringify(meta, null, 2), 'utf8');
+
+    // Prune older internal backups (keep latest 5 per world)
+    try {
+      const dirs = fs.readdirSync(worldBackupRoot, { withFileTypes: true })
+        .filter(d => d.isDirectory())
+        .map(d => d.name)
+        .sort()
+        .reverse();
+      for (const oldName of dirs.slice(5)) {
+        fs.rmSync(path.join(worldBackupRoot, oldName), { recursive: true, force: true });
+      }
+    } catch (_) {}
+
+    return meta;
+  }
+
+  getLatestInternalBackup(worldId) {
+    const cleanId = path.basename(String(worldId || '').trim());
+    if (!cleanId) return null;
+    const worldBackupRoot = path.join(this.internalBackupsDir, cleanId);
+    if (!fs.existsSync(worldBackupRoot)) return null;
+
+    try {
+      const dirs = fs.readdirSync(worldBackupRoot, { withFileTypes: true })
+        .filter(d => d.isDirectory())
+        .map(d => d.name)
+        .sort()
+        .reverse();
+      for (const dirName of dirs) {
+        const metaPath = path.join(worldBackupRoot, dirName, 'backup-meta.json');
+        if (fs.existsSync(metaPath)) {
+          return JSON.parse(fs.readFileSync(metaPath, 'utf8'));
+        }
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  async restoreInternalWorldBackup(worldId, backupId = null) {
+    const cleanId = path.basename(String(worldId || '').trim());
+    const worldDir = path.join(this.gamesDir, cleanId);
+    if (!cleanId) throw new Error('worldId manquant.');
+
+    if (this.activeWorld === cleanId && this.status !== 'STOPPED') {
+      await this.stopWorld(true);
+    }
+
+    const latest = backupId ? { backupId } : this.getLatestInternalBackup(cleanId);
+    if (!latest || !latest.backupId) {
+      throw new Error('Aucune sauvegarde interne trouvée pour ce monde.');
+    }
+
+    const srcDir = path.join(this.internalBackupsDir, cleanId, path.basename(latest.backupId));
+    if (!fs.existsSync(srcDir)) {
+      throw new Error('Dossier de sauvegarde introuvable.');
+    }
+
+    // Replace world contents cleanly from snapshot
+    if (fs.existsSync(worldDir)) {
+      const existingEntries = fs.readdirSync(worldDir);
+      for (const name of existingEntries) {
+        if (name === 'logs') continue;
+        try {
+          fs.rmSync(path.join(worldDir, name), { recursive: true, force: true });
+        } catch (_) {}
+      }
+    } else {
+      fs.mkdirSync(worldDir, { recursive: true });
+    }
+
+    this._copyDirFiltered(srcDir, worldDir, new Set(['backup-meta.json', 'session.lock']));
+    if (fs.existsSync(path.join(worldDir, 'run.sh'))) {
+      try { fs.chmodSync(path.join(worldDir, 'run.sh'), 0o755); } catch (_) {}
+    }
+
+    if (this.worldHealth && this.worldHealth[cleanId]) {
+      this.worldHealth[cleanId] = { status: 'healthy', reason: '', lastCrashAt: 0 };
+    }
+    this.appendLog(`[Système] Monde '${cleanId}' restauré depuis la sauvegarde interne (${latest.backupId}).`, cleanId);
+    this.broadcast('worlds', await this.listWorlds());
+    return { success: true, worldId: cleanId, backupId: latest.backupId };
+  }
+
+  getMigrationStatus(worldId) {
+    const cleanId = path.basename(String(worldId || '').trim());
+    return this.migrationProgress.get(cleanId) || { status: 'IDLE', progress: 0, message: '' };
+  }
+
+  async migrateWorldVersion(worldId, targetVersion, createBackup = true) {
+    const cleanId = path.basename(String(worldId || '').trim());
+    const worldDir = path.join(this.gamesDir, cleanId);
+    const cleanTargetVer = String(targetVersion || '').trim();
+
+    if (!cleanId || !fs.existsSync(worldDir)) {
+      throw new Error(`Monde '${cleanId}' introuvable.`);
+    }
+    if (!cleanTargetVer) {
+      throw new Error('Version cible manquante.');
+    }
+    if (this.activeWorld === cleanId && this.status !== 'STOPPED') {
+      await this.stopWorld(true);
+    }
+
+    const setProg = (status, progress, message, extra = {}) => {
+      const payload = { status, progress, message, worldId: cleanId, targetVersion: cleanTargetVer, ...extra };
+      this.migrationProgress.set(cleanId, payload);
+      return payload;
+    };
+
+    setProg('RUNNING', 5, 'Préparation de la migration...');
+
+    let backupMeta = null;
+    try {
+      if (createBackup) {
+        setProg('RUNNING', 12, 'Sauvegarde du monde dans l\'application...');
+        backupMeta = await this.createInternalWorldBackup(cleanId, 'upgrade', { targetVersion: cleanTargetVer });
+      } else {
+        backupMeta = this.getLatestInternalBackup(cleanId);
+      }
+
+      // Preserve existing server.properties & runtime.txt before installer runs
+      const propPath = path.join(worldDir, 'server.properties');
+      const savedProps = fs.existsSync(propPath) ? fs.readFileSync(propPath, 'utf8') : null;
+      const runtimePath = path.join(worldDir, 'runtime.txt');
+      const savedRuntime = fs.existsSync(runtimePath) ? fs.readFileSync(runtimePath, 'utf8') : null;
+
+      let worldType = 'vanilla';
+      const typePath = path.join(worldDir, 'type.txt');
+      if (fs.existsSync(typePath)) {
+        worldType = fs.readFileSync(typePath, 'utf8').trim().toLowerCase() || 'vanilla';
+      } else if (fs.existsSync(path.join(worldDir, 'plugins', 'Geyser-Spigot.jar'))) {
+        worldType = 'crossplay';
+      }
+
+      const onProg = (pct, msg) => {
+        const scaled = 20 + Math.round((Math.min(100, Math.max(0, pct)) / 100) * 72);
+        setProg('RUNNING', scaled, msg || `Installation de Minecraft ${cleanTargetVer}...`);
+      };
+
+      if (worldType === 'crossplay') {
+        await crossplayInstaller.installCrossplayServer(cleanId, worldDir, cleanTargetVer, onProg);
+      } else if (worldType === 'modded') {
+        let loader = 'fabric';
+        try {
+          const runSh = fs.existsSync(path.join(worldDir, 'run.sh')) ? fs.readFileSync(path.join(worldDir, 'run.sh'), 'utf8').toLowerCase() : '';
+          if (runSh.includes('neoforge')) loader = 'neoforge';
+          else if (runSh.includes('forge')) loader = 'forge';
+        } catch (_) {}
+        await modloaderInstaller.installModloaderServer({
+          worldId: cleanId,
+          mcVersion: cleanTargetVer,
+          loader,
+          targetDir: worldDir,
+          onProgress: onProg
+        });
+      } else {
+        await vanillaInstaller.installVanillaServer(cleanId, cleanTargetVer, worldDir, onProg);
+      }
+
+      if (savedProps !== null) {
+        const updatedProps = savedProps.replace(
+          /^(motd=Cubirium\s+(?:Vanilla|Crossplay|Moddé)\s+)[^\r\n]+/m,
+          `$1${cleanTargetVer}`
+        );
+        fs.writeFileSync(propPath, updatedProps, 'utf8');
+      }
+      if (savedRuntime !== null) {
+        fs.writeFileSync(runtimePath, savedRuntime, 'utf8');
+      }
+      fs.writeFileSync(path.join(worldDir, 'version.txt'), `${cleanTargetVer}\n`, 'utf8');
+
+      setProg('DONE', 100, `Migration vers Minecraft ${cleanTargetVer} terminée avec succès.`, {
+        hasBackup: Boolean(backupMeta)
+      });
+      this.appendLog(`[Système] Monde '${cleanId}' migré vers Minecraft ${cleanTargetVer}.`, cleanId);
+      this.broadcast('worlds', await this.listWorlds());
+      return this.getMigrationStatus(cleanId);
+    } catch (err) {
+      const hasBackup = Boolean(backupMeta || this.getLatestInternalBackup(cleanId));
+      setProg('ERROR', 100, err.message || 'Échec de la migration.', { hasBackup });
+      throw err;
     }
   }
 }

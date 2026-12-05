@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Cubirium</title>
   <meta name="description"
-    content="Application desktop pour la gestion, l'hébergement et l'administration de serveurs Minecraft locaux avec tunnel public instantané, auto-réparation et Java 21 géré automatiquement.">
+    content="Application desktop pour la gestion, l'hébergement et l'administration de serveurs Minecraft locaux avec sous-domaine personnalisé instantané, auto-réparation et runtimes Java 8 à 25 gérés automatiquement.">
   <link rel="icon" type="image/png" href="./favicon.png">
   <link rel="apple-touch-icon" href="./app-icon.png">
 
@@ -14,7 +14,7 @@
   <meta property="og:type" content="website">
   <meta property="og:title" content="Cubirium · Hébergez vos serveurs Minecraft en toute simplicité">
   <meta property="og:description"
-    content="Lancez vos mondes Vanilla et Moddés en quelques secondes. Tunnel public instantané sans configuration réseau complexe, auto-réparation et Java 21 géré automatiquement.">
+    content="Lancez vos mondes Vanilla, Crossplay et Moddés en quelques secondes. Sous-domaine dédié instantané sans configuration réseau complexe, auto-réparation et Java géré automatiquement.">
   <meta property="og:url" content="https://cubirium.fr">
   <meta property="og:image" content="https://cubirium.fr/app-icon.png">
   <meta name="theme-color" content="#0a0b0e">
@@ -43,10 +43,11 @@
       <a href="#" class="navbar__brand">
         <img src="./app-icon.png" alt="Logo Cubirium" class="navbar__logo">
         <span class="navbar__name">Cubirium</span>
-        <span class="navbar__version-tag" id="nav-version-badge">v1.5.0</span>
+        <span class="navbar__version-tag" id="nav-version-badge">v1.6.0</span>
       </a>
 
-      <nav class="navbar__nav">
+      <nav class="navbar__nav" id="navbar-nav">
+        <span class="navbar__nav-pill" id="navbar-nav-pill" aria-hidden="true"></span>
         <a href="#apercu" class="navbar__link">Aperçu</a>
         <a href="#fonctionnalites" class="navbar__link">Fonctionnalités</a>
         <a href="#compatibilite" class="navbar__link">Compatibilité</a>
@@ -92,8 +93,8 @@
         </h1>
 
         <p class="hero__description">
-          Lancez vos mondes Vanilla, Fabric, Forge et NeoForge en quelques secondes.
-          Tunnel public instantané sans configuration réseau complexe, gestion automatique de Java 21 LTS, autocomplétion des commandes et diagnostic méthodique des crashs.
+          Lancez vos mondes Vanilla, Crossplay, Fabric, Forge et NeoForge en quelques secondes.
+          Sous-domaine public dédié sans configuration réseau, gestion automatique de Java 8 à 25, migration de version et diagnostic méthodique des crashs.
         </p>
 
         <!-- Boutons de téléchargement intelligents -->
@@ -129,254 +130,392 @@
           </div>
 
           <div class="hero__meta">
-            <span>Version actuelle : <strong id="hero-version-text">v1.5.0</strong></span>
+            <span>Version actuelle : <strong id="hero-version-text">v1.6.0</strong></span>
             <span class="meta-separator">•</span>
-            <span>Gratuit & Open Source</span>
+            <span>Gratuit &amp; Open Source</span>
             <span class="meta-separator">•</span>
-            <span>Minecraft 1.7.10 → 26.3</span>
+            <span>Minecraft 1.2.5 → 26.3 &amp; Snapshots</span>
           </div>
         </div>
 
-        <!-- VRAIE INTERFACE DE L'APPLICATION CUBIRIUM (Fidèle à 100% à l'application) -->
+        <!-- VRAIE INTERFACE DE L'APPLICATION CUBIRIUM (Reproduction 1:1 fidèle au DOM réel) -->
         <div class="hero__preview" id="apercu">
           <div class="real-app-window">
-            <!-- Barre de fenêtre macOS -->
+            <!-- Barre de fenêtre native macOS sombre -->
             <div class="real-app-titlebar">
-              <div class="real-app-traffic-lights">
-                <span class="dot dot--red"></span>
-                <span class="dot dot--yellow"></span>
-                <span class="dot dot--green"></span>
+              <div class="real-app-traffic-lights" aria-hidden="true">
+                <span class="dot"></span>
+                <span class="dot"></span>
+                <span class="dot"></span>
               </div>
               <div class="real-app-titlebar-title">Cubirium</div>
-              <div class="real-app-titlebar-spacer"></div>
             </div>
 
-            <!-- Structure 2 Colonnes Réelle de Cubirium -->
+            <!-- Grille principale 2 colonnes identique à Cubirium -->
             <div class="real-app-layout">
-              <!-- Colonne Gauche : Mondes -->
-              <div class="real-worlds-panel">
+              <!-- Volet gauche flottant : Mondes -->
+              <aside class="real-worlds-panel">
                 <div class="real-panel-header">
                   <div class="real-panel-title-wrap">
                     <span class="real-panel-title">Mondes</span>
-                    <span class="real-worlds-count-badge">3</span>
+                    <span class="real-worlds-count-badge">6</span>
                   </div>
                   <div class="real-panel-header-actions">
-                    <button type="button" class="real-panel-icon-btn" title="Actualiser la liste">
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M23 4v6h-6"></path>
-                        <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+                    <button type="button" class="real-panel-refresh-btn" title="Actualiser la liste" aria-label="Actualiser la liste">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M23 4v6h-6M1 20v-6h6M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
                       </svg>
                     </button>
-                    <button type="button" class="real-panel-icon-btn" title="Paramètres généraux">
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <button type="button" class="real-panel-settings-pill" title="Paramètres de l'application">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                         <circle cx="12" cy="12" r="3"></circle>
                         <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
                       </svg>
+                      <span>Paramètres</span>
                     </button>
                   </div>
                 </div>
 
-                <div class="real-panel-create-bar">
-                  <button type="button" class="real-btn-create-world">
-                    <span class="real-btn-create-world__plus">+</span>
-                    <span>Nouveau Monde</span>
-                  </button>
-                </div>
-
-                <!-- Liste des Mondes (Fidèle à l'application) -->
-                <div class="real-worlds-list">
-                  <!-- Carte 1 : Survie Élysium (Repliée) -->
-                  <div class="real-world-card real-world-card--collapsed">
-                    <div class="real-world-card__top">
-                      <div class="real-world-card__identity">
-                        <span class="real-world-card__name">Survie Élysium</span>
-                        <span class="real-world-card__dot"></span>
-                      </div>
-                      <div class="real-world-card__top-actions">
-                        <span class="real-card-pin" title="Épingler ce monde">
-                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <line x1="12" y1="17" x2="12" y2="22"></line>
-                            <path d="M5 17h14v-2l-2-2V5a1 1 0 0 0-1-1h-8a1 1 0 0 0-1 1v8l-2 2v2z"></path>
-                            <circle cx="12" cy="3" r="1"></circle>
-                          </svg>
-                        </span>
-                        <span class="real-card-chevron">
-                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                            <polyline points="9 18 15 12 9 6"></polyline>
-                          </svg>
-                        </span>
-                        <span class="real-card-drag-handle">:::</span>
-                      </div>
-                    </div>
-                    <div class="real-world-card__tags">
-                      <span class="real-world-tag real-world-tag--vanilla">VANILLA</span>
-                    </div>
+                <div class="real-worlds-body-wrap">
+                  <div class="real-panel-create-bar">
+                    <button type="button" class="real-btn-create-world">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+                        <line x1="12" y1="5" x2="12" y2="19"></line>
+                        <line x1="5" y1="12" x2="19" y2="12"></line>
+                      </svg>
+                      <span>Nouveau Monde</span>
+                    </button>
                   </div>
 
-                  <!-- Carte 2 : Créatif Moddé (Repliée) -->
-                  <div class="real-world-card real-world-card--collapsed">
-                    <div class="real-world-card__top">
-                      <div class="real-world-card__identity">
-                        <span class="real-world-card__name">Créatif Moddé</span>
-                        <span class="real-world-card__dot"></span>
-                      </div>
-                      <div class="real-world-card__top-actions">
-                        <span class="real-card-pin" title="Épingler ce monde">
-                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <line x1="12" y1="17" x2="12" y2="22"></line>
-                            <path d="M5 17h14v-2l-2-2V5a1 1 0 0 0-1-1h-8a1 1 0 0 0-1 1v8l-2 2v2z"></path>
-                            <circle cx="12" cy="3" r="1"></circle>
-                          </svg>
-                        </span>
-                        <span class="real-card-chevron">
-                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                            <polyline points="9 18 15 12 9 6"></polyline>
-                          </svg>
-                        </span>
-                        <span class="real-card-drag-handle">:::</span>
-                      </div>
-                    </div>
-                    <div class="real-world-card__tags">
-                      <span class="real-world-tag real-world-tag--modded">MODDÉ (48 MODS)</span>
-                    </div>
-                  </div>
-
-                  <!-- Carte 3 : Aventure Hardcore (Dépliée / Sélectionnée) -->
-                  <div class="real-world-card real-world-card--expanded real-world-card--active">
-                    <div class="real-world-card__top">
-                      <div class="real-world-card__identity">
-                        <span class="real-world-card__name">Aventure Hardcore</span>
-                        <span class="real-world-card__dot"></span>
-                      </div>
-                      <div class="real-world-card__top-actions">
-                        <span class="real-card-pin active" title="Désépingler ce monde">
-                          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <line x1="12" y1="17" x2="12" y2="22"></line>
-                            <path d="M5 17h14v-2l-2-2V5a1 1 0 0 0-1-1h-8a1 1 0 0 0-1 1v8l-2 2v2z"></path>
-                            <circle cx="12" cy="3" r="1"></circle>
-                          </svg>
-                        </span>
-                        <span class="real-card-chevron real-card-chevron--down">
-                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                            <polyline points="6 9 12 15 18 9"></polyline>
-                          </svg>
-                        </span>
-                        <span class="real-card-drag-handle">:::</span>
-                      </div>
-                    </div>
-                    <div class="real-world-card__tags">
-                      <span class="real-world-tag real-world-tag--modded">MODDÉ (12 MODS)</span>
-                    </div>
-                    <div class="real-world-card__details">
-                      <div class="real-world-card__line">
-                        <span class="real-line-label">Lanceur :</span>
-                        <span class="real-line-val">Forge 1.20.1-47.2.0</span>
-                      </div>
-                      <div class="real-world-card__stats-row">
-                        <div class="real-world-card__stat">
-                          <span class="real-stat-label">Runtime :</span>
-                          <span class="real-stat-val">01:24:15</span>
+                  <div class="real-worlds-list">
+                    <!-- Carte 1 : Épinglée & Repliée -->
+                    <div class="real-world-card is-pinned is-collapsed">
+                      <div class="real-world-card__top">
+                        <div class="real-world-card__col">
+                          <div class="real-world-card__identity">
+                            <span class="real-world-card__name">aventure-solo</span>
+                            <span class="real-world-card__dot"></span>
+                          </div>
+                          <span class="real-world-tag real-world-tag--vanilla">VANILLA</span>
                         </div>
-                        <div class="real-world-card__stat">
-                          <span class="real-stat-label">Taille :</span>
-                          <span class="real-stat-val">312.4 Mo</span>
+                        <div class="real-world-card__top-actions">
+                          <span class="real-card-pin active" title="Désépingler ce monde">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                              <line x1="12" y1="17" x2="12" y2="22"></line>
+                              <path d="M5 17h14v-2l-2-2V5a1 1 0 0 0-1-1h-8a1 1 0 0 0-1 1v8l-2 2v2z"></path>
+                              <circle cx="12" cy="3" r="1"></circle>
+                            </svg>
+                          </span>
+                          <span class="real-card-chevron is-collapsed">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                              <polyline points="6 9 12 15 18 9"></polyline>
+                            </svg>
+                          </span>
                         </div>
                       </div>
-                    </div>
-                    <div class="real-world-card__footer-actions">
-                      <button type="button" class="real-btn-launch">
-                        <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
-                          <polygon points="5 3 19 12 5 21 5 3"></polygon>
+                      <span class="real-drag-dots" aria-hidden="true">
+                        <svg width="10" height="16" viewBox="0 0 10 16" fill="currentColor">
+                          <circle cx="2.5" cy="2.5" r="1.5"></circle>
+                          <circle cx="7.5" cy="2.5" r="1.5"></circle>
+                          <circle cx="2.5" cy="8" r="1.5"></circle>
+                          <circle cx="7.5" cy="8" r="1.5"></circle>
+                          <circle cx="2.5" cy="13.5" r="1.5"></circle>
+                          <circle cx="7.5" cy="13.5" r="1.5"></circle>
                         </svg>
-                        <span>Lancer</span>
-                      </button>
-                      <div class="real-btn-icon-group">
-                        <button type="button" class="real-icon-btn" title="Joueurs">
-                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      </span>
+                    </div>
+
+                    <!-- Carte 2 : Épinglée & Repliée (Moddée) -->
+                    <div class="real-world-card is-pinned is-collapsed">
+                      <div class="real-world-card__top">
+                        <div class="real-world-card__col">
+                          <div class="real-world-card__identity">
+                            <span class="real-world-card__name">create-odyssey</span>
+                            <span class="real-world-card__dot"></span>
+                          </div>
+                          <span class="real-world-tag real-world-tag--modded">MODDÉ (184 MODS)</span>
+                        </div>
+                        <div class="real-world-card__top-actions">
+                          <span class="real-card-pin active" title="Désépingler ce monde">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                              <line x1="12" y1="17" x2="12" y2="22"></line>
+                              <path d="M5 17h14v-2l-2-2V5a1 1 0 0 0-1-1h-8a1 1 0 0 0-1 1v8l-2 2v2z"></path>
+                              <circle cx="12" cy="3" r="1"></circle>
+                            </svg>
+                          </span>
+                          <span class="real-card-chevron is-collapsed">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                              <polyline points="6 9 12 15 18 9"></polyline>
+                            </svg>
+                          </span>
+                        </div>
+                      </div>
+                      <span class="real-drag-dots" aria-hidden="true">
+                        <svg width="10" height="16" viewBox="0 0 10 16" fill="currentColor">
+                          <circle cx="2.5" cy="2.5" r="1.5"></circle>
+                          <circle cx="7.5" cy="2.5" r="1.5"></circle>
+                          <circle cx="2.5" cy="8" r="1.5"></circle>
+                          <circle cx="7.5" cy="8" r="1.5"></circle>
+                          <circle cx="2.5" cy="13.5" r="1.5"></circle>
+                          <circle cx="7.5" cy="13.5" r="1.5"></circle>
+                        </svg>
+                      </span>
+                    </div>
+
+                    <!-- Carte 3 : Épinglée & Repliée -->
+                    <div class="real-world-card is-pinned is-collapsed">
+                      <div class="real-world-card__top">
+                        <div class="real-world-card__col">
+                          <div class="real-world-card__identity">
+                            <span class="real-world-card__name">survie-entre-amis</span>
+                            <span class="real-world-card__dot"></span>
+                          </div>
+                          <span class="real-world-tag real-world-tag--vanilla">VANILLA</span>
+                        </div>
+                        <div class="real-world-card__top-actions">
+                          <span class="real-card-pin active" title="Désépingler ce monde">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                              <line x1="12" y1="17" x2="12" y2="22"></line>
+                              <path d="M5 17h14v-2l-2-2V5a1 1 0 0 0-1-1h-8a1 1 0 0 0-1 1v8l-2 2v2z"></path>
+                              <circle cx="12" cy="3" r="1"></circle>
+                            </svg>
+                          </span>
+                          <span class="real-card-chevron is-collapsed">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                              <polyline points="6 9 12 15 18 9"></polyline>
+                            </svg>
+                          </span>
+                        </div>
+                      </div>
+                      <span class="real-drag-dots" aria-hidden="true">
+                        <svg width="10" height="16" viewBox="0 0 10 16" fill="currentColor">
+                          <circle cx="2.5" cy="2.5" r="1.5"></circle>
+                          <circle cx="7.5" cy="2.5" r="1.5"></circle>
+                          <circle cx="2.5" cy="8" r="1.5"></circle>
+                          <circle cx="7.5" cy="8" r="1.5"></circle>
+                          <circle cx="2.5" cy="13.5" r="1.5"></circle>
+                          <circle cx="7.5" cy="13.5" r="1.5"></circle>
+                        </svg>
+                      </span>
+                    </div>
+
+                    <!-- Carte 4 : Non épinglée, Dépliée & Sélectionnée (Active dans le terminal) -->
+                    <div class="real-world-card real-world-card--active">
+                      <div class="real-world-card__top">
+                        <div class="real-world-card__col">
+                          <div class="real-world-card__identity">
+                            <span class="real-world-card__name">monde-survie</span>
+                            <span class="real-world-card__dot"></span>
+                          </div>
+                          <span class="real-world-tag real-world-tag--vanilla">VANILLA</span>
+                        </div>
+                        <div class="real-world-card__top-actions">
+                          <span class="real-card-pin" title="Épingler ce monde">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                              <line x1="12" y1="17" x2="12" y2="22"></line>
+                              <path d="M5 17h14v-2l-2-2V5a1 1 0 0 0-1-1h-8a1 1 0 0 0-1 1v8l-2 2v2z"></path>
+                              <circle cx="12" cy="3" r="1"></circle>
+                            </svg>
+                          </span>
+                          <span class="real-card-chevron">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                              <polyline points="6 9 12 15 18 9"></polyline>
+                            </svg>
+                          </span>
+                        </div>
+                      </div>
+
+                      <div class="real-world-card__meta">
+                        <div class="real-meta-item real-meta-item--full">
+                          <span>Lanceur:</span>
+                          <strong>Vanilla 26.3</strong>
+                        </div>
+                        <div class="real-meta-item">
+                          <span>Runtime:</span>
+                          <strong>00:42:18</strong>
+                        </div>
+                        <div class="real-meta-item">
+                          <span>Taille:</span>
+                          <strong>248.6 Mo</strong>
+                        </div>
+                      </div>
+
+                      <div class="real-world-card__footer-actions">
+                        <button type="button" class="real-btn-launch">
+                          <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor">
+                            <polygon points="5 3 19 12 5 21 5 3"></polygon>
+                          </svg>
+                          <span>Lancer</span>
+                        </button>
+                        <button type="button" class="real-icon-btn" title="Gestion des Joueurs">
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
                             <circle cx="9" cy="7" r="4"></circle>
                             <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
                             <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
                           </svg>
                         </button>
-                        <button type="button" class="real-icon-btn" title="Paramètres du monde">
-                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <button type="button" class="real-icon-btn" title="Modifier server.properties">
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <line x1="21" y1="4" x2="14" y2="4"></line>
+                            <line x1="10" y1="4" x2="3" y2="4"></line>
+                            <line x1="21" y1="12" x2="12" y2="12"></line>
+                            <line x1="8" y1="12" x2="3" y2="12"></line>
+                            <line x1="21" y1="20" x2="16" y2="20"></line>
+                            <line x1="12" y1="20" x2="3" y2="20"></line>
+                            <line x1="14" y1="2" x2="14" y2="6"></line>
+                            <line x1="8" y1="10" x2="8" y2="14"></line>
+                            <line x1="16" y1="18" x2="16" y2="22"></line>
+                          </svg>
+                        </button>
+                        <button type="button" class="real-icon-btn" title="Gestion du monde">
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <circle cx="12" cy="12" r="3"></circle>
                             <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
                           </svg>
                         </button>
-                        <button type="button" class="real-icon-btn" title="Renommer">
-                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M12 20h9"></path>
-                            <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
-                          </svg>
-                        </button>
-                        <button type="button" class="real-icon-btn real-icon-btn--danger" title="Supprimer">
-                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <button type="button" class="real-icon-btn" title="Supprimer ce monde">
+                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <polyline points="3 6 5 6 21 6"></polyline>
                             <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                            <line x1="10" y1="11" x2="10" y2="17"></line>
+                            <line x1="14" y1="11" x2="14" y2="17"></line>
                           </svg>
                         </button>
                       </div>
                     </div>
+
+                    <!-- Carte 5 : Non épinglée, Dépliée (Naturellement coupée en bas du volet) -->
+                    <div class="real-world-card">
+                      <div class="real-world-card__top">
+                        <div class="real-world-card__col">
+                          <div class="real-world-card__identity">
+                            <span class="real-world-card__name">labo-redstone</span>
+                            <span class="real-world-card__dot"></span>
+                          </div>
+                          <span class="real-world-tag real-world-tag--vanilla">VANILLA</span>
+                        </div>
+                        <div class="real-world-card__top-actions">
+                          <span class="real-card-pin">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                              <line x1="12" y1="17" x2="12" y2="22"></line>
+                              <path d="M5 17h14v-2l-2-2V5a1 1 0 0 0-1-1h-8a1 1 0 0 0-1 1v8l-2 2v2z"></path>
+                              <circle cx="12" cy="3" r="1"></circle>
+                            </svg>
+                          </span>
+                          <span class="real-card-chevron">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                              <polyline points="6 9 12 15 18 9"></polyline>
+                            </svg>
+                          </span>
+                        </div>
+                      </div>
+
+                      <div class="real-world-card__meta">
+                        <div class="real-meta-item real-meta-item--full">
+                          <span>Lanceur:</span>
+                          <strong>Vanilla 1.21.11</strong>
+                        </div>
+                        <div class="real-meta-item">
+                          <span>Runtime:</span>
+                          <strong>00:14:05</strong>
+                        </div>
+                        <div class="real-meta-item">
+                          <span>Taille:</span>
+                          <strong>196.2 Mo</strong>
+                        </div>
+                      </div>
+
+                      <div class="real-world-card__footer-actions">
+                        <button type="button" class="real-btn-launch">
+                          <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor">
+                            <polygon points="5 3 19 12 5 21 5 3"></polygon>
+                          </svg>
+                          <span>Lancer</span>
+                        </button>
+                        <button type="button" class="real-icon-btn" aria-hidden="true">
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                            <circle cx="9" cy="7" r="4"></circle>
+                          </svg>
+                        </button>
+                        <button type="button" class="real-icon-btn" aria-hidden="true"></button>
+                        <button type="button" class="real-icon-btn" aria-hidden="true"></button>
+                        <button type="button" class="real-icon-btn" aria-hidden="true"></button>
+                      </div>
+                    </div>
                   </div>
                 </div>
-              </div>
-              <!-- Colonne Droite : Console Terminal -->
+              </aside>
+
+              <!-- Colonne droite : Console plein format avec HUD flottant, Watermark et Saisie flottante -->
               <div class="real-console-panel">
-                <!-- En-tête de Console (Style Pill + Boutons d'action) -->
-                <div class="real-console-header">
+                <!-- HUD supérieur flottant par-dessus les journaux -->
+                <div class="real-console-hud-top">
                   <div class="real-terminal-title-pill">
                     <span class="real-terminal-title-dot"></span>
-                    <span class="real-terminal-title-text">Terminal : Aventure Hardcore</span>
+                    <span>Terminal : monde-survie</span>
                   </div>
                   <div class="real-console-header-actions">
+                    <div class="real-tunnel-pill">
+                      <span class="real-tunnel-pill__dot"></span>
+                      <span class="real-tunnel-pill__addr">orion42.cubirium.fr</span>
+                      <span class="real-tunnel-pill__btn">Copier l'IP</span>
+                    </div>
                     <button type="button" class="real-btn-launch-header">
                       <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
                         <polygon points="5 3 19 12 5 21 5 3"></polygon>
                       </svg>
                       <span>Lancer ce monde</span>
                     </button>
-                    <button type="button" class="real-btn-clear-header">
-                      <span>Effacer</span>
-                    </button>
                   </div>
                 </div>
 
-                <!-- Zone de Terminal -->
-                <div class="real-terminal-body">
-                  <div class="real-terminal-line is-warn"><span class="log-ts">[23:33:30]</span> <span class="log-warn">[ServerMain/WARN]:</span> <span class="log-msg">Unable to parse version 27.2 to a codename.</span></div>
-                  <div class="real-terminal-line"><span class="log-ts">[23:33:32]</span> <span class="log-info">[ServerMain/INFO]:</span> <span class="log-msg">Environment: Environment[discoveryUrl=https://discovery.minecraftservices.com/minecraft/client, name=PROD]</span></div>
-                  <div class="real-terminal-line"><span class="log-ts">[23:33:33]</span> <span class="log-info">[Worker-Main-10/INFO]:</span> <span class="log-msg">Loaded 1866 advancements</span></div>
-                  <div class="real-terminal-line"><span class="log-ts">[23:33:33]</span> <span class="log-info">[Server thread/INFO]:</span> <span class="log-msg">Starting minecraft server version 1.20.1</span></div>
-                  <div class="real-terminal-line"><span class="log-ts">[23:33:33]</span> <span class="log-info">[Server thread/INFO]:</span> <span class="log-msg">Loading properties</span></div>
-                  <div class="real-terminal-line"><span class="log-ts">[23:33:33]</span> <span class="log-info">[Server thread/INFO]:</span> <span class="log-msg">Default game type: SURVIVAL</span></div>
-                  <div class="real-terminal-line"><span class="log-ts">[23:33:33]</span> <span class="log-info">[Server thread/INFO]:</span> <span class="log-msg">Generating keypair</span></div>
-                  <div class="real-terminal-line"><span class="log-ts">[23:33:33]</span> <span class="log-info">[Server thread/INFO]:</span> <span class="log-msg">Starting Minecraft server</span></div>
-                  <div class="real-terminal-line"><span class="log-ts">[23:33:33]</span> <span class="log-info">[Server thread/INFO]:</span> <span class="log-msg">Preparing level "world"</span></div>
-                  <div class="real-terminal-line"><span class="log-ts">[23:33:33]</span> <span class="log-info">[Server thread/INFO]:</span> <span class="log-msg">Loading 0 persistent chunks...</span></div>
-                  <div class="real-terminal-line"><span class="log-ts">[23:33:33]</span> <span class="log-info">[Server thread/INFO]:</span> <span class="log-msg">Preparing spawn area: 100%</span></div>
-                  <div class="real-terminal-line"><span class="log-ts">[23:33:33]</span> <span class="log-info">[Server thread/INFO]:</span> <span class="log-msg">Time elapsed: 19 ms</span></div>
-                  <div class="real-terminal-line"><span class="log-ts">[23:33:33]</span> <span class="log-info">[Server thread/INFO]:</span> <span class="log-msg">Done (0.159s)! For help, type "help"</span></div>
-                  <div class="real-terminal-line"><span class="log-ts">[23:33:33]</span> <span class="log-info">[Server thread/INFO]:</span> <span class="log-msg">Saving chunks for level 'ServerLevel[world]'/minecraft:overworld</span></div>
-                  <div class="real-terminal-line"><span class="log-ts">[23:33:33]</span> <span class="log-info">[Server thread/INFO]:</span> <span class="log-msg">Saving chunks for level 'ServerLevel[world]'/minecraft:the_nether</span></div>
-                  <div class="real-terminal-line"><span class="log-ts">[23:33:33]</span> <span class="log-info">[Server thread/INFO]:</span> <span class="log-msg">Saving chunks for level 'ServerLevel[world]'/minecraft:the_end</span></div>
-                  <div class="real-terminal-line"><span class="log-ts">[23:33:34]</span> <span class="log-info">[Server thread/INFO]:</span> <span class="log-msg">System chat: Stopping the server</span></div>
-                  <div class="real-terminal-line"><span class="log-ts">[23:33:34]</span> <span class="log-info">[Server thread/INFO]:</span> <span class="log-msg">Stopping server</span></div>
-                  <div class="real-terminal-line"><span class="log-ts">[23:33:34]</span> <span class="log-info">[Server thread/INFO]:</span> <span class="log-msg">Saving players</span></div>
-                  <div class="real-terminal-line"><span class="log-ts">[23:33:34]</span> <span class="log-info">[Server thread/INFO]:</span> <span class="log-msg">Saving worlds</span></div>
-                  <div class="real-terminal-line"><span class="log-ts">[23:33:34]</span> <span class="log-info">[Server thread/INFO]:</span> <span class="log-msg">Saving chunks for level 'ServerLevel[world]'/minecraft:overworld</span></div>
-                  <div class="real-terminal-line"><span class="log-ts">[23:33:34]</span> <span class="log-info">[Server thread/INFO]:</span> <span class="log-msg">Saving chunks for level 'ServerLevel[world]'/minecraft:the_nether</span></div>
-                  <div class="real-terminal-line"><span class="log-ts">[23:33:34]</span> <span class="log-info">[Server thread/INFO]:</span> <span class="log-msg">Saving chunks for level 'ServerLevel[world]'/minecraft:the_end</span></div>
+                <!-- Watermark logo Cubirium subtil en arrière-plan -->
+                <div class="real-terminal-watermark" aria-hidden="true">
+                  <img src="./app-icon.png" alt="">
                 </div>
 
-                <!-- Pied de Terminal : Commande avec placeholder et bouton envoyer -->
+                <!-- Journaux du serveur (les premières lignes passent sous le HUD flottant comme au défilement réel) -->
+                <div class="real-terminal-body">
+                  <div class="real-terminal-line"><span class="log-ts">[14:22:07]</span> <span class="log-info">[ServerMain/INFO]:</span> <span class="log-msg">Environment: Environment[discoveryUrl=https://discovery.minecraftservices.com/minecraft/client, name=PROD]</span></div>
+                  <div class="real-terminal-line"><span class="log-ts">[14:22:08]</span> <span class="log-info">[Worker-Main-8/INFO]:</span> <span class="log-msg">Loaded 1919 advancements</span></div>
+                  <div class="real-terminal-line"><span class="log-ts">[14:22:09]</span> <span class="log-info">[Server thread/INFO]:</span> <span class="log-msg-milestone">Starting minecraft server version 26.3</span></div>
+                  <div class="real-terminal-line"><span class="log-ts">[14:22:09]</span> <span class="log-info">[Server thread/INFO]:</span> <span class="log-msg">Loading properties</span></div>
+                  <div class="real-terminal-line"><span class="log-ts">[14:22:09]</span> <span class="log-info">[Server thread/INFO]:</span> <span class="log-msg-milestone">Default game type: SURVIVAL</span></div>
+                  <div class="real-terminal-line"><span class="log-ts">[14:22:09]</span> <span class="log-info">[Server thread/INFO]:</span> <span class="log-msg-milestone">Starting Minecraft server on *:25565</span></div>
+                  <div class="real-terminal-line"><span class="log-ts">[14:22:10]</span> <span class="log-info">[Server thread/INFO]:</span> <span class="log-msg-milestone">Preparing level "world"</span></div>
+                  <div class="real-terminal-line"><span class="log-ts">[14:22:10]</span> <span class="log-info">[Server thread/INFO]:</span> <span class="log-msg">Loading 0 persistent chunks...</span></div>
+                  <div class="real-terminal-line"><span class="log-ts">[14:22:10]</span> <span class="log-info">[Server thread/INFO]:</span> <span class="log-msg">Preparing spawn area: 100%</span></div>
+                  <div class="real-terminal-line"><span class="log-ts">[14:22:10]</span> <span class="log-info">[Server thread/INFO]:</span> <span class="log-msg">Time elapsed: 16 ms</span></div>
+                  <div class="real-terminal-line"><span class="log-ts">[14:22:10]</span> <span class="log-info">[Server thread/INFO]:</span> <span class="log-msg-success">Done (0.148s)! For help, type "help"</span></div>
+                  <div class="real-terminal-line"><span class="log-ts">[14:22:16]</span> <span class="log-info">[User Authenticator #1/INFO]:</span> <span class="log-msg">UUID of player Orion42 is 7c84a2f1-9d40-4b18-a612-3f91b04e8c21</span></div>
+                  <div class="real-terminal-line"><span class="log-ts">[14:22:17]</span> <span class="log-info">[Server thread/INFO]:</span> <span class="log-msg">Orion42[/127.0.0.1:54812] logged in with entity id 48 at (-124.5, 68.0, 219.5)</span></div>
+                  <div class="real-terminal-line"><span class="log-ts">[14:22:17]</span> <span class="log-info">[Server thread/INFO]:</span> <span class="log-msg-join">System chat: Orion42 joined the game</span></div>
+                  <div class="real-terminal-line"><span class="log-ts">[14:48:03]</span> <span class="log-info">[Server thread/INFO]:</span> <span class="log-msg-leave">Orion42 lost connection: Disconnected</span></div>
+                  <div class="real-terminal-line"><span class="log-ts">[14:48:03]</span> <span class="log-info">[Server thread/INFO]:</span> <span class="log-msg-leave">System chat: Orion42 left the game</span></div>
+                  <div class="real-terminal-line"><span class="log-sys">[Système]</span> <span class="log-msg-sys">Arrêt du serveur en cours...</span></div>
+                  <div class="real-terminal-line"><span class="log-ts">[14:48:09]</span> <span class="log-info">[Server thread/INFO]:</span> <span class="log-msg-shutdown">System chat: Stopping the server</span></div>
+                  <div class="real-terminal-line"><span class="log-ts">[14:48:09]</span> <span class="log-info">[Server thread/INFO]:</span> <span class="log-msg-shutdown">Stopping server</span></div>
+                  <div class="real-terminal-line"><span class="log-ts">[14:48:09]</span> <span class="log-info">[Server thread/INFO]:</span> <span class="log-msg-shutdown">Saving players</span></div>
+                  <div class="real-terminal-line"><span class="log-ts">[14:48:09]</span> <span class="log-info">[Server thread/INFO]:</span> <span class="log-msg-shutdown">Saving worlds</span></div>
+                  <div class="real-terminal-line"><span class="log-ts">[14:48:09]</span> <span class="log-info">[Server thread/INFO]:</span> <span class="log-msg">Saving chunks for level 'ServerLevel[world]'/minecraft:overworld</span></div>
+                  <div class="real-terminal-line"><span class="log-ts">[14:48:09]</span> <span class="log-info">[Server thread/INFO]:</span> <span class="log-msg">Saving chunks for level 'ServerLevel[world]'/minecraft:the_nether</span></div>
+                  <div class="real-terminal-line"><span class="log-ts">[14:48:09]</span> <span class="log-info">[Server thread/INFO]:</span> <span class="log-msg">Saving chunks for level 'ServerLevel[world]'/minecraft:the_end</span></div>
+                  <div class="real-terminal-line"><span class="log-sys">[Système]</span> <span class="log-msg-sys">Serveur arrêté (code 0).</span></div>
+                </div>
+
+                <!-- Barre de commande flottante en bas -->
                 <div class="real-terminal-footer">
                   <div class="real-cmd-wrap">
-                    <span class="real-cmd-placeholder">&gt; Ce monde est à l'arrêt. Cliquez sur 'Lancer ce monde' pour démarrer.</span>
-                    <button type="button" class="real-cmd-send-btn" title="Envoyer">
-                      <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor">
-                        <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"></path>
+                    <div class="real-cmd-left">
+                      <span class="real-cmd-chevron">&gt;</span>
+                      <span class="real-cmd-placeholder">Ce monde est à l'arrêt. Cliquez sur 'Lancer ce monde' pour démarrer.</span>
+                    </div>
+                    <button type="button" class="real-cmd-send-btn" disabled aria-label="Envoyer la commande">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <line x1="22" y1="2" x2="11" y2="13"></line>
+                        <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
                       </svg>
                     </button>
                   </div>
@@ -400,7 +539,7 @@
 
         <div class="bento-grid">
           <!-- Ligne 1 : Grand à gauche (Tunnel) / Petit à droite (Java) -->
-          <!-- Carte 1 : Partage instantané & Tunnel public sécurisé -->
+          <!-- Carte 1 : Sous-domaine dédié & Tunnel public sécurisé -->
           <div class="bento-card bento-card--large">
             <div class="bento-card__content">
               <div class="bento-card__icon-wrapper">
@@ -410,9 +549,9 @@
                   <path d="M2 12h20M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 014-10z" />
                 </svg>
               </div>
-              <h3 class="bento-card__title">Partage instantané &amp; Tunnel public sécurisé</h3>
+              <h3 class="bento-card__title">Sous-domaine dédié &amp; Tunnel public sécurisé</h3>
               <p class="bento-card__text">
-                Invitez vos amis à distance en un clic. Un lien direct et chiffré est généré instantanément pour rejoindre votre monde sans configuration réseau complexe ni logiciel tiers chez vos invités.
+                Réservez votre adresse permanente en <code>.cubirium.fr</code> dès le premier lancement. Vos amis rejoignent votre monde à distance sans ouverture de ports sur votre box ni logiciel tiers.
               </p>
             </div>
             <!-- Visuel réel de l'application : Widget de Tunnel actif -->
@@ -421,34 +560,26 @@
                 <div class="bento-mockup-tunnel__header">
                   <div class="bento-mockup-tunnel__status-wrap">
                     <span class="real-pulse-dot real-pulse-dot--running"></span>
-                    <span class="bento-mockup-tunnel__status">Liaison chiffrée active</span>
+                    <span class="bento-mockup-tunnel__status">Sous-domaine réservé &amp; actif</span>
                   </div>
-                  <span class="bento-mockup-tunnel__ping">18 ms</span>
+                  <span class="bento-mockup-tunnel__ping">16 ms</span>
                 </div>
                 <div class="bento-mockup-tunnel__body">
-                  <div class="tunnel-share-pill-demo">
-                    <div class="tunnel-share-pill-demo__dot"></div>
-                    <span class="tunnel-share-pill-demo__addr">play.cubirium.live</span>
-                    <button type="button" class="tunnel-share-pill-demo__btn" title="Copier le lien d'invitation">
-                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-                        <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-                      </svg>
-                      <span>Copier l'invitation</span>
-                    </button>
-                    <button type="button" class="tunnel-share-pill-demo__btn-icon" title="Régénérer le lien">
-                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path d="M23 4v6h-6"></path>
-                        <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
-                      </svg>
-                    </button>
+                  <div class="real-tunnel-pill bento-tunnel-pill-live">
+                    <span class="real-tunnel-pill__dot is-online"></span>
+                    <span class="real-tunnel-pill__addr">orion42.cubirium.fr</span>
+                    <span class="real-tunnel-pill__btn">Copier l'IP</span>
+                  </div>
+                  <div class="bento-tunnel-protocols">
+                    <span class="bento-proto-chip">Java · TCP 25565</span>
+                    <span class="bento-proto-chip">Bedrock · UDP 25565</span>
                   </div>
                 </div>
               </div>
             </div>
           </div>
 
-          <!-- Carte 2 : Runtimes Java 21 LTS intégrés sans installation -->
+          <!-- Carte 2 : Runtimes Java 8 à 25 intégrés sans installation -->
           <div class="bento-card">
             <div class="bento-card__content">
               <div class="bento-card__icon-wrapper">
@@ -460,9 +591,9 @@
                   <line x1="16" y1="17" x2="8" y2="17" />
                 </svg>
               </div>
-              <h3 class="bento-card__title">Runtimes Java 21 sans installation</h3>
+              <h3 class="bento-card__title">Runtimes Java 8 à 25 automatiques</h3>
               <p class="bento-card__text">
-                Détection et intégration de machines virtuelles Java 21 LTS. Vos instances fonctionnent dans un environnement isolé sans aucune modification de votre PATH système.
+                Sélection et déploiement automatiques de la machine virtuelle exacte requise par chaque version de Minecraft, dans une sandbox locale isolée.
               </p>
             </div>
             <!-- Visuel réel de l'application : Runtime déployé -->
@@ -474,7 +605,15 @@
                       d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z"
                       clip-rule="evenodd" />
                   </svg>
-                  <span>Runtime <code>OpenJDK 21 LTS</code> embarqué</span>
+                  <span><code>OpenJDK 25 &amp; 21 LTS</code> (1.20.5 → 26.3+)</span>
+                </div>
+                <div class="bento-mockup-java__item is-ok">
+                  <svg width="13" height="13" viewBox="0 0 20 20" fill="currentColor">
+                    <path fill-rule="evenodd"
+                      d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z"
+                      clip-rule="evenodd" />
+                  </svg>
+                  <span><code>Java 8 &amp; 17</code> rétroactifs (1.2.5 → 1.20.4)</span>
                 </div>
                 <div class="bento-mockup-java__item is-ok">
                   <svg width="13" height="13" viewBox="0 0 20 20" fill="currentColor">
@@ -483,14 +622,6 @@
                       clip-rule="evenodd" />
                   </svg>
                   <span>PATH système préservé (Sandbox locale)</span>
-                </div>
-                <div class="bento-mockup-java__item is-ok">
-                  <svg width="13" height="13" viewBox="0 0 20 20" fill="currentColor">
-                    <path fill-rule="evenodd"
-                      d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z"
-                      clip-rule="evenodd" />
-                  </svg>
-                  <span>Support rétroactif Java 8, 16, 17 et 21</span>
                 </div>
               </div>
             </div>
@@ -623,16 +754,28 @@
                   <span class="bento-players-tab active">Joueurs <span class="tab-badge">4</span></span>
                   <span class="bento-players-tab">Opérateurs <span class="tab-badge">1</span></span>
                   <span class="bento-players-tab">Liste Blanche <span class="tab-badge">4</span></span>
+                  <span class="bento-players-tab">Bannis <span class="tab-badge">0</span></span>
                 </div>
                 <div class="bento-player-row">
-                  <div class="bento-player-avatar">G</div>
+                  <div class="bento-player-avatar">O</div>
                   <div class="bento-player-info">
                     <div class="bento-player-name-wrap">
-                      <span class="bento-player-name">Gabriel_J</span>
+                      <span class="bento-player-name">Orion42</span>
                       <span class="bento-player-tag online">En ligne</span>
                       <span class="bento-player-tag op">OP Lvl 4</span>
                     </div>
-                    <span class="bento-player-sub">Dernière session : il y a 5 min</span>
+                    <span class="bento-player-sub">Connecté via orion42.cubirium.fr · Survie</span>
+                  </div>
+                </div>
+                <div class="bento-player-row">
+                  <div class="bento-player-avatar bento-player-avatar--alt">L</div>
+                  <div class="bento-player-info">
+                    <div class="bento-player-name-wrap">
+                      <span class="bento-player-name">Lyra_MC</span>
+                      <span class="bento-player-tag online">En ligne</span>
+                      <span class="bento-player-tag wl">Liste blanche</span>
+                    </div>
+                    <span class="bento-player-sub">Dernière connexion : session actuelle</span>
                   </div>
                 </div>
               </div>
@@ -652,43 +795,60 @@
               </div>
               <h3 class="bento-card__title">Prise en charge multi-moteurs</h3>
               <p class="bento-card__text">
-                Créez vos mondes selon votre écosystème de jeu préféré. Téléchargement et déploiement automatisé des librairies officielles pour chaque architecture.
+                Créez vos mondes selon votre écosystème préféré. Déploiement automatisé des serveurs officiels, modloaders et passerelle Crossplay.
               </p>
             </div>
             <!-- Visuel réel de l'application : Moteurs supportés -->
             <div class="bento-visual">
               <div class="bento-mockup-engines">
                 <div class="bento-engine-badge is-active">
-                  <span class="engine-dot"></span>
-                  <span class="engine-name">Vanilla</span>
-                  <span class="engine-tag">Officiel</span>
+                  <div class="bento-engine-top">
+                    <span class="engine-dot"></span>
+                    <span class="engine-name">Vanilla</span>
+                  </div>
+                  <span class="engine-tag">1.2.5 → 26.3</span>
+                </div>
+                <div class="bento-engine-badge is-active">
+                  <div class="bento-engine-top">
+                    <span class="engine-dot"></span>
+                    <span class="engine-name">Crossplay</span>
+                  </div>
+                  <span class="engine-tag">Java + Bedrock</span>
                 </div>
                 <div class="bento-engine-badge">
-                  <span class="engine-dot"></span>
-                  <span class="engine-name">Fabric</span>
-                  <span class="engine-tag">Modding Léger</span>
+                  <div class="bento-engine-top">
+                    <span class="engine-dot"></span>
+                    <span class="engine-name">Fabric</span>
+                  </div>
+                  <span class="engine-tag">Modding léger</span>
                 </div>
                 <div class="bento-engine-badge">
-                  <span class="engine-dot"></span>
-                  <span class="engine-name">Forge</span>
-                  <span class="engine-tag">Modpacks Riches</span>
+                  <div class="bento-engine-top">
+                    <span class="engine-dot"></span>
+                    <span class="engine-name">Forge</span>
+                  </div>
+                  <span class="engine-tag">Modpacks riches</span>
                 </div>
                 <div class="bento-engine-badge">
-                  <span class="engine-dot"></span>
-                  <span class="engine-name">NeoForge</span>
-                  <span class="engine-tag">Nouvelle Génération</span>
+                  <div class="bento-engine-top">
+                    <span class="engine-dot"></span>
+                    <span class="engine-name">NeoForge</span>
+                  </div>
+                  <span class="engine-tag">Nouvelle gén.</span>
                 </div>
                 <div class="bento-engine-badge">
-                  <span class="engine-dot"></span>
-                  <span class="engine-name">Quilt</span>
+                  <div class="bento-engine-top">
+                    <span class="engine-dot"></span>
+                    <span class="engine-name">Quilt</span>
+                  </div>
                   <span class="engine-tag">Modulaire</span>
                 </div>
               </div>
             </div>
           </div>
 
-          <!-- Ligne 4 : Pleine largeur (Exportation & Sauvegarde) -->
-          <!-- Carte 7 : Exportation, Sauvegarde & Import en 1 clic -->
+          <!-- Ligne 4 : Pleine largeur (Migration, Sauvegarde & Export) -->
+          <!-- Carte 7 : Migration de version, Sauvegarde & Export en 1 clic -->
           <div class="bento-card bento-card--full">
             <div class="bento-card__content">
               <div class="bento-card__icon-wrapper">
@@ -699,9 +859,9 @@
                   <polyline points="7 3 7 8 15 8" />
                 </svg>
               </div>
-              <h3 class="bento-card__title">Exportation, Sauvegarde &amp; Import en 1 clic</h3>
+              <h3 class="bento-card__title">Migration de version, Sauvegarde &amp; Export en 1 clic</h3>
               <p class="bento-card__text">
-                Sauvegardez l'intégralité d'un monde, de ses données de joueurs et de ses configurations dans une archive ZIP propre et transférable vers n'importe quelle machine sans dépendance.
+                Faites évoluer vos mondes vers une nouvelle version de Minecraft avec sauvegarde préventive automatique et restauration en un clic, ou exportez une archive ZIP complète prête à être transférée.
               </p>
             </div>
             <!-- Visuel réel de l'application : Boîte d'export -->
@@ -709,15 +869,15 @@
               <div class="bento-mockup-export">
                 <div class="bento-export-box">
                   <div class="bento-export-desc">
-                    <strong>Exportation de l'archive autonome elysium-survie.zip</strong>
-                    <p>Compression des données régionales, configurations du serveur et inventaires joueurs.</p>
+                    <strong>Exportation de l'archive autonome monde-survie.zip</strong>
+                    <p>Compression des régions Overworld / Nether / End, configurations et inventaires joueurs.</p>
                   </div>
                   <div class="bento-export-progress-wrap">
                     <div class="bento-export-progress-bar" style="width: 84%;"></div>
                   </div>
                   <div class="bento-export-meta">
-                    <span>Progression : 84% (280 Mo / 333 Mo)</span>
-                    <span class="bento-export-badge">Intégrité vérifiée</span>
+                    <span>Progression : 84% (208 Mo / 248 Mo)</span>
+                    <span class="bento-export-badge">Sauvegarde vérifiée</span>
                   </div>
                 </div>
               </div>
@@ -830,19 +990,19 @@
             <div class="spec-card__specs">
               <div class="spec-card__row">
                 <span class="spec-card__label">Versions jeu</span>
-                <span class="spec-card__value">De 1.7.10 jusqu'aux versions récentes</span>
+                <span class="spec-card__value">1.2.5 → 26.3 &amp; Snapshots</span>
               </div>
               <div class="spec-card__row">
                 <span class="spec-card__label">Moteurs pris en charge</span>
-                <span class="spec-card__value">Vanilla, Fabric, Forge, NeoForge, Quilt</span>
+                <span class="spec-card__value">Vanilla, Crossplay, Fabric, Forge, NeoForge, Quilt</span>
               </div>
               <div class="spec-card__row">
                 <span class="spec-card__label">Runtime Java</span>
-                <span class="spec-card__value">JRE 21 LTS portable automatique</span>
+                <span class="spec-card__value">JRE 8, 17, 21 &amp; 25 automatique</span>
               </div>
               <div class="spec-card__row">
                 <span class="spec-card__label">Connectivité réseau</span>
-                <span class="spec-card__value">Tunnel public chiffré sans NAT</span>
+                <span class="spec-card__value">Sous-domaine <code>.cubirium.fr</code> dédié</span>
               </div>
             </div>
           </div>
@@ -883,7 +1043,7 @@
             </summary>
             <div class="faq-item__answer">
               Non. Seul l'hôte installe Cubirium. Vos amis lancent simplement leur jeu Minecraft officiel normal et se
-              connectent à l'adresse de connexion générée par Cubirium (ex: <code>play.cubirium.live</code>).
+              connectent à votre sous-domaine permanent réservé dans Cubirium (ex: <code>orion42.cubirium.fr</code>).
             </div>
           </details>
 
@@ -912,7 +1072,7 @@
           <details class="faq-item">
             <summary class="faq-item__question">Dois-je installer Java moi-même ?</summary>
             <div class="faq-item__answer">
-              Non. Cubirium effectue une détection exhaustive de vos runtimes existants pour réutiliser immédiatement votre installation locale et éviter tout téléchargement inutile. Si aucun JRE compatible n'est présent, un JRE 21 LTS portable autonome adapté à votre architecture est téléchargé et isolé sans toucher à vos variables d'environnement PATH.
+              Non. Cubirium détecte vos runtimes existants et sélectionne automatiquement la révision exacte requise par votre version de Minecraft (Java 8, 17, 21 LTS ou 25). Si aucun JRE compatible n'est présent, le runtime portable adapté à votre architecture est téléchargé et isolé sans modifier vos variables d'environnement PATH.
             </div>
           </details>
 

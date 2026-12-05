@@ -894,6 +894,49 @@ const server = http.createServer(async (req, res) => {
       }
     }
 
+    // 4c. API Sauvegardes Internes (Réparation / Migration) & Restauration
+    if (pathname === '/api/worlds/internal-backup/status' && method === 'GET') {
+      const worldId = parsedUrl.searchParams.get('worldId');
+      if (!worldId) return sendJson(res, 400, { error: 'worldId manquant.' });
+      const backup = minecraftService.getLatestInternalBackup(worldId);
+      return sendJson(res, 200, { hasBackup: Boolean(backup), backup });
+    }
+    if (pathname === '/api/worlds/internal-backup/create' && method === 'POST') {
+      const { worldId, reason } = await parseBody(req);
+      if (!worldId) return sendJson(res, 400, { error: 'Paramètre worldId manquant.' });
+      try {
+        const backup = await minecraftService.createInternalWorldBackup(worldId, reason || 'manual');
+        return sendJson(res, 200, { success: true, backup });
+      } catch (err) {
+        return sendJson(res, 500, { error: err.message });
+      }
+    }
+    if (pathname === '/api/worlds/internal-backup/restore' && method === 'POST') {
+      const { worldId, backupId } = await parseBody(req);
+      if (!worldId) return sendJson(res, 400, { error: 'Paramètre worldId manquant.' });
+      try {
+        const result = await minecraftService.restoreInternalWorldBackup(worldId, backupId || null);
+        return sendJson(res, 200, result);
+      } catch (err) {
+        return sendJson(res, 500, { error: err.message });
+      }
+    }
+
+    // 4d. API Migration de Version Minecraft
+    if (pathname === '/api/worlds/migrate-status' && method === 'GET') {
+      const worldId = parsedUrl.searchParams.get('worldId');
+      if (!worldId) return sendJson(res, 400, { error: 'worldId manquant.' });
+      return sendJson(res, 200, minecraftService.getMigrationStatus(worldId));
+    }
+    if (pathname === '/api/worlds/migrate' && method === 'POST') {
+      const { worldId, targetVersion, createBackup } = await parseBody(req);
+      if (!worldId || !targetVersion) {
+        return sendJson(res, 400, { error: 'Paramètres worldId ou targetVersion manquants.' });
+      }
+      minecraftService.migrateWorldVersion(worldId, targetVersion, createBackup !== false).catch(() => {});
+      return sendJson(res, 202, { started: true, worldId, targetVersion });
+    }
+
     // 5. API Stop World
     if (pathname === '/api/worlds/stop' && method === 'POST') {
       const { force, clientRuntime } = await parseBody(req);
@@ -1070,18 +1113,74 @@ const server = http.createServer(async (req, res) => {
 
     // 6h-bis. API Global App Settings
     if (pathname === '/api/settings' && method === 'GET') {
-      return sendJson(res, 200, configService.getSettings());
+      const cfg = { ...configService.getSettings() };
+      delete cfg.tunnelOwnerToken;
+      return sendJson(res, 200, cfg);
     }
     if (pathname === '/api/settings' && method === 'POST') {
       try {
         const body = await parseBody(req);
-        const updated = configService.saveSettings(body);
+        const currentCfg = configService.getSettings();
+        if (typeof body.customDomainPrefix === 'string') {
+          const requestedSub = body.customDomainPrefix.trim().toLowerCase().replace(/\.cubirium\.fr$/i, '');
+          if (requestedSub && requestedSub !== (currentCfg.customDomainPrefix || '')) {
+            await tunnelService.claimSubdomain(requestedSub);
+          }
+          delete body.customDomainPrefix;
+          delete body.domainClaimed;
+        }
+        const updated = { ...configService.saveSettings(body) };
+        delete updated.tunnelOwnerToken;
         if (tunnelService && typeof tunnelService.reloadConfig === 'function') {
           tunnelService.reloadConfig();
         }
         return sendJson(res, 200, { success: true, settings: updated });
       } catch (err) {
-        return sendJson(res, 400, { error: err.message });
+        return sendJson(res, err.statusCode || 400, { error: err.message });
+      }
+    }
+
+    // 6h-ter. API Gestion d'adresse unique *.cubirium.fr
+    if (pathname === '/api/domain/status' && method === 'GET') {
+      const cfg = configService.getSettings();
+      const tState = tunnelService.getState();
+      const sub = cfg.customDomainPrefix || '';
+      return sendJson(res, 200, {
+        subdomain: sub,
+        fullDomain: sub ? `${sub}.cubirium.fr` : '',
+        claimed: Boolean(cfg.domainClaimed && sub),
+        bedrockActive: tState.bedrockActive,
+        bedrockPort: tState.bedrockPort
+      });
+    }
+    if (pathname === '/api/domain/check' && method === 'GET') {
+      try {
+        const sub = parsedUrl.searchParams.get('subdomain') || '';
+        const result = await tunnelService.checkSubdomain(sub);
+        return sendJson(res, 200, result);
+      } catch (err) {
+        return sendJson(res, 502, { error: err.message });
+      }
+    }
+    if (pathname === '/api/domain/generate' && (method === 'GET' || method === 'POST')) {
+      try {
+        const result = await tunnelService.generateSubdomain();
+        return sendJson(res, 200, result);
+      } catch (err) {
+        return sendJson(res, 502, { error: err.message });
+      }
+    }
+    if (pathname === '/api/domain/claim' && method === 'POST') {
+      try {
+        const body = await parseBody(req);
+        const result = await tunnelService.claimSubdomain(body.subdomain || '', {
+          autoGenerate: Boolean(body.autoGenerate)
+        });
+        const cfg = { ...configService.getSettings() };
+        delete cfg.tunnelOwnerToken;
+        return sendJson(res, 200, { ...result, settings: cfg });
+      } catch (err) {
+        return sendJson(res, err.statusCode || 400, { error: err.message });
       }
     }
     if (pathname === '/api/settings/choose-folder' && method === 'POST') {

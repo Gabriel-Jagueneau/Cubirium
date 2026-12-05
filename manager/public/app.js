@@ -20,7 +20,7 @@ const terminalOutput = document.getElementById('terminalOutput');
 const activeWorldTitle = document.getElementById('activeWorldTitle');
 const serverPulseDot = document.getElementById('serverPulseDot');
 const btnStopActiveServer = document.getElementById('btnStopActiveServer');
-const btnClearConsole = document.getElementById('btnClearConsole');
+const btnClearConsole = null; // Supprimé de la barre supérieure ; accessible via le menu clic droit
 const playersOnlineBadge = document.getElementById('playersOnlineBadge');
 const playersCount = document.getElementById('playersCount');
 const terminalStatusTag = document.getElementById('terminalStatusTag');
@@ -146,15 +146,69 @@ async function fetchStatus() {
   }
 }
 
+let cachedMinecraftVersions = [];
+
+function populateVersionSelectGrouped(selectEl, versions, options = {}) {
+  if (!selectEl || !Array.isArray(versions) || versions.length === 0) return;
+  const currentVersion = options.currentVersion || '';
+  const includeSnapshots = options.includeSnapshots !== false;
+
+  const groupsOrder = [];
+  const groupsMap = new Map();
+
+  for (const v of versions) {
+    const id = typeof v === 'string' ? v : (v.id || '');
+    if (!id) continue;
+    const type = (typeof v === 'object' && v.type) ? v.type : 'release';
+    if (!includeSnapshots && type !== 'release') continue;
+
+    let grp = (typeof v === 'object' && v.group) ? v.group : null;
+    if (!grp) {
+      if (type !== 'release') grp = 'Snapshots & Pré-versions';
+      else if (/^(\d{2})\./.test(id)) grp = `Minecraft ${id.match(/^(\d{2})\./)[1]}.x`;
+      else if (/^1\.(\d+)/.test(id)) grp = `Minecraft 1.${id.match(/^1\.(\d+)/)[1]}.x`;
+      else grp = 'Autres versions';
+    }
+    if (!groupsMap.has(grp)) {
+      groupsMap.set(grp, []);
+      groupsOrder.push(grp);
+    }
+    const baseLabel = (typeof v === 'object' && v.label) ? v.label : `Minecraft ${id}`;
+    const label = (currentVersion && id === currentVersion) ? `${baseLabel} — actuelle` : baseLabel;
+    groupsMap.get(grp).push({ id, label });
+  }
+
+  selectEl.innerHTML = '';
+  for (const grpName of groupsOrder) {
+    const og = document.createElement('optgroup');
+    og.label = grpName;
+    for (const item of groupsMap.get(grpName)) {
+      const opt = document.createElement('option');
+      opt.value = item.id;
+      opt.textContent = item.label;
+      og.appendChild(opt);
+    }
+    selectEl.appendChild(og);
+  }
+  if (selectEl.options.length > 0) {
+    selectEl.selectedIndex = 0;
+  }
+}
+
 async function fetchVanillaVersions() {
   try {
     const res = await fetch('/api/vanilla/versions');
     const data = await res.json();
     if (data.versions && data.versions.length > 0) {
-      vanillaVersion.innerHTML = data.versions.map(v =>
-        `<option value="${v.id}">${v.label || ('Minecraft ' + v.id)}</option>`
-      ).join('');
-      vanillaVersion.selectedIndex = 0;
+      cachedMinecraftVersions = data.versions;
+      populateVersionSelectGrouped(vanillaVersion, cachedMinecraftVersions, { includeSnapshots: true });
+      const crossplaySel = document.getElementById('crossplayVersion');
+      if (crossplaySel) {
+        populateVersionSelectGrouped(crossplaySel, cachedMinecraftVersions, { includeSnapshots: true });
+      }
+      if (moddedVersion) {
+        populateVersionSelectGrouped(moddedVersion, cachedMinecraftVersions, { includeSnapshots: true });
+      }
     }
   } catch (e) { }
 }
@@ -304,21 +358,55 @@ window.closeRepairReportModal = closeRepairReportModal;
 async function backupWorldBeforeRepair() {
   if (!currentRepairWorldId) return;
   const wid = currentRepairWorldId;
-  showToast(`Sauvegarde et export de ${wid}...`, 'info');
+  const btn = document.getElementById('btnBackupBeforeRepair');
+  if (btn) btn.disabled = true;
+  showToast(`Sauvegarde interne de ${wid} en cours...`, 'info');
   try {
-    const res = await fetch('/api/worlds/export', {
+    const res = await fetch('/api/worlds/internal-backup/create', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ worldId: wid, reason: 'repair' })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Échec de la sauvegarde.");
+    showToast(`Sauvegarde interne créée (${data.backup ? data.backup.sizeFormatted : 'OK'}).`, 'success');
+  } catch (err) {
+    showToast(`Erreur de sauvegarde : ${err.message}`, 'error');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+window.backupWorldBeforeRepair = backupWorldBeforeRepair;
+
+async function restoreWorldFromRepair() {
+  if (!currentRepairWorldId) return;
+  const wid = currentRepairWorldId;
+  const btn = document.getElementById('btnRestoreAfterRepair');
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = 'Restauration...';
+  }
+  try {
+    const res = await fetch('/api/worlds/internal-backup/restore', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ worldId: wid })
     });
     const data = await res.json();
-    if (!res.ok) throw new Error(data.error || "Échec de l'export.");
-    showToast(`Sauvegarde de ${wid} exportée avec succès !`, 'success');
+    if (!res.ok) throw new Error(data.error || 'Échec de la restauration.');
+    showToast(`Monde ${wid} restauré avec succès !`, 'success');
+    await fetchWorlds();
+    closeRepairReportModal();
   } catch (err) {
-    showToast(`Erreur d'export : ${err.message}`, 'error');
+    showToast(`Erreur de restauration : ${err.message}`, 'error');
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = 'Restaurer la sauvegarde';
+    }
   }
 }
-window.backupWorldBeforeRepair = backupWorldBeforeRepair;
+window.restoreWorldFromRepair = restoreWorldFromRepair;
 
 async function startInteractiveWorldRepair() {
   if (!currentRepairWorldId || _isRepairInProgress) return;
@@ -417,6 +505,7 @@ async function startInteractiveWorldRepair() {
     const diagText = document.getElementById('repairDiagnosisText');
     const btnLaunch = document.getElementById('btnLaunchAfterRepair');
     const btnOpenFolder = document.getElementById('btnOpenFolderAfterCorrupted');
+    const btnRestoreRepair = document.getElementById('btnRestoreAfterRepair');
 
     if (data && data.success) {
       if (title) title.textContent = `Monde Réparé : ${wid}`;
@@ -438,6 +527,7 @@ async function startInteractiveWorldRepair() {
 
       if (btnLaunch) btnLaunch.style.display = 'inline-flex';
       if (btnOpenFolder) btnOpenFolder.style.display = 'none';
+      if (btnRestoreRepair) btnRestoreRepair.style.display = 'none';
       showToast(`Monde ${wid} réparé avec succès !`, 'success');
     } else {
       // Diagnostic échoué ou monde déclaré corrompu
@@ -464,6 +554,16 @@ async function startInteractiveWorldRepair() {
 
       if (btnLaunch) btnLaunch.style.display = 'none';
       if (btnOpenFolder) btnOpenFolder.style.display = 'inline-flex';
+      if (btnRestoreRepair) {
+        btnRestoreRepair.style.display = 'none';
+        try {
+          const bRes = await fetch(`/api/worlds/internal-backup/status?worldId=${encodeURIComponent(wid)}`);
+          const bData = bRes.ok ? await bRes.json() : null;
+          if (bData && bData.hasBackup) {
+            btnRestoreRepair.style.display = 'inline-flex';
+          }
+        } catch (_) {}
+      }
 
       // Marquer le monde comme corrompu dans le cache local
       const found = (worldsListCache || []).find(w => w.id === wid);
@@ -1817,6 +1917,7 @@ function renderWorlds(worlds) {
         id: w.id,
         name: w.name,
         type: w.type,
+        version: w.version || '',
         modsCount: w.modsCount,
         launcherVersion: w.launcherVersion,
         worldSize: w.worldSize,
@@ -2243,6 +2344,8 @@ function updateTunnelState(state) {
   currentTunnelState = state;
   if (state.publicAddress) {
     tunnelAddress = state.publicAddress;
+  } else if (state.subdomain) {
+    tunnelAddress = `${state.subdomain}.cubirium.fr`;
   } else if (state.status === 'STOPPED') {
     tunnelAddress = null;
   }
@@ -2283,7 +2386,7 @@ async function selectTerminalWorld(worldId) {
     const res = await fetch(`/api/logs?worldId=${encodeURIComponent(worldId)}`);
     const data = await res.json();
     if (selectedTerminalWorldId === worldId) {
-      terminalBuffers[worldId] = (data.logs || []).slice(-500);
+      terminalBuffers[worldId] = (data.logs || []).slice(-maxTerminalLogLines);
       if (terminalBuffers[worldId].length > 0) {
         renderTerminalLogs(terminalBuffers[worldId]);
       } else {
@@ -2397,40 +2500,32 @@ function updateTerminalHeader() {
   const btnCopyTunnel = document.getElementById('btnCopyTunnel');
 
   if (tunnelSharePill && tunnelShareIp) {
-    if (isViewedRunning && currentTunnelState && currentTunnelState.status !== 'STOPPED') {
+    if (tunnelAddress) {
       tunnelSharePill.style.display = 'inline-flex';
-      const st = currentTunnelState.status;
+      const st = currentTunnelState ? currentTunnelState.status : 'STOPPED';
 
-      if (st === 'RUNNING' && tunnelAddress) {
+      if (st === 'RUNNING') {
         tunnelShareIp.textContent = tunnelAddress;
         tunnelShareIp.title = `Adresse de connexion : ${tunnelAddress}`;
         if (tunnelPulseDot) tunnelPulseDot.className = 'tunnel-pulse-dot';
         if (btnCopyTunnel) btnCopyTunnel.style.display = 'inline-flex';
       } else if (st === 'RECONNECTING' || st === 'STARTING') {
-        const label = tunnelAddress ? `${tunnelAddress} (reconnexion...)` : 'Reconnexion tunnel...';
-        tunnelShareIp.textContent = label;
+        tunnelShareIp.textContent = `${tunnelAddress} (reconnexion...)`;
         const relayName = (currentTunnelState && currentTunnelState.relay) || 'tunnel';
         tunnelShareIp.title = `Reconnexion automatique au relais ${relayName} en cours...`;
         if (tunnelPulseDot) tunnelPulseDot.className = 'tunnel-pulse-dot reconnecting';
-        if (btnCopyTunnel) btnCopyTunnel.style.display = tunnelAddress ? 'inline-flex' : 'none';
+        if (btnCopyTunnel) btnCopyTunnel.style.display = 'inline-flex';
       } else if (st === 'ERROR') {
-        tunnelShareIp.textContent = 'Tunnel déconnecté (cliquer)';
-        tunnelShareIp.title = 'Le tunnel a perdu la liaison. Cliquez pour forcer la reconnexion.';
-        if (tunnelPulseDot) tunnelPulseDot.className = 'tunnel-pulse-dot error';
-        if (btnCopyTunnel) btnCopyTunnel.style.display = 'none';
-      } else if (tunnelAddress) {
         tunnelShareIp.textContent = tunnelAddress;
-        if (tunnelPulseDot) tunnelPulseDot.className = 'tunnel-pulse-dot';
+        tunnelShareIp.title = `Adresse de connexion : ${tunnelAddress} (tunnel hors ligne)`;
+        if (tunnelPulseDot) tunnelPulseDot.className = 'tunnel-pulse-dot error';
         if (btnCopyTunnel) btnCopyTunnel.style.display = 'inline-flex';
       } else {
-        tunnelSharePill.style.display = 'none';
+        tunnelShareIp.textContent = tunnelAddress;
+        tunnelShareIp.title = `Votre adresse serveur : ${tunnelAddress}`;
+        if (tunnelPulseDot) tunnelPulseDot.className = 'tunnel-pulse-dot offline';
+        if (btnCopyTunnel) btnCopyTunnel.style.display = 'inline-flex';
       }
-    } else if (isViewedRunning && tunnelAddress) {
-      tunnelSharePill.style.display = 'inline-flex';
-      tunnelShareIp.textContent = tunnelAddress;
-      tunnelShareIp.title = `Adresse de connexion : ${tunnelAddress}`;
-      if (tunnelPulseDot) tunnelPulseDot.className = 'tunnel-pulse-dot';
-      if (btnCopyTunnel) btnCopyTunnel.style.display = 'inline-flex';
     } else {
       tunnelSharePill.style.display = 'none';
     }
@@ -2466,9 +2561,7 @@ window.copyTunnelShareIp = copyTunnelShareIp;
 
 async function restartTunnelManual(event, forceNewPort = false) {
   if (event) event.stopPropagation();
-  const btn = document.getElementById('btnRestartTunnel');
-  if (btn) btn.classList.add('rotating');
-  showToast(forceNewPort ? 'Génération d\'un nouveau port...' : 'Reconnexion au tunnel bore...', 'info');
+  showToast(forceNewPort ? 'Reconnexion du tunnel...' : 'Reconnexion au tunnel Cubirium...', 'info');
 
   try {
     const res = await fetch('/api/tunnel/restart', {
@@ -2487,17 +2580,13 @@ async function restartTunnelManual(event, forceNewPort = false) {
     }
   } catch (err) {
     showToast('Erreur lors de la reconnexion du tunnel', 'error');
-  } finally {
-    if (btn) {
-      setTimeout(() => btn.classList.remove('rotating'), 600);
-    }
   }
 }
 window.restartTunnelManual = restartTunnelManual;
 
 function renderTerminalLogs(logsArray) {
   terminalOutput.innerHTML = '';
-  const lines = (logsArray || []).slice(-500);
+  const lines = (logsArray || []).slice(-maxTerminalLogLines);
   const fragment = document.createDocumentFragment();
   for (const text of lines) {
     fragment.appendChild(createTerminalLineElement(text));
@@ -2697,14 +2786,14 @@ function appendTerminalLog(data) {
     terminalBuffers[targetWorld] = [];
   }
   terminalBuffers[targetWorld].push(logText);
-  while (terminalBuffers[targetWorld].length > 500) {
+  while (terminalBuffers[targetWorld].length > maxTerminalLogLines) {
     terminalBuffers[targetWorld].shift();
   }
 
   if (targetWorld === selectedTerminalWorldId) {
     const el = createTerminalLineElement(logText);
     terminalOutput.appendChild(el);
-    while (terminalOutput.children.length > 500) {
+    while (terminalOutput.children.length > maxTerminalLogLines) {
       terminalOutput.removeChild(terminalOutput.firstElementChild);
     }
     if (autoScroll) {
@@ -2756,6 +2845,11 @@ function initSSE() {
         }
       } else if (msg.type === 'tunnel') {
         updateTunnelState(msg.data);
+      } else if (msg.type === 'worlds') {
+        if (Array.isArray(msg.data)) {
+          lastRenderedWorldsSignature = null;
+          renderWorlds(msg.data);
+        }
       } else if (msg.type === 'install_progress') {
         updateProgressModal(msg.data.progress, msg.data.msg);
         if (msg.data.progress >= 100) {
@@ -2788,64 +2882,7 @@ function resetClearButton() {
     clearTimeout(clearConfirmTimer);
     clearConfirmTimer = null;
   }
-  if (btnClearConsole) {
-    btnClearConsole.textContent = 'Effacer';
-    btnClearConsole.classList.remove('btn-confirm-warn');
-    btnClearConsole.removeAttribute('data-confirming');
-  }
 }
-
-btnClearConsole.addEventListener('click', async (e) => {
-  e.stopPropagation();
-  if (!selectedTerminalWorldId) return;
-
-  const isConfirming = btnClearConsole.getAttribute('data-confirming') === 'true';
-
-  if (!isConfirming) {
-    // Étape 1 : Demande de confirmation visuelle
-    btnClearConsole.setAttribute('data-confirming', 'true');
-    btnClearConsole.textContent = 'Vous êtes sûr ?';
-    btnClearConsole.classList.add('btn-confirm-warn');
-
-    // Revenir à l'état initial après 4 secondes sans second clic
-    clearConfirmTimer = setTimeout(() => {
-      resetClearButton();
-    }, 4000);
-    return;
-  }
-
-  // Étape 2 : Confirmation validée !
-  resetClearButton();
-
-  const targetWorld = selectedTerminalWorldId;
-  if (targetWorld) {
-    terminalBuffers[targetWorld] = [];
-  }
-  terminalOutput.innerHTML = `
-    <div class="terminal-welcome">
-      <p>Logs effacés pour le monde <strong>${escapeHtml(targetWorld || 'sélectionné')}</strong>.</p>
-    </div>`;
-  showToast(`Logs de '${targetWorld || 'monde'}' effacés avec succès.`, 'info');
-
-  try {
-    await fetch('/api/logs/clear', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ worldId: targetWorld })
-    });
-  } catch (err) {
-    console.error('Erreur clear logs:', err);
-  }
-});
-
-// Annuler la confirmation si clic en dehors
-document.addEventListener('click', (e) => {
-  if (btnClearConsole && !btnClearConsole.contains(e.target)) {
-    if (btnClearConsole.getAttribute('data-confirming') === 'true') {
-      resetClearButton();
-    }
-  }
-});
 
 btnLaunchViewedWorld.addEventListener('click', () => {
   if (selectedTerminalWorldId) {
@@ -3785,15 +3822,7 @@ if (btnCloseProgressModal) {
   });
 }
 
-// Guide déroulant Crossplay (accordeon discret et professionnel)
-const btnToggleGuide = document.getElementById("btnToggleCrossplayGuide");
-const guideDrawer = document.getElementById("crossplayGuideDrawer");
-if (btnToggleGuide && guideDrawer) {
-  btnToggleGuide.addEventListener("click", () => {
-    const isOpen = guideDrawer.classList.toggle("open");
-    btnToggleGuide.classList.toggle("expanded", isOpen);
-  });
-}
+// Guide Crossplay simplifié (tiroir supprimé)
 
 // Création Vanilla
 formCreateVanilla.addEventListener('submit', async (e) => {
@@ -5178,6 +5207,263 @@ function closeEditProps() {
 btnCancelProps.addEventListener('click', closeEditProps);
 btnClosePropsModal.addEventListener('click', closeEditProps);
 
+// ============================================================================
+// Migration de version Minecraft (Modal 2 étapes + sauvegarde interne)
+// ============================================================================
+let currentMigrateWorldId = null;
+let _isMigrateInProgress = false;
+let _migrateBackupCreatedThisSession = false;
+
+async function openMigrateVersionModal() {
+  const targetWid = renamingWorldId || editingWorldId;
+  if (!targetWid) return;
+  currentMigrateWorldId = targetWid;
+  _isMigrateInProgress = false;
+  _migrateBackupCreatedThisSession = false;
+
+  const modal = document.getElementById('migrateVersionModal');
+  const step1 = document.getElementById('migrateStep1');
+  const step2 = document.getElementById('migrateStep2');
+  const sub = document.getElementById('migrateModalSub');
+  const selectEl = document.getElementById('migrateTargetVersion');
+  const backupStatusEl = document.getElementById('migrateBackupStatus');
+  const autoBackupCheck = document.getElementById('migrateAutoBackup');
+
+  if (step1) step1.style.display = 'flex';
+  if (step2) step2.style.display = 'none';
+  if (sub) sub.textContent = 'Étape 1 / 2 — Sauvegarde & version cible';
+  if (autoBackupCheck) autoBackupCheck.checked = true;
+  if (backupStatusEl) {
+    backupStatusEl.style.display = 'none';
+    backupStatusEl.textContent = '';
+  }
+
+  const found = (worldsListCache || []).find(w => w.id === currentMigrateWorldId);
+  const curVer = found && found.version ? found.version : '';
+
+  if (selectEl) {
+    selectEl.innerHTML = '<option value="">Chargement des versions...</option>';
+    try {
+      let versions = cachedMinecraftVersions;
+      if (!versions || versions.length === 0) {
+        const res = await fetch('/api/vanilla/versions');
+        const data = await res.json();
+        versions = Array.isArray(data.versions) ? data.versions : (Array.isArray(data) ? data : []);
+        cachedMinecraftVersions = versions;
+      }
+      if (versions && versions.length > 0) {
+        populateVersionSelectGrouped(selectEl, versions, { currentVersion: curVer, includeSnapshots: true });
+      } else {
+        populateVersionSelectGrouped(selectEl, ['26.3', '1.21.4', '1.21.1', '1.20.4', '1.16.5', '1.12.2', '1.8.9', '1.7.10'], { currentVersion: curVer });
+      }
+    } catch (_) {
+      populateVersionSelectGrouped(selectEl, ['26.3', '1.21.4', '1.21.1', '1.20.4', '1.16.5', '1.12.2', '1.8.9', '1.7.10'], { currentVersion: curVer });
+    }
+  }
+
+  try {
+    const bRes = await fetch(`/api/worlds/internal-backup/status?worldId=${encodeURIComponent(currentMigrateWorldId)}`);
+    const bData = bRes.ok ? await bRes.json() : null;
+    if (bData && bData.hasBackup && backupStatusEl) {
+      backupStatusEl.style.display = 'flex';
+      backupStatusEl.className = 'domain-availability-row is-ok';
+      backupStatusEl.textContent = `Dernière sauvegarde interne disponible (${bData.backup.sizeFormatted || 'OK'})`;
+    }
+  } catch (_) {}
+
+  if (modal) modal.style.display = 'flex';
+}
+window.openMigrateVersionModal = openMigrateVersionModal;
+
+function closeMigrateVersionModal() {
+  if (_isMigrateInProgress) return;
+  const modal = document.getElementById('migrateVersionModal');
+  if (modal) modal.style.display = 'none';
+  currentMigrateWorldId = null;
+}
+window.closeMigrateVersionModal = closeMigrateVersionModal;
+
+async function backupWorldBeforeMigrate() {
+  if (!currentMigrateWorldId) return;
+  const btn = document.getElementById('btnBackupBeforeMigrate');
+  const statusEl = document.getElementById('migrateBackupStatus');
+  if (btn) btn.disabled = true;
+  if (statusEl) {
+    statusEl.style.display = 'flex';
+    statusEl.className = 'domain-availability-row is-checking';
+    statusEl.textContent = 'Sauvegarde dans l\'application en cours...';
+  }
+
+  try {
+    const res = await fetch('/api/worlds/internal-backup/create', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ worldId: currentMigrateWorldId, reason: 'upgrade' })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Échec de la sauvegarde.');
+    _migrateBackupCreatedThisSession = true;
+    if (statusEl) {
+      statusEl.className = 'domain-availability-row is-ok';
+      statusEl.textContent = `Sauvegardé dans l'app (${data.backup ? data.backup.sizeFormatted : 'OK'})`;
+    }
+    showToast('Sauvegarde interne créée avec succès.', 'success');
+  } catch (err) {
+    if (statusEl) {
+      statusEl.className = 'domain-availability-row is-error';
+      statusEl.textContent = err.message;
+    }
+    showToast(`Erreur sauvegarde : ${err.message}`, 'error');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+window.backupWorldBeforeMigrate = backupWorldBeforeMigrate;
+
+async function startWorldVersionMigration() {
+  if (!currentMigrateWorldId || _isMigrateInProgress) return;
+  const wid = currentMigrateWorldId;
+  const targetVer = (document.getElementById('migrateTargetVersion') || {}).value || '';
+  const autoBackup = Boolean((document.getElementById('migrateAutoBackup') || {}).checked);
+  if (!targetVer) {
+    showToast('Veuillez sélectionner une version cible.', 'error');
+    return;
+  }
+
+  _isMigrateInProgress = true;
+  const step1 = document.getElementById('migrateStep1');
+  const step2 = document.getElementById('migrateStep2');
+  const sub = document.getElementById('migrateModalSub');
+  const bar = document.getElementById('migrateProgressBar');
+  const pctEl = document.getElementById('migrateProgressPct');
+  const textEl = document.getElementById('migrateProgressText');
+  const titleEl = document.getElementById('migrateProgressTitle');
+  const spinner = document.getElementById('migrateSpinner');
+  const resultBox = document.getElementById('migrateResultBox');
+  const resultLabel = document.getElementById('migrateResultLabel');
+  const resultText = document.getElementById('migrateResultText');
+  const btnRestore = document.getElementById('btnRestoreAfterMigrate');
+  const btnDone = document.getElementById('btnCloseMigrateAfterDone');
+  const btnCloseX = document.getElementById('btnCloseMigrateModal');
+
+  if (step1) step1.style.display = 'none';
+  if (step2) step2.style.display = 'flex';
+  if (sub) sub.textContent = `Étape 2 / 2 — Migration vers Minecraft ${targetVer}`;
+  if (titleEl) titleEl.textContent = 'Migration en cours...';
+  if (bar) bar.style.width = '5%';
+  if (pctEl) pctEl.textContent = '5%';
+  if (textEl) textEl.textContent = 'Démarrage de la migration...';
+  if (spinner) spinner.style.display = 'inline-block';
+  if (resultBox) resultBox.style.display = 'none';
+  if (btnRestore) btnRestore.style.display = 'none';
+  if (btnDone) btnDone.style.display = 'none';
+  if (btnCloseX) btnCloseX.disabled = true;
+
+  const shouldBackupNow = autoBackup && !_migrateBackupCreatedThisSession;
+  try {
+    const startRes = await fetch('/api/worlds/migrate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ worldId: wid, targetVersion: targetVer, createBackup: shouldBackupNow })
+    });
+    const startData = await startRes.json();
+    if (!startRes.ok) throw new Error(startData.error || 'Impossible de démarrer la migration.');
+
+    while (true) {
+      await new Promise(r => setTimeout(r, 600));
+      const sRes = await fetch(`/api/worlds/migrate-status?worldId=${encodeURIComponent(wid)}`);
+      const st = await sRes.json();
+      const pct = Math.min(100, Math.max(0, Number(st.progress) || 0));
+      if (bar) bar.style.width = `${pct}%`;
+      if (pctEl) pctEl.textContent = `${pct}%`;
+      if (textEl && st.message) textEl.textContent = st.message;
+
+      if (st.status === 'DONE') {
+        if (spinner) spinner.style.display = 'none';
+        if (titleEl) titleEl.textContent = 'Migration terminée';
+        if (resultBox) resultBox.style.display = 'block';
+        if (resultLabel) resultLabel.textContent = 'Succès';
+        if (resultText) resultText.textContent = st.message || `Le monde est maintenant en ${targetVer}.`;
+        if (btnRestore && (st.hasBackup || _migrateBackupCreatedThisSession)) {
+          btnRestore.style.display = 'inline-flex';
+        }
+        if (btnDone) btnDone.style.display = 'inline-flex';
+        const verEl = document.getElementById('manageWorldVersionDisplay');
+        const foundW = (worldsListCache || []).find(w => w.id === wid);
+        const typeLbl = (foundW && foundW.type) ? foundW.type : 'Vanilla';
+        if (verEl) verEl.textContent = `Version actuelle : ${targetVer} (${typeLbl})`;
+        lastRenderedWorldsSignature = null;
+        await fetchWorlds();
+        showToast(`Migration vers ${targetVer} réussie !`, 'success');
+        break;
+      }
+
+      if (st.status === 'ERROR') {
+        if (spinner) spinner.style.display = 'none';
+        if (titleEl) titleEl.textContent = 'Échec de la migration';
+        if (resultBox) resultBox.style.display = 'block';
+        if (resultLabel) resultLabel.textContent = 'Erreur';
+        if (resultText) resultText.textContent = st.message || 'Une erreur est survenue pendant la migration.';
+        if (btnRestore && (st.hasBackup || _migrateBackupCreatedThisSession)) {
+          btnRestore.style.display = 'inline-flex';
+        }
+        if (btnDone) btnDone.style.display = 'inline-flex';
+        showToast('Échec de la migration. Vous pouvez restaurer la sauvegarde.', 'error');
+        break;
+      }
+    }
+  } catch (err) {
+    if (spinner) spinner.style.display = 'none';
+    if (titleEl) titleEl.textContent = 'Échec de la migration';
+    if (resultBox) resultBox.style.display = 'block';
+    if (resultLabel) resultLabel.textContent = 'Erreur';
+    if (resultText) resultText.textContent = err.message;
+    if (btnRestore) btnRestore.style.display = 'inline-flex';
+    if (btnDone) btnDone.style.display = 'inline-flex';
+    showToast(`Erreur migration : ${err.message}`, 'error');
+  } finally {
+    _isMigrateInProgress = false;
+    if (btnCloseX) btnCloseX.disabled = false;
+  }
+}
+window.startWorldVersionMigration = startWorldVersionMigration;
+
+async function restoreWorldFromMigrate() {
+  if (!currentMigrateWorldId || _isMigrateInProgress) return;
+  const wid = currentMigrateWorldId;
+  const btn = document.getElementById('btnRestoreAfterMigrate');
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = 'Restauration...';
+  }
+  try {
+    const res = await fetch('/api/worlds/internal-backup/restore', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ worldId: wid })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Échec de la restauration.');
+    showToast(`Monde ${wid} restauré avec succès !`, 'success');
+    lastRenderedWorldsSignature = null;
+    await fetchWorlds();
+    const restoredW = (worldsListCache || []).find(w => w.id === wid);
+    const verEl = document.getElementById('manageWorldVersionDisplay');
+    if (verEl && restoredW) {
+      verEl.textContent = `Version actuelle : ${restoredW.version || 'Inconnue'} (${restoredW.type || 'Vanilla'})`;
+    }
+    closeMigrateVersionModal();
+  } catch (err) {
+    showToast(`Erreur restauration : ${err.message}`, 'error');
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = 'Restaurer la sauvegarde';
+    }
+  }
+}
+window.restoreWorldFromMigrate = restoreWorldFromMigrate;
+
 btnSaveProps.addEventListener('click', async () => {
   if (!editingWorldId) return;
   syncVisualToRaw();
@@ -6460,7 +6746,7 @@ async function initOrUpdate3DPlayer(playerName, inventory, playerUuid = null, se
         _skinViewer.controls.enableRotate = false;
       }
 
-      // Suivi de la souris : tête et yeux suivent le curseur (atténué lorsqu'on regarde le dos du skin)
+      // Suivi de la souris : le corps et la tête suivent le curseur (style inventaire Minecraft)
       if (_mouseMoveListener) {
         document.removeEventListener('mousemove', _mouseMoveListener);
       }
@@ -6473,17 +6759,16 @@ async function initOrUpdate3DPlayer(playerName, inventory, playerUuid = null, se
         const dx = e.clientX - centerX;
         const dy = e.clientY - centerY;
 
-        const frontFactor = Math.max(0, Math.cos(_skinViewer.playerObject.rotation.y || 0));
-        const yaw = Math.atan2(dx, 130) * frontFactor;
-        const pitch = Math.atan2(dy, 130) * frontFactor;
+        const clampedYaw = Math.max(-0.85, Math.min(0.85, Math.atan2(dx, 130)));
+        const clampedPitch = Math.max(-0.45, Math.min(0.45, Math.atan2(dy, 130)));
 
-        const clampedYaw = Math.max(-0.75, Math.min(0.75, yaw));
-        const clampedPitch = Math.max(-0.45, Math.min(0.45, pitch));
+        _skinViewer.playerObject.rotation.y = clampedYaw * 0.42;
+        _skinViewer.playerObject.rotation.x = clampedPitch * 0.14;
 
         const head = _skinViewer.playerObject.skin.head;
-        head.rotation.y = clampedYaw;
-        head.rotation.x = clampedPitch;
-        _skinViewer.playerObject.skin.body.rotation.y = clampedYaw * 0.25;
+        head.rotation.y = clampedYaw * 0.58;
+        head.rotation.x = clampedPitch * 0.86;
+        _skinViewer.playerObject.skin.body.rotation.y = 0;
       };
       document.addEventListener('mousemove', _mouseMoveListener);
 
@@ -7538,7 +7823,9 @@ function renderManageDimensions(worldId) {
             <span>Dossier: ${escapeHtml(d.folder || d.id)}</span>
           </div>
         </div>
-        <button type="button" class="btn-reset-dim" id="btn-init-reset-${d.id}" onclick="promptDimensionReset('${worldId}', '${d.id}', '${escapeHtml(d.name)}')">
+        <button type="button" class="btn-reset-dim" id="btn-init-reset-${d.id}"
+          data-world-id="${escapeHtml(worldId)}" data-dim-id="${escapeHtml(d.id)}" data-dim-name="${escapeHtml(d.name)}"
+          onclick="promptDimensionReset(this.dataset.worldId, this.dataset.dimId, this.dataset.dimName)">
           Réinitialiser
         </button>
       </div>
@@ -7550,7 +7837,9 @@ function renderManageDimensions(worldId) {
         </div>
         <div class="dim-confirm-actions">
           <button type="button" class="btn-cancel-dim-confirm" onclick="cancelDimensionReset('${d.id}')">Annuler</button>
-          <button type="button" class="btn-execute-dim-reset" id="btn-exec-reset-${d.id}" onclick="executeDimensionReset('${worldId}', '${d.id}', '${escapeHtml(d.name)}')">
+          <button type="button" class="btn-execute-dim-reset" id="btn-exec-reset-${d.id}"
+            data-world-id="${escapeHtml(worldId)}" data-dim-id="${escapeHtml(d.id)}" data-dim-name="${escapeHtml(d.name)}"
+            onclick="executeDimensionReset(this.dataset.worldId, this.dataset.dimId, this.dataset.dimName)">
             Oui, Réinitialiser Définitivement
           </button>
         </div>
@@ -7596,6 +7885,7 @@ async function executeDimensionReset(worldId, dimensionId, dimName) {
 
   const statusBox = document.getElementById('dimResetStatusBox');
   if (statusBox) {
+    statusBox.style.display = 'flex';
     statusBox.className = 'action-status-box loading';
     statusBox.innerHTML = `
       <div class="action-spinner"></div>
@@ -7649,6 +7939,13 @@ function openRenameWorld(worldId) {
 
   const titleEl = document.getElementById('manageWorldModalTitle');
   if (titleEl) titleEl.textContent = `Gestion du Monde : ${targetWorld.name || worldId}`;
+
+  const manageVerEl = document.getElementById('manageWorldVersionDisplay');
+  if (manageVerEl) {
+    const verLabel = targetWorld.version || 'Inconnue';
+    const typeLabel = targetWorld.type || 'Vanilla';
+    manageVerEl.textContent = `Version actuelle : ${verLabel} (${typeLabel})`;
+  }
 
   // Réinitialiser les boîtes d'état & barre de progression
   const exportStatusBox = document.getElementById('exportStatusBox');
@@ -7973,6 +8270,8 @@ function toggleTunnelTokenVisibility() {
 }
 
 const settingsCustomDomainPrefix = document.getElementById('settingsCustomDomainPrefix');
+let maxTerminalLogLines = 1000;
+const settingsMaxLogLines = document.getElementById('settingsMaxLogLines');
 
 function openOfficialWebsite() {
   openExternalUrl('https://cubirium.fr');
@@ -7982,7 +8281,11 @@ window.openOfficialWebsite = openOfficialWebsite;
 function copyCustomDomainDemo(event) {
   if (event) event.stopPropagation();
   const input = document.getElementById('settingsCustomDomainPrefix');
-  const prefix = input && input.value ? input.value.trim() : 'lesMondesAvecMesPotes';
+  const prefix = input && input.value ? input.value.trim().toLowerCase() : '';
+  if (!prefix) {
+    showToast('Aucune adresse configurée pour le moment.', 'info');
+    return;
+  }
   const domain = `${prefix}.cubirium.fr`;
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard.writeText(domain).then(() => {
@@ -7995,6 +8298,111 @@ function copyCustomDomainDemo(event) {
   }
 }
 window.copyCustomDomainDemo = copyCustomDomainDemo;
+
+let settingsDomainCheckTimer = null;
+let settingsDomainLastValid = false;
+
+function setDomainStatusEl(el, stateType, text) {
+  if (!el) return;
+  el.style.display = text ? 'flex' : 'none';
+  el.className = 'domain-availability-row' + (stateType ? ` is-${stateType}` : '');
+  el.textContent = text || '';
+}
+
+function onSettingsDomainInput(rawValue) {
+  const input = document.getElementById('settingsCustomDomainPrefix');
+  const statusEl = document.getElementById('settingsDomainStatus');
+  const saveBtn = document.getElementById('btnSaveSettingsDomain');
+  const cleaned = String(rawValue || '').toLowerCase().replace(/[^a-z0-9-]/g, '');
+  if (input && input.value !== cleaned) {
+    input.value = cleaned;
+  }
+
+  const currentSaved = (initialSettingsState && initialSettingsState.customDomainPrefix) || '';
+  if (cleaned === currentSaved) {
+    settingsDomainLastValid = true;
+    setDomainStatusEl(statusEl, '', '');
+    if (saveBtn) saveBtn.style.display = 'none';
+    return;
+  }
+
+  settingsDomainLastValid = false;
+  if (saveBtn) {
+    saveBtn.style.display = 'inline-flex';
+    saveBtn.disabled = true;
+  }
+
+  if (settingsDomainCheckTimer) clearTimeout(settingsDomainCheckTimer);
+  if (!cleaned || cleaned.length < 3) {
+    setDomainStatusEl(statusEl, 'error', 'Minimum 3 caractères (lettres minuscules, chiffres et tirets).');
+    return;
+  }
+
+  setDomainStatusEl(statusEl, 'checking', 'Vérification de disponibilité...');
+  settingsDomainCheckTimer = setTimeout(async () => {
+    try {
+      const res = await fetch(`/api/domain/check?subdomain=${encodeURIComponent(cleaned)}`);
+      const data = await res.json();
+      if (input && input.value !== cleaned) return;
+      if (res.ok && data.valid && data.available) {
+        settingsDomainLastValid = true;
+        setDomainStatusEl(statusEl, 'ok', `${data.fullDomain} est disponible`);
+        if (saveBtn) saveBtn.disabled = false;
+      } else {
+        settingsDomainLastValid = false;
+        setDomainStatusEl(statusEl, 'error', data.reason || data.error || 'Adresse indisponible.');
+        if (saveBtn) saveBtn.disabled = true;
+      }
+    } catch (_) {
+      settingsDomainLastValid = false;
+      setDomainStatusEl(statusEl, 'error', 'Impossible de joindre le registre Cubirium.');
+      if (saveBtn) saveBtn.disabled = true;
+    }
+  }, 300);
+}
+window.onSettingsDomainInput = onSettingsDomainInput;
+
+async function saveSettingsDomain(event) {
+  if (event) event.stopPropagation();
+  const input = document.getElementById('settingsCustomDomainPrefix');
+  const statusEl = document.getElementById('settingsDomainStatus');
+  const saveBtn = document.getElementById('btnSaveSettingsDomain');
+  const sub = input ? input.value.trim().toLowerCase() : '';
+  if (!sub) return;
+
+  if (saveBtn) {
+    saveBtn.disabled = true;
+    saveBtn.textContent = 'Enregistrement...';
+  }
+  try {
+    const res = await fetch('/api/domain/claim', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ subdomain: sub })
+    });
+    const data = await res.json();
+    if (res.ok && data.success) {
+      if (initialSettingsState) initialSettingsState.customDomainPrefix = data.subdomain;
+      if (input) input.value = data.subdomain;
+      tunnelAddress = data.fullDomain;
+      updateTerminalHeader();
+      settingsDomainLastValid = true;
+      setDomainStatusEl(statusEl, 'ok', `Adresse enregistrée : ${data.fullDomain}`);
+      if (saveBtn) saveBtn.style.display = 'none';
+      showToast(`Nouvelle adresse active : ${data.fullDomain}`, 'success');
+    } else {
+      setDomainStatusEl(statusEl, 'error', data.error || 'Impossible de réserver cette adresse.');
+      showToast(data.error || 'Adresse indisponible', 'error');
+      if (saveBtn) saveBtn.disabled = false;
+    }
+  } catch (err) {
+    setDomainStatusEl(statusEl, 'error', 'Erreur réseau lors de la réservation.');
+    if (saveBtn) saveBtn.disabled = false;
+  } finally {
+    if (saveBtn) saveBtn.textContent = 'Appliquer';
+  }
+}
+window.saveSettingsDomain = saveSettingsDomain;
 
 function switchLegalTab(tab, btn) {
   const tabs = ['privacy', 'terms', 'notices'];
@@ -8018,15 +8426,15 @@ function switchLegalTab(tab, btn) {
 window.switchLegalTab = switchLegalTab;
 
 function showCurrentUpdateNotes() {
-  const version = (typeof APP_VERSION !== 'undefined' ? APP_VERSION : '1.5.0');
+  const version = (typeof APP_VERSION !== 'undefined' ? APP_VERSION : '1.6.0');
   const summary = {
     version: version,
     releaseName: `Cubirium v${version}`,
     releaseNotes: `### Notes de version v${version}
-- **Inspecteur de Joueur & Équipement 3D Intégral** : Rendu 3D fidèle sur le skin des armures Vanilla et moddées, élytres, boucliers, têtes/blocs équipés et outils, armes ou blocs tenus en main.
-- **Contrôles de Santé, Faim & Expérience** : Actions rapides granulaires sur les barres de vie et de faim (vider, -1, +1, remplir), carte d'expérience unifiée à 18 segments et sélecteur de mode de jeu harmonisé.
-- **Extraction Directe des Textures de Mods en Mémoire** : Lecture native Node.js directement depuis les archives .jar des mods du monde et du client Minecraft sans aucun stockage disque sur macOS et Windows.
-- **Ergonomie & Navigation Affinées** : Menu contextuel universel au clic droit, Skeleton Loader au démarrage, filigrane du terminal, protection du Démarrage Forcé et correction du calcul du Runtime et des retours console en jeu.`
+- **Sous-domaine dédié \`.cubirium.fr\` & Relais Unifié** : Réservation permanente d'une adresse personnalisée \`<nom>.cubirium.fr\` dès le premier lancement avec protection contre les conflits, renommage atomique dans les Paramètres et support natif Java (TCP 25565) + Bedrock Crossplay (UDP 25565).
+- **Migration de Version & Sauvegarde en 1 Clic** : Assistant de migration de version avec sauvegarde préventive automatique (\`world-backups/\`), restauration instantanée en cas d'échec et réinitialisation corrigée des dimensions (Nether / End).
+- **Catalogue Complet Minecraft & Runtimes Java 8 à 25** : Prise en charge de toutes les versions de la 1.2.5 à la 26.3 ainsi que des 30 dernières snapshots, avec sélection automatique du runtime Java adapté (8, 17, 21 ou 25).
+- **Console, HUD & Fiabilité Réseau** : Pilule d'IP permanente en haut du terminal, historique configurable (100 à 10 000 lignes, 1 000 par défaut) et correction du blocage « Pinging... » à la première connexion.`
   };
   showUpdateSummaryModal(summary);
   const title = document.getElementById('updateSummaryTitle');
@@ -8051,10 +8459,18 @@ function applySettingsState(state) {
   }
   if (settingsDefaultGamemode) settingsDefaultGamemode.value = state.defaultGamemode || 'survival';
   if (settingsDefaultDifficulty) settingsDefaultDifficulty.value = state.defaultDifficulty || 'normal';
-  if (settingsCustomDomainPrefix) settingsCustomDomainPrefix.value = state.customDomainPrefix || 'lesMondesAvecMesPotes';
-  if (settingsTunnelRelayHost) settingsTunnelRelayHost.value = state.tunnelRelayHost || 'bore.pub';
-  if (settingsTunnelRelayPort) settingsTunnelRelayPort.value = state.tunnelRelayPort || 7835;
+  if (state.maxLogLines) {
+    maxTerminalLogLines = Math.min(10000, Math.max(100, parseInt(state.maxLogLines, 10) || 1000));
+  }
+  if (settingsMaxLogLines) settingsMaxLogLines.value = maxTerminalLogLines;
+  if (settingsCustomDomainPrefix) settingsCustomDomainPrefix.value = state.customDomainPrefix || '';
+  if (settingsTunnelRelayHost) settingsTunnelRelayHost.value = state.tunnelRelayHost || '141.253.126.241';
+  if (settingsTunnelRelayPort) settingsTunnelRelayPort.value = state.tunnelRelayPort || 80;
   if (settingsTunnelAuthToken) settingsTunnelAuthToken.value = state.tunnelAuthToken || '';
+  const statusEl = document.getElementById('settingsDomainStatus');
+  const saveBtn = document.getElementById('btnSaveSettingsDomain');
+  setDomainStatusEl(statusEl, '', '');
+  if (saveBtn) saveBtn.style.display = 'none';
 }
 
 function getSettingsFromInputs() {
@@ -8064,9 +8480,10 @@ function getSettingsFromInputs() {
     defaultSimulationDistance: settingsSimulationDistance ? parseInt(settingsSimulationDistance.value, 10) : 4,
     defaultGamemode: settingsDefaultGamemode ? settingsDefaultGamemode.value : 'survival',
     defaultDifficulty: settingsDefaultDifficulty ? settingsDefaultDifficulty.value : 'normal',
-    customDomainPrefix: settingsCustomDomainPrefix ? settingsCustomDomainPrefix.value.trim() : 'lesMondesAvecMesPotes',
-    tunnelRelayHost: settingsTunnelRelayHost ? settingsTunnelRelayHost.value.trim() : 'bore.pub',
-    tunnelRelayPort: settingsTunnelRelayPort ? parseInt(settingsTunnelRelayPort.value, 10) : 7835,
+    maxLogLines: settingsMaxLogLines ? Math.min(10000, Math.max(100, parseInt(settingsMaxLogLines.value, 10) || 1000)) : maxTerminalLogLines,
+    customDomainPrefix: settingsCustomDomainPrefix ? settingsCustomDomainPrefix.value.trim().toLowerCase() : '',
+    tunnelRelayHost: settingsTunnelRelayHost ? settingsTunnelRelayHost.value.trim() : '141.253.126.241',
+    tunnelRelayPort: settingsTunnelRelayPort ? parseInt(settingsTunnelRelayPort.value, 10) : 80,
     tunnelAuthToken: settingsTunnelAuthToken ? settingsTunnelAuthToken.value.trim() : ''
   };
 }
@@ -8140,7 +8557,12 @@ async function openAppSettingsModal() {
         defaultViewDistance: Number(data.defaultViewDistance) || 12,
         defaultSimulationDistance: Number(data.defaultSimulationDistance) || 4,
         defaultGamemode: data.defaultGamemode || 'survival',
-        defaultDifficulty: data.defaultDifficulty || 'normal'
+        defaultDifficulty: data.defaultDifficulty || 'normal',
+        maxLogLines: Math.min(10000, Math.max(100, parseInt(data.maxLogLines, 10) || 1000)),
+        customDomainPrefix: data.customDomainPrefix || '',
+        tunnelRelayHost: data.tunnelRelayHost || '141.253.126.241',
+        tunnelRelayPort: Number(data.tunnelRelayPort) || 80,
+        tunnelAuthToken: data.tunnelAuthToken || ''
       };
       applySettingsState(initialSettingsState);
     }
@@ -8178,12 +8600,20 @@ async function closeAppSettingsModal() {
   if (!appSettingsModal || appSettingsModal.style.display === 'none') return;
 
   const current = getSettingsFromInputs();
+  // Never implicitly save an unverified/conflicting subdomain on modal close;
+  // subdomain changes are claimed explicitly via saveSettingsDomain or validated here if valid.
+  const domainChanged = initialSettingsState && current.customDomainPrefix !== (initialSettingsState.customDomainPrefix || '');
+  if (domainChanged && !settingsDomainLastValid) {
+    current.customDomainPrefix = initialSettingsState.customDomainPrefix || '';
+  }
   const hasChanged = !initialSettingsState ||
     current.downloadPath !== initialSettingsState.downloadPath ||
     current.defaultViewDistance !== initialSettingsState.defaultViewDistance ||
     current.defaultSimulationDistance !== initialSettingsState.defaultSimulationDistance ||
     current.defaultGamemode !== initialSettingsState.defaultGamemode ||
-    current.defaultDifficulty !== initialSettingsState.defaultDifficulty;
+    current.defaultDifficulty !== initialSettingsState.defaultDifficulty ||
+    current.maxLogLines !== initialSettingsState.maxLogLines ||
+    (domainChanged && settingsDomainLastValid);
 
   resetAppSettingsModalUI();
   appSettingsModal.style.display = 'none';
@@ -8198,6 +8628,9 @@ async function closeAppSettingsModal() {
       const data = await res.json();
       if (res.ok) {
         initialSettingsState = { ...current };
+        if (current.maxLogLines) {
+          maxTerminalLogLines = current.maxLogLines;
+        }
         showToast('Paramètres enregistrés automatiquement', 'success');
       } else {
         showToast('Erreur: ' + (data.error || 'Impossible d\'enregistrer'), 'error');
@@ -8735,26 +9168,172 @@ async function closeWelcomeModal() {
 }
 window.closeWelcomeModal = closeWelcomeModal;
 
+let welcomeDomainCheckTimer = null;
+let welcomeDomainReady = false;
+
 function goToWelcomePage(pageNumber) {
   const p1 = document.getElementById('welcomePage1');
   const p2 = document.getElementById('welcomePage2');
+  const p3 = document.getElementById('welcomePage3');
   const stepBadge = document.getElementById('welcomeStepBadge');
   const headerTitle = document.getElementById('welcomeHeaderTitle');
 
+  if (p1) p1.style.display = 'none';
+  if (p2) p2.style.display = 'none';
+  if (p3) p3.style.display = 'none';
+  if (headerTitle) headerTitle.textContent = 'Cubirium';
+
   if (pageNumber === 2) {
-    if (p1) p1.style.display = 'none';
     if (p2) p2.style.display = 'flex';
-    if (stepBadge) stepBadge.textContent = '2 / 2';
-    if (headerTitle) headerTitle.textContent = 'Cubirium';
+    if (stepBadge) stepBadge.textContent = '2 / 3';
     runSystemBenchmark();
+  } else if (pageNumber === 3) {
+    if (p3) p3.style.display = 'flex';
+    if (stepBadge) stepBadge.textContent = '3 / 3';
+    initWelcomeDomainStep();
   } else {
-    if (p2) p2.style.display = 'none';
     if (p1) p1.style.display = 'flex';
-    if (stepBadge) stepBadge.textContent = '1 / 2';
-    if (headerTitle) headerTitle.textContent = 'Cubirium';
+    if (stepBadge) stepBadge.textContent = '1 / 3';
   }
 }
 window.goToWelcomePage = goToWelcomePage;
+
+async function initWelcomeDomainStep() {
+  const input = document.getElementById('welcomeDomainInput');
+  const statusEl = document.getElementById('welcomeDomainStatus');
+  const confirmBtn = document.getElementById('btnConfirmWelcome');
+  if (!input) return;
+
+  if (input.value && input.value.trim().length >= 3) {
+    onWelcomeDomainInput(input.value);
+    return;
+  }
+
+  welcomeDomainReady = false;
+  if (confirmBtn) confirmBtn.disabled = true;
+  setDomainStatusEl(statusEl, 'checking', 'Génération d\'une adresse unique...');
+
+  try {
+    const statusRes = await fetch('/api/domain/status');
+    const statusData = statusRes.ok ? await statusRes.json() : null;
+    if (statusData && statusData.claimed && statusData.subdomain) {
+      input.value = statusData.subdomain;
+      onWelcomeDomainInput(statusData.subdomain);
+      return;
+    }
+    await generateWelcomeDomain();
+  } catch (_) {
+    setDomainStatusEl(statusEl, 'error', 'Impossible de contacter le registre Cubirium. Vérifiez votre connexion.');
+  }
+}
+
+async function generateWelcomeDomain() {
+  const input = document.getElementById('welcomeDomainInput');
+  const statusEl = document.getElementById('welcomeDomainStatus');
+  const confirmBtn = document.getElementById('btnConfirmWelcome');
+  const genBtn = document.getElementById('btnWelcomeGenerateDomain');
+
+  welcomeDomainReady = false;
+  if (confirmBtn) confirmBtn.disabled = true;
+  if (genBtn) genBtn.disabled = true;
+  setDomainStatusEl(statusEl, 'checking', 'Génération d\'une adresse unique...');
+
+  try {
+    const res = await fetch('/api/domain/generate', { method: 'POST' });
+    const data = await res.json();
+    if (res.ok && data.subdomain) {
+      if (input) input.value = data.subdomain;
+      onWelcomeDomainInput(data.subdomain);
+    } else {
+      setDomainStatusEl(statusEl, 'error', data.error || 'Impossible de générer une adresse.');
+    }
+  } catch (_) {
+    setDomainStatusEl(statusEl, 'error', 'Registre Cubirium inaccessible.');
+  } finally {
+    if (genBtn) genBtn.disabled = false;
+  }
+}
+window.generateWelcomeDomain = generateWelcomeDomain;
+
+function onWelcomeDomainInput(rawValue) {
+  const input = document.getElementById('welcomeDomainInput');
+  const statusEl = document.getElementById('welcomeDomainStatus');
+  const confirmBtn = document.getElementById('btnConfirmWelcome');
+  const cleaned = String(rawValue || '').toLowerCase().replace(/[^a-z0-9-]/g, '');
+  if (input && input.value !== cleaned) {
+    input.value = cleaned;
+  }
+
+  welcomeDomainReady = false;
+  if (confirmBtn) confirmBtn.disabled = true;
+  if (welcomeDomainCheckTimer) clearTimeout(welcomeDomainCheckTimer);
+
+  if (!cleaned || cleaned.length < 3) {
+    setDomainStatusEl(statusEl, 'error', 'Minimum 3 caractères (lettres minuscules, chiffres et tirets).');
+    return;
+  }
+
+  setDomainStatusEl(statusEl, 'checking', 'Vérification de disponibilité...');
+  welcomeDomainCheckTimer = setTimeout(async () => {
+    try {
+      const res = await fetch(`/api/domain/check?subdomain=${encodeURIComponent(cleaned)}`);
+      const data = await res.json();
+      if (input && input.value !== cleaned) return;
+      if (res.ok && data.valid && data.available) {
+        welcomeDomainReady = true;
+        setDomainStatusEl(statusEl, 'ok', `${data.fullDomain} est disponible`);
+        if (confirmBtn) confirmBtn.disabled = false;
+      } else {
+        welcomeDomainReady = false;
+        setDomainStatusEl(statusEl, 'error', data.reason || data.error || 'Cette adresse est déjà utilisée.');
+        if (confirmBtn) confirmBtn.disabled = true;
+      }
+    } catch (_) {
+      welcomeDomainReady = false;
+      setDomainStatusEl(statusEl, 'error', 'Impossible de vérifier la disponibilité.');
+      if (confirmBtn) confirmBtn.disabled = true;
+    }
+  }, 250);
+}
+window.onWelcomeDomainInput = onWelcomeDomainInput;
+
+async function confirmWelcomeDomainAndClose() {
+  const input = document.getElementById('welcomeDomainInput');
+  const statusEl = document.getElementById('welcomeDomainStatus');
+  const confirmBtn = document.getElementById('btnConfirmWelcome');
+  const sub = input ? input.value.trim().toLowerCase() : '';
+  if (!sub || !welcomeDomainReady) return;
+
+  if (confirmBtn) {
+    confirmBtn.disabled = true;
+    confirmBtn.textContent = 'Réservation en cours...';
+  }
+  try {
+    const res = await fetch('/api/domain/claim', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ subdomain: sub })
+    });
+    const data = await res.json();
+    if (res.ok && data.success) {
+      if (settingsCustomDomainPrefix) settingsCustomDomainPrefix.value = data.subdomain;
+      tunnelAddress = data.fullDomain;
+      updateTerminalHeader();
+      showToast(`Votre adresse est réservée : ${data.fullDomain}`, 'success');
+      await closeWelcomeModal();
+    } else {
+      welcomeDomainReady = false;
+      setDomainStatusEl(statusEl, 'error', data.error || 'Cette adresse vient d\'être prise. Choisissez-en une autre.');
+      if (confirmBtn) confirmBtn.disabled = true;
+    }
+  } catch (_) {
+    setDomainStatusEl(statusEl, 'error', 'Erreur réseau lors de la réservation de votre adresse.');
+    if (confirmBtn) confirmBtn.disabled = false;
+  } finally {
+    if (confirmBtn) confirmBtn.textContent = 'Accéder à l\'application';
+  }
+}
+window.confirmWelcomeDomainAndClose = confirmWelcomeDomainAndClose;
 
 function renderBenchmarkCards(prefix, data) {
   // RAM
@@ -9022,19 +9601,17 @@ function dismissSplashLoader() {
 window.addEventListener('DOMContentLoaded', async () => {
   initSplashLoader();
 
-  const welcomeBackdrop = document.getElementById('welcomeModal');
-  if (welcomeBackdrop) {
-    welcomeBackdrop.addEventListener('click', (e) => {
-      if (e.target === welcomeBackdrop) {
-        closeWelcomeModal();
-      }
-    });
-  }
+  // Ne pas fermer le panneau de bienvenue par clic extérieur tant que l'adresse unique n'est pas configurée
 
   const hasLaunched = localStorage.getItem(HAS_LAUNCHED_KEY);
   const isSecondOrMore = (hasLaunched === 'true');
 
   const loadDataPromises = [
+    fetch('/api/settings').then(r => r.ok ? r.json() : null).then(s => {
+      if (s && s.maxLogLines) {
+        maxTerminalLogLines = Math.min(10000, Math.max(100, parseInt(s.maxLogLines, 10) || 1000));
+      }
+    }).catch(() => { }),
     fetchWorlds().catch(() => { }),
     fetchStatus().catch(() => { }),
     fetchVanillaVersions().catch(() => { }),

@@ -6,7 +6,6 @@
 document.addEventListener("DOMContentLoaded", () => {
   initCleanScrollNavigation();
   initOsDetection();
-  initCopyAddress();
   fetchReleases();
 });
 
@@ -645,3 +644,65 @@ document.addEventListener("keydown", (e) => {
     closeLegalModal();
   }
 });
+
+// ============================================================================
+// Header flottant moderne : état au scroll + pilule glissante (sliding pill)
+// ============================================================================
+(function initModernNavbar() {
+  const navbar = document.querySelector(".navbar");
+  const nav = document.getElementById("navbar-nav");
+  const pill = document.getElementById("navbar-nav-pill");
+  const links = nav ? Array.from(nav.querySelectorAll(".navbar__link")) : [];
+  let activeLink = null;
+
+  function movePillTo(el) {
+    if (!pill) return;
+    if (!el) {
+      pill.style.opacity = "0";
+      return;
+    }
+    pill.style.width = `${el.offsetWidth}px`;
+    pill.style.transform = `translateX(${el.offsetLeft}px)`;
+    pill.style.opacity = "1";
+  }
+
+  links.forEach((link) => {
+    link.addEventListener("mouseenter", () => movePillTo(link));
+    link.addEventListener("focus", () => movePillTo(link));
+  });
+
+  if (nav) {
+    nav.addEventListener("mouseleave", () => movePillTo(activeLink));
+  }
+
+  const sections = links
+    .map((link) => {
+      const id = (link.getAttribute("href") || "").replace(/^#/, "");
+      const el = id ? document.getElementById(id) : null;
+      return el ? { link, el } : null;
+    })
+    .filter(Boolean);
+
+  function updateOnScroll() {
+    const y = window.scrollY || window.pageYOffset || 0;
+
+    let current = null;
+    const threshold = y + 160;
+    for (const s of sections) {
+      if (s.el.offsetTop <= threshold) {
+        current = s.link;
+      }
+    }
+
+    if (current !== activeLink) {
+      links.forEach((l) => l.classList.remove("is-active"));
+      activeLink = current;
+      if (activeLink) activeLink.classList.add("is-active");
+      movePillTo(activeLink);
+    }
+  }
+
+  window.addEventListener("scroll", updateOnScroll, { passive: true });
+  window.addEventListener("resize", () => movePillTo(activeLink));
+  updateOnScroll();
+})();

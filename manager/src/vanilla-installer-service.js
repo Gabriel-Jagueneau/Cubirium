@@ -90,6 +90,30 @@ class VanillaInstallerService {
     });
   }
 
+  _computeRequiredJava(versionId) {
+    const v = String(versionId || '').trim().toLowerCase();
+    if (/^(?:25|26|27)\./.test(v) || /^(?:25|26|27)w/.test(v)) return 25;
+    if (/^1\.(?:20\.[5-9]|2[1-9])/.test(v) || /^24w/.test(v)) return 21;
+    if (/^1\.(?:1[7-9]|20(?:\.[0-4])?)(?:[^\d]|$)/.test(v) || /^2[1-3]w/.test(v)) return 17;
+    return 8;
+  }
+
+  _computeVersionGroup(versionId, type) {
+    const v = String(versionId || '').trim();
+    if (type && type !== 'release') {
+      return 'Snapshots & Pré-versions';
+    }
+    const yearMatch = v.match(/^(\d{2})\./);
+    if (yearMatch) {
+      return `Minecraft ${yearMatch[1]}.x`;
+    }
+    const minorMatch = v.match(/^1\.(\d+)/);
+    if (minorMatch) {
+      return `Minecraft 1.${minorMatch[1]}.x`;
+    }
+    return 'Autres versions';
+  }
+
   async getAvailableVersions() {
     try {
       const manifest = await this.fetchJson(this.manifestUrl);
@@ -97,95 +121,85 @@ class VanillaInstallerService {
         const latestRelease = manifest.latest?.release;
         const latestSnapshot = manifest.latest?.snapshot;
 
-        // Récupérer toutes les versions officielles (releases) jusqu'à Minecraft 1.7.10 inclus
-        const releases = manifest.versions.filter(v => v.type === 'release');
-        const idx1710 = releases.findIndex(v => v.id === '1.7.10');
-        const targetReleases = idx1710 !== -1 ? releases.slice(0, idx1710 + 1) : releases.slice(0, 80);
+        // Toutes les releases officielles disposant d'un server.jar Mojang (de la plus récente jusqu'à 1.2.5)
+        const allReleases = manifest.versions.filter(v => v.type === 'release');
+        const idx125 = allReleases.findIndex(v => v.id === '1.2.5');
+        const targetReleases = idx125 !== -1 ? allReleases.slice(0, idx125 + 1) : allReleases;
 
-        const combinedMap = new Map();
-        // Inclure le snapshot le plus récent en tête si pertinent
-        if (latestSnapshot && !combinedMap.has(latestSnapshot)) {
-          const snapObj = manifest.versions.find(v => v.id === latestSnapshot) || { id: latestSnapshot, releaseTime: new Date().toISOString() };
-          combinedMap.set(latestSnapshot, snapObj);
-        }
-        // Ajouter snapshot 26.3 si présent
-        const snap26 = manifest.versions.find(v => v.id === '26.3');
-        if (snap26 && !combinedMap.has('26.3')) {
-          combinedMap.set('26.3', snap26);
-        }
+        // Ajouter aussi les 30 snapshots / pré-versions les plus récentes
+        const recentSnapshots = manifest.versions
+          .filter(v => v.type === 'snapshot')
+          .slice(0, 30);
 
-        // Ajouter toutes les releases officielles couvertes (26.3 -> 1.7.10)
-        for (const r of targetReleases) {
-          if (!combinedMap.has(r.id)) combinedMap.set(r.id, r);
-        }
-
-        const rawList = Array.from(combinedMap.values());
-
-        // Tri chronologique : version la plus récente en premier
-        rawList.sort((a, b) => {
-          const tA = a.releaseTime ? new Date(a.releaseTime).getTime() : 0;
-          const tB = b.releaseTime ? new Date(b.releaseTime).getTime() : 0;
-          return tB - tA;
-        });
-
-        const list = rawList.map((v, index) => {
-          let reqJava = 21;
-          if (v.id.startsWith('1.17')) {
-            reqJava = 16;
-          } else if (
-            v.id.startsWith('1.16') || v.id.startsWith('1.15') || v.id.startsWith('1.14') ||
-            v.id.startsWith('1.13') || v.id.startsWith('1.12') || v.id.startsWith('1.11') ||
-            v.id.startsWith('1.10') || v.id.startsWith('1.9') || v.id.startsWith('1.8') ||
-            v.id.startsWith('1.7')
-          ) {
-            reqJava = 8;
-          }
-
-          let tag = '';
-          if (index === 0 || v.id === latestRelease) {
-            tag = ' (Dernière version)';
-          }
-          if (reqJava === 25) {
-            tag += ' - Java 25';
-          } else if (reqJava === 8) {
-            tag += ' - Java 8/17';
-          } else if (reqJava === 21 && !tag) {
-            tag = ' (Java 21)';
-          }
-
+        const formatEntry = (v, isLatestRel = false) => {
+          const reqJava = this._computeRequiredJava(v.id);
+          const group = this._computeVersionGroup(v.id, v.type);
+          const suffix = isLatestRel
+            ? ` (Dernière version — Java ${reqJava})`
+            : ` (Java ${reqJava})`;
           return {
             id: v.id,
+            type: v.type || 'release',
+            group,
             releaseTime: v.releaseTime,
             url: v.url,
             requiredJava: reqJava,
-            isLatest: index === 0 || v.id === latestRelease,
-            label: `${v.id}${tag}`
+            isLatest: isLatestRel,
+            label: `${v.id}${suffix}`
           };
-        });
+        };
+
+        const seen = new Set();
+        const list = [];
+        const latestGroup = targetReleases.length > 0
+          ? this._computeVersionGroup(targetReleases[0].id, 'release')
+          : null;
+
+        // 1. Dernier groupe stable en tête (ex. Minecraft 26.x) pour sélection par défaut sûre
+        for (const r of targetReleases) {
+          if (this._computeVersionGroup(r.id, 'release') !== latestGroup) break;
+          if (seen.has(r.id)) continue;
+          seen.add(r.id);
+          list.push(formatEntry(r, r.id === latestRelease));
+        }
+
+        // 2. Snapshots & Pré-versions récentes juste en dessous (visibles immédiatement sans scroller)
+        for (const s of recentSnapshots) {
+          if (seen.has(s.id)) continue;
+          seen.add(s.id);
+          const entry = formatEntry(s, false);
+          if (s.id === latestSnapshot) {
+            entry.label = `${s.id} (Dernier snapshot — Java ${entry.requiredJava})`;
+          }
+          list.push(entry);
+        }
+
+        // 3. Toutes les autres versions stables de la plus récente jusqu'à 1.2.5
+        for (const r of targetReleases) {
+          if (seen.has(r.id)) continue;
+          seen.add(r.id);
+          list.push(formatEntry(r, r.id === latestRelease));
+        }
 
         this.cachedVersions = list;
         return this.cachedVersions;
       }
     } catch (e) {
-      // En cas d'indisponibilité ou blocage réseau, utiliser les versions de repli
+      // En cas d'indisponibilité réseau, utiliser les versions de repli
     }
 
     const fallbackList = Object.keys(OFFICIAL_FALLBACK_URLS).map((v, index) => {
-      let reqJava = 21;
-      if (v.startsWith('26.') || v.startsWith('25.')) reqJava = 25;
-      else if (v.startsWith('1.16') || v.startsWith('1.12') || v.startsWith('1.8') || v.startsWith('1.7')) reqJava = 8;
-      
-      let tag = index === 0 ? ' (Dernière version)' : '';
-      if (reqJava === 25) tag += ' - Java 25';
-      else if (reqJava === 8) tag += ' - Java 8/17';
-
+      const reqJava = this._computeRequiredJava(v);
+      const group = this._computeVersionGroup(v, 'release');
       return {
         id: v,
+        type: 'release',
+        group,
         releaseTime: 'Officiel',
         url: null,
         requiredJava: reqJava,
         isLatest: index === 0,
-        label: `${v}${tag}`
+        label: index === 0 ? `${v} (Dernière version — Java ${reqJava})` : `${v} (Java ${reqJava})`
       };
     });
 
@@ -193,39 +207,12 @@ class VanillaInstallerService {
   }
 
   findLocalServerJar(version) {
+    if (!version) return null;
     const cacheDir = path.join(__dirname, '..', 'cache', 'server-jars');
-    // 1. Vérifier le cache local manager
-    if (version) {
-      const specificCached = path.join(cacheDir, `server-${version}.jar`);
-      if (fs.existsSync(specificCached) && fs.statSync(specificCached).size > 1000000) {
-        return specificCached;
-      }
+    const specificCached = path.join(cacheDir, `server-${version}.jar`);
+    if (fs.existsSync(specificCached) && fs.statSync(specificCached).size > 300000) {
+      return specificCached;
     }
-    if (fs.existsSync(cacheDir)) {
-      const files = fs.readdirSync(cacheDir);
-      for (const f of files) {
-        if (f.endsWith('.jar')) {
-          const p = path.join(cacheDir, f);
-          if (fs.statSync(p).size > 1000000) return p;
-        }
-      }
-    }
-
-    // 2. Vérifier les mondes existants dans games/
-    const gamesDir = path.resolve(__dirname, '..', '..', 'games');
-    if (fs.existsSync(gamesDir)) {
-      const dirs = fs.readdirSync(gamesDir);
-      for (const d of dirs) {
-        const potential = path.join(gamesDir, d, 'server.jar');
-        if (fs.existsSync(potential)) {
-          const stat = fs.statSync(potential);
-          if (stat.size > 10000000) {
-            return potential;
-          }
-        }
-      }
-    }
-
     return null;
   }
 
@@ -235,6 +222,7 @@ class VanillaInstallerService {
     }
 
     let downloadUrl = OFFICIAL_FALLBACK_URLS[version];
+    let detectedMetaJava = null;
 
     if (!downloadUrl) {
       try {
@@ -244,6 +232,10 @@ class VanillaInstallerService {
           const versionMeta = await this.fetchJson(found.url);
           if (versionMeta?.downloads?.server?.url) {
             downloadUrl = versionMeta.downloads.server.url;
+          }
+          if (versionMeta?.javaVersion?.majorVersion) {
+            const jv = Number(versionMeta.javaVersion.majorVersion);
+            detectedMetaJava = jv === 16 ? 17 : jv;
           }
         }
       } catch (e) {
@@ -255,8 +247,8 @@ class VanillaInstallerService {
     const cacheDir = path.join(__dirname, '..', 'cache', 'server-jars');
     const cachedJar = path.join(cacheDir, `server-${version}.jar`);
 
-    // 1. Vérification si déjà en cache
-    if (fs.existsSync(cachedJar) && fs.statSync(cachedJar).size > 10000000) {
+    // 1. Vérification si déjà en cache (seuil 300 Ko pour supporter les anciennes versions 1.2.5+)
+    if (fs.existsSync(cachedJar) && fs.statSync(cachedJar).size > 300000) {
       if (onProgress) onProgress(40, `Installation via le cache local (${version})...`);
       fs.copyFileSync(cachedJar, serverJarPath);
     } else {
@@ -269,7 +261,7 @@ class VanillaInstallerService {
           await this.downloadFile(downloadUrl, serverJarPath, (pct) => {
             if (onProgress) onProgress(10 + Math.round(pct * 0.7), `Téléchargement de server.jar (${pct}%)...`);
           });
-          if (fs.existsSync(serverJarPath) && fs.statSync(serverJarPath).size > 1000000) {
+          if (fs.existsSync(serverJarPath) && fs.statSync(serverJarPath).size > 300000) {
             downloadSuccess = true;
             try {
               if (!fs.existsSync(cacheDir)) fs.mkdirSync(cacheDir, { recursive: true });
@@ -277,22 +269,18 @@ class VanillaInstallerService {
             } catch (ce) {}
           }
         } catch (netErr) {
-          console.warn(`[VanillaInstaller] Téléchargement réseau échoué (${netErr.message}), bascule sur le cache/fallback local.`);
+          console.warn(`[VanillaInstaller] Téléchargement réseau échoué (${netErr.message}), bascule sur le cache local.`);
         }
       }
 
-      // 3. Fallback sur un jar local existant si hors-ligne ou erreur DNS (ex: ENOTFOUND Mojang)
+      // 3. Fallback sur le jar exact de cette version en cache si hors-ligne
       if (!downloadSuccess) {
         const localJar = this.findLocalServerJar(version);
         if (localJar) {
-          if (onProgress) onProgress(60, "Réseau indisponible : initialisation avec server.jar local...");
+          if (onProgress) onProgress(60, `Réseau indisponible : initialisation avec le cache ${version}...`);
           fs.copyFileSync(localJar, serverJarPath);
-          try {
-            if (!fs.existsSync(cacheDir)) fs.mkdirSync(cacheDir, { recursive: true });
-            fs.copyFileSync(serverJarPath, cachedJar);
-          } catch (ce) {}
         } else {
-          throw new Error(`Impossible de télécharger server.jar (${version}) depuis Mojang (connexion réseau indisponible), et aucun fichier server.jar local n'a été trouvé. Veuillez vérifier votre connexion internet.`);
+          throw new Error(`Impossible de télécharger server.jar (${version}) depuis Mojang. Vérifiez votre connexion internet ou choisissez une version disposant d'un serveur officiel (1.2.5+).`);
         }
       }
     }
@@ -331,40 +319,41 @@ broadcast-console-to-ops=false
 `;
     fs.writeFileSync(path.join(targetDir, 'server.properties'), serverProps, 'utf8');
 
-    // 3. run.sh
+    // 3. run.sh & version.txt
     if (onProgress) onProgress(95, 'Génération du script de démarrage...');
-    const ver = String(version || '').trim();
-    let reqMajor = 21;
-    if (/^(?:25|26|27)\./.test(ver) || /^(?:24|25|26|27)w/.test(ver)) {
-      reqMajor = 25;
-    } else if (/^1\.(?:20\.[5-9]|2[1-9])/.test(ver)) {
-      reqMajor = 21;
-    } else if (/^1\.(?:1[7-9]|20(?:\.[0-4])?)/.test(ver)) {
-      reqMajor = 17;
-    } else if (/^1\.(?:[0-9]|1[0-6])/.test(ver)) {
-      reqMajor = 8;
-    }
+    const reqMajor = detectedMetaJava || this._computeRequiredJava(version);
+    fs.writeFileSync(path.join(targetDir, 'version.txt'), `${version}\n`, 'utf8');
+
+    const jvmFlags = reqMajor <= 8
+      ? '-Xms2G -Xmx4G -Djava.net.preferIPv4Stack=true -XX:+UseG1GC'
+      : '-Xms3G -Xmx6G -Djava.net.preferIPv4Stack=true -Djava.util.concurrent.ForkJoinPool.common.parallelism=6 -XX:+UnlockExperimentalVMOptions -XX:+UseG1GC -XX:+ParallelRefProcEnabled -XX:MaxGCPauseMillis=50 -XX:G1NewSizePercent=30 -XX:G1MaxNewSizePercent=40 -XX:G1ReservePercent=20 -XX:+DisableExplicitGC';
 
     const runScript = `#!/usr/bin/env sh
-# Script de lancement automatique Vanilla ${version}
+# Script de lancement automatique Vanilla ${version} (Java ${reqMajor})
 
+JAVA_CUBIRIUM_REQ="$HOME/Library/Application Support/Cubirium/runtime/java-${reqMajor}/bin/java"
 JAVA_CUBIRIUM_25="$HOME/Library/Application Support/Cubirium/runtime/java-25/bin/java"
 JAVA_CUBIRIUM_21="$HOME/Library/Application Support/Cubirium/runtime/java-21/bin/java"
-JAVA_CUBIRIUM="$HOME/Library/Application Support/Cubirium/runtime/java-${reqMajor}/bin/java"
+JAVA_CUBIRIUM_17="$HOME/Library/Application Support/Cubirium/runtime/java-17/bin/java"
+JAVA_CUBIRIUM_8="$HOME/Library/Application Support/Cubirium/runtime/java-8/bin/java"
 
 JAVA_BIN=""
 if [ -n "$JAVA_EXEC" ] && [ -x "$JAVA_EXEC" ]; then
     JAVA_BIN="$JAVA_EXEC"
 elif [ -n "$JAVA_BIN" ] && [ -x "$JAVA_BIN" ]; then
     JAVA_BIN="$JAVA_BIN"
-elif [ -x "$JAVA_CUBIRIUM_25" ]; then
-    JAVA_BIN="$JAVA_CUBIRIUM_25"
-elif [ -x "$JAVA_CUBIRIUM_21" ]; then
-    JAVA_BIN="$JAVA_CUBIRIUM_21"
-elif [ -x "$JAVA_CUBIRIUM" ]; then
-    JAVA_BIN="$JAVA_CUBIRIUM"
+elif [ -x "$JAVA_CUBIRIUM_REQ" ]; then
+    JAVA_BIN="$JAVA_CUBIRIUM_REQ"
 elif [ -n "$JAVA_HOME" ] && [ -x "$JAVA_HOME/bin/java" ]; then
     JAVA_BIN="$JAVA_HOME/bin/java"
+elif [ -x "$JAVA_CUBIRIUM_21" ]; then
+    JAVA_BIN="$JAVA_CUBIRIUM_21"
+elif [ -x "$JAVA_CUBIRIUM_25" ]; then
+    JAVA_BIN="$JAVA_CUBIRIUM_25"
+elif [ -x "$JAVA_CUBIRIUM_17" ]; then
+    JAVA_BIN="$JAVA_CUBIRIUM_17"
+elif [ -x "$JAVA_CUBIRIUM_8" ]; then
+    JAVA_BIN="$JAVA_CUBIRIUM_8"
 elif command -v java >/dev/null 2>&1; then
     JAVA_BIN="java"
 else
@@ -375,38 +364,24 @@ fi
 JAVA_VER_STR=$("$JAVA_BIN" -version 2>&1 | head -n 1)
 echo "Lancement Vanilla ${version} avec $JAVA_VER_STR"
 
-exec "$JAVA_BIN" -Xms3G -Xmx6G \\
-  -Djava.net.preferIPv4Stack=true \\
-  -Djava.util.concurrent.ForkJoinPool.common.parallelism=6 \\
-  -XX:+UnlockExperimentalVMOptions \\
-  -XX:+UseG1GC \\
-  -XX:+ParallelRefProcEnabled \\
-  -XX:MaxGCPauseMillis=50 \\
-  -XX:G1NewSizePercent=30 \\
-  -XX:G1MaxNewSizePercent=40 \\
-  -XX:G1ReservePercent=20 \\
-  -XX:+DisableExplicitGC \\
-  -jar server.jar nogui "$@"
+exec "$JAVA_BIN" ${jvmFlags} -jar server.jar nogui "$@"
 `;
     const runPath = path.join(targetDir, 'run.sh');
     fs.writeFileSync(runPath, runScript, { mode: 0o755 });
 
     // 4. run.bat pour Windows
     const runBatScript = `@echo off
-rem Script de démarrage Vanilla ${version}
+rem Script de démarrage Vanilla ${version} (Java ${reqMajor})
 cd /d "%~dp0"
 set "JAVA_EXEC="
 if defined JAVA_BIN if exist "%JAVA_BIN%" set "JAVA_EXEC=%JAVA_BIN%"
-if not defined JAVA_EXEC if exist "%LOCALAPPDATA%\\Cubirium\\runtime\\java-25\\bin\\java.exe" set "JAVA_EXEC=%LOCALAPPDATA%\\Cubirium\\runtime\\java-25\\bin\\java.exe"
-if not defined JAVA_EXEC if exist "%LOCALAPPDATA%\\Cubirium\\runtime\\java-21\\bin\\java.exe" set "JAVA_EXEC=%LOCALAPPDATA%\\Cubirium\\runtime\\java-21\\bin\\java.exe"
 if not defined JAVA_EXEC if exist "%LOCALAPPDATA%\\Cubirium\\runtime\\java-${reqMajor}\\bin\\java.exe" set "JAVA_EXEC=%LOCALAPPDATA%\\Cubirium\\runtime\\java-${reqMajor}\\bin\\java.exe"
-if not defined JAVA_EXEC if exist "%APPDATA%\\Cubirium\\runtime\\java-25\\bin\\java.exe" set "JAVA_EXEC=%APPDATA%\\Cubirium\\runtime\\java-25\\bin\\java.exe"
-if not defined JAVA_EXEC if exist "%APPDATA%\\Cubirium\\runtime\\java-21\\bin\\java.exe" set "JAVA_EXEC=%APPDATA%\\Cubirium\\runtime\\java-21\\bin\\java.exe"
 if not defined JAVA_EXEC if exist "%APPDATA%\\Cubirium\\runtime\\java-${reqMajor}\\bin\\java.exe" set "JAVA_EXEC=%APPDATA%\\Cubirium\\runtime\\java-${reqMajor}\\bin\\java.exe"
 if not defined JAVA_EXEC if defined JAVA_HOME if exist "%JAVA_HOME%\\bin\\java.exe" set "JAVA_EXEC=%JAVA_HOME%\\bin\\java.exe"
+if not defined JAVA_EXEC if exist "%LOCALAPPDATA%\\Cubirium\\runtime\\java-21\\bin\\java.exe" set "JAVA_EXEC=%LOCALAPPDATA%\\Cubirium\\runtime\\java-21\\bin\\java.exe"
 if not defined JAVA_EXEC set "JAVA_EXEC=java"
 
-"%JAVA_EXEC%" -Xms3G -Xmx6G -XX:+UnlockExperimentalVMOptions -XX:+UseG1GC -jar server.jar nogui %*
+"%JAVA_EXEC%" ${reqMajor <= 8 ? '-Xms2G -Xmx4G -XX:+UseG1GC' : '-Xms3G -Xmx6G -XX:+UnlockExperimentalVMOptions -XX:+UseG1GC'} -jar server.jar nogui %*
 `;
     fs.writeFileSync(path.join(targetDir, 'run.bat'), runBatScript, 'utf8');
 

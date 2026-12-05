@@ -317,7 +317,6 @@ body {
 }
 
 .btn-create-world:hover {
-  transform: translateY(-1px);
   box-shadow: 0 4px 16px rgba(99, 102, 241, 0.45);
 }
 
@@ -478,7 +477,6 @@ body {
 }
 
 .empty-state-btn:hover {
-  transform: translateY(-1px);
   box-shadow: 0 6px 18px rgba(99, 102, 241, 0.42);
 }
 
@@ -807,15 +805,25 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  pointer-events: none;
+  gap: 10px;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  pointer-events: auto;
   z-index: 10;
+}
+
+.console-hud-top::-webkit-scrollbar {
+  display: none;
 }
 
 .hud-left {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-shrink: 0;
   pointer-events: auto;
 }
 
@@ -824,6 +832,8 @@ body {
   align-items: center;
   gap: 10px;
   height: 38px;
+  flex-shrink: 0;
+  white-space: nowrap;
   box-sizing: border-box;
   background: rgba(16, 21, 34, 0.94);
   backdrop-filter: blur(24px) saturate(180%);
@@ -840,12 +850,15 @@ body {
   font-weight: 600;
   color: #ffffff;
   letter-spacing: -0.01em;
+  white-space: nowrap;
 }
 
 .hud-right {
   display: flex;
   align-items: center;
   gap: 10px;
+  flex-shrink: 0;
+  white-space: nowrap;
   pointer-events: auto;
 }
 
@@ -862,6 +875,8 @@ body {
   align-items: center;
   gap: 10px;
   height: 38px;
+  flex-shrink: 0;
+  white-space: nowrap;
   box-sizing: border-box;
   background: rgba(16, 21, 34, 0.94);
   backdrop-filter: blur(20px) saturate(180%);
@@ -877,7 +892,6 @@ body {
 .tunnel-share-pill:hover {
   background: rgba(27, 36, 59, 0.95);
   border-color: rgba(255, 255, 255, 0.2);
-  transform: translateY(-1px);
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
 }
 
@@ -888,6 +902,11 @@ body {
   background: var(--accent-green);
   box-shadow: 0 0 6px var(--accent-green);
   flex-shrink: 0;
+}
+
+.tunnel-pulse-dot.offline {
+  background: rgba(148, 163, 184, 0.55);
+  box-shadow: none;
 }
 
 .tunnel-share-ip {
@@ -995,7 +1014,6 @@ body {
 
 .btn-primary-small:hover {
   background: #059669;
-  transform: translateY(-1px);
   box-shadow: 0 4px 14px rgba(16, 185, 129, 0.45);
 }
 
@@ -1026,7 +1044,6 @@ body {
 .console-actions .btn-stop:hover:not(:disabled) {
   background: #dc2626;
   border-color: rgba(255, 255, 255, 0.3);
-  transform: translateY(-1px);
   box-shadow: 0 4px 16px rgba(239, 68, 68, 0.5);
   color: #ffffff;
 }
@@ -1360,7 +1377,6 @@ body {
 .btn-clear-console:hover {
   background: rgba(255, 255, 255, 0.12);
   border-color: rgba(255, 255, 255, 0.2);
-  transform: translateY(-1px);
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
 }
 
@@ -1478,7 +1494,6 @@ body {
 
 .btn-primary:hover:not(:disabled) {
   background: var(--accent-indigo-hover);
-  transform: translateY(-1px);
 }
 
 .btn-primary:disabled {
@@ -1615,7 +1630,6 @@ body {
 
 .btn-launch:hover:not(:disabled) {
   opacity: 0.92;
-  transform: translateY(-1px);
 }
 
 .btn-launch:disabled {
@@ -1702,7 +1716,6 @@ body {
 .btn-repair:hover:not(:disabled) {
   background: rgba(245, 158, 11, 0.3);
   border-color: #fbbf24;
-  transform: translateY(-1px);
   box-shadow: 0 4px 14px rgba(245, 158, 11, 0.25);
 }
 
@@ -1732,7 +1745,6 @@ body {
 .btn-corrupted:hover {
   background: rgba(239, 68, 68, 0.3);
   border-color: #f87171;
-  transform: translateY(-1px);
   box-shadow: 0 4px 14px rgba(239, 68, 68, 0.25);
 }
 
@@ -1988,7 +2000,6 @@ body {
   background: rgba(99, 102, 241, 0.24);
   border-color: rgba(99, 102, 241, 0.5);
   color: #ffffff;
-  transform: translateY(-1px);
   box-shadow: 0 2px 8px rgba(99, 102, 241, 0.25);
 }
 
@@ -2064,7 +2075,6 @@ body {
 .btn-official-site:hover {
   background: #059669;
   border-color: rgba(16, 185, 129, 0.6);
-  transform: translateY(-1px);
   box-shadow: 0 0 18px rgba(16, 185, 129, 0.5);
 }
 
@@ -2103,6 +2113,43 @@ body {
 .custom-domain-field-wrap:focus-within {
   border-color: var(--accent-indigo);
   box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.25);
+}
+
+.domain-availability-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 0.78rem;
+  min-height: 20px;
+  color: var(--text-muted);
+}
+
+.domain-availability-row.is-ok {
+  color: #34d399;
+}
+
+.domain-availability-row.is-error {
+  color: #f87171;
+}
+
+.domain-availability-row.is-checking {
+  color: #93c5fd;
+}
+
+.welcome-domain-box {
+  margin-top: 14px;
+  padding: 16px;
+  border-radius: var(--radius-md, 12px);
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.welcome-domain-rules {
+  margin-top: 10px;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  line-height: 1.45;
 }
 
 .custom-domain-prefix-input,
@@ -2659,14 +2706,13 @@ select option {
 .drop-zone.dragover {
   border-color: var(--accent-indigo);
   background: rgba(99, 102, 241, 0.08);
-  transform: translateY(-2px);
   box-shadow: 0 10px 30px rgba(99, 102, 241, 0.15);
 }
 
 .drop-zone:hover svg,
 .drop-zone.dragover svg {
   color: #818cf8;
-  transform: translateY(-3px) scale(1.08);
+  transform: scale(1.08);
 }
 
 .drop-title {
@@ -4107,7 +4153,6 @@ select option {
   background: var(--accent-indigo);
   color: #fff;
   border-color: var(--accent-indigo);
-  transform: translateY(-1px);
 }
 
 .modal-extra-large.player-detail-card {
@@ -4655,8 +4700,8 @@ select option {
 
 
 .slot-armor-placeholder {
-  width: 22px;
-  height: 22px;
+  width: 58%;
+  height: 58%;
   image-rendering: pixelated;
   opacity: 0.35;
   user-select: none;
@@ -4664,8 +4709,8 @@ select option {
 }
 
 .slot-item-img {
-  width: 28px;
-  height: 28px;
+  width: 74%;
+  height: 74%;
   image-rendering: pixelated;
   object-fit: contain;
   user-select: none;
@@ -4831,21 +4876,25 @@ select option {
 
 /* Minecraft Inventory View */
 .mc-inventory-view {
-  display: flex;
+  display: grid;
+  grid-template-columns: calc((100% - 54px) / 10) minmax(0, 1fr);
   gap: 14px;
-  align-items: flex-start;
-  padding: 4px;
+  align-items: start;
+  width: 100%;
+  margin: auto 0;
+  padding: 2px 0;
 }
 
 .mc-armor-column {
   display: flex;
   flex-direction: column;
   gap: 5px;
+  width: 100%;
 }
 
 .mc-slot {
-  width: 38px;
-  height: 38px;
+  width: 100%;
+  aspect-ratio: 1 / 1;
   background: #2b3547;
   border: 2px solid;
   border-top-color: #161d29;
@@ -5088,21 +5137,24 @@ select option {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  width: 100%;
+  min-width: 0;
 }
 
 .mc-slots-grid {
   display: grid;
-  grid-template-columns: repeat(9, 38px);
-  grid-template-rows: repeat(3, 38px);
-  gap: 4px;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  gap: 5px;
+  width: 100%;
 }
 
 .mc-hotbar-grid {
   display: grid;
-  grid-template-columns: repeat(9, 38px);
-  gap: 4px;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  gap: 5px;
+  width: 100%;
   margin-top: 4px;
-  padding-top: 6px;
+  padding-top: 7px;
   border-top: 1px dashed rgba(255, 255, 255, 0.15);
 }
 
@@ -5279,7 +5331,6 @@ select option {
 
 .btn-open-finder:hover {
   background: var(--accent-indigo-hover) !important;
-  transform: translateY(-1px);
   box-shadow: 0 6px 18px rgba(99, 102, 241, 0.45);
 }
 
