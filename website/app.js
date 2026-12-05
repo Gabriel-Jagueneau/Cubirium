@@ -28,8 +28,8 @@ function smoothScrollTo(targetY) {
     return;
   }
 
-  // Durée réactive et équilibrée selon la distance (entre 240ms et 460ms max)
-  const duration = Math.min(460, Math.max(240, Math.abs(distance) * 0.12));
+  // Durée réactive et équilibrée selon la distance (entre 180ms et 360ms max)
+  const duration = Math.min(360, Math.max(180, Math.abs(distance) * 0.1));
   let startTime = null;
 
   // Easing easeOutCubic : départ immédiat à pleine vitesse puis décélération soyeuse
@@ -685,9 +685,16 @@ document.addEventListener("keydown", (e) => {
     .map((link) => {
       const id = (link.getAttribute("href") || "").replace(/^#/, "");
       const el = id ? document.getElementById(id) : null;
-      return el ? { link, el } : null;
+      return el ? { link, el, top: 0 } : null;
     })
     .filter(Boolean);
+
+  function computeSectionOffsets() {
+    const scrollY = window.scrollY || window.pageYOffset || 0;
+    for (const s of sections) {
+      s.top = s.el.getBoundingClientRect().top + scrollY;
+    }
+  }
 
   function updateOnScroll() {
     const y = window.scrollY || window.pageYOffset || 0;
@@ -695,7 +702,7 @@ document.addEventListener("keydown", (e) => {
     let current = null;
     const threshold = y + 160;
     for (const s of sections) {
-      if (s.el.offsetTop <= threshold) {
+      if (s.top <= threshold) {
         current = s.link;
       }
     }
@@ -708,7 +715,15 @@ document.addEventListener("keydown", (e) => {
     }
   }
 
+  computeSectionOffsets();
+  window.addEventListener("load", () => {
+    computeSectionOffsets();
+    updateOnScroll();
+  });
   window.addEventListener("scroll", updateOnScroll, { passive: true });
-  window.addEventListener("resize", () => movePillTo(activeLink));
+  window.addEventListener("resize", () => {
+    computeSectionOffsets();
+    movePillTo(activeLink);
+  });
   updateOnScroll();
 })();
