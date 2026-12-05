@@ -28,11 +28,11 @@ function smoothScrollTo(targetY) {
     return;
   }
 
-  // Durée réactive et équilibrée selon la distance (entre 280ms et 500ms max)
-  const duration = Math.min(500, Math.max(280, Math.abs(distance) * 0.12));
-  const startTime = performance.now();
+  // Durée réactive et équilibrée selon la distance (entre 240ms et 460ms max)
+  const duration = Math.min(460, Math.max(240, Math.abs(distance) * 0.12));
+  let startTime = null;
 
-  // Easing easeOutCubic : départ immédiat à pleine vitesse (réaction instantanée) puis décélération soyeuse
+  // Easing easeOutCubic : départ immédiat à pleine vitesse puis décélération soyeuse
   const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
 
   const stopOnInteraction = () => {
@@ -48,7 +48,11 @@ function smoothScrollTo(targetY) {
   window.addEventListener("touchstart", stopOnInteraction, { passive: true, once: true });
 
   function step(currentTime) {
-    const elapsed = currentTime - startTime;
+    if (startTime === null) {
+      // Démarre avec 16ms d'avance pour éviter tout frame mort ou valeur négative au 1er tick
+      startTime = currentTime - 16;
+    }
+    const elapsed = Math.max(0, currentTime - startTime);
     const progress = Math.min(elapsed / duration, 1);
     const ease = easeOutCubic(progress);
 
@@ -64,6 +68,8 @@ function smoothScrollTo(targetY) {
     }
   }
 
+  // Impulsion initiale immédiate dès le clic (sans attendre la prochaine frame)
+  window.scrollTo(0, startY + distance * easeOutCubic(16 / duration));
   currentScrollAnimation = requestAnimationFrame(step);
 }
 
