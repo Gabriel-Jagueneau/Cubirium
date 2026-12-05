@@ -10,10 +10,10 @@ document.addEventListener("DOMContentLoaded", () => {
 });
 
 /**
- * Défilement instantané sans délai
+ * Défilement fluide natif du navigateur
  */
 function smoothScrollTo(targetY) {
-  window.scrollTo(0, targetY);
+  window.scrollTo({ top: targetY, behavior: "smooth" });
 }
 
 /**
