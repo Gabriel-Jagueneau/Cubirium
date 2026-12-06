@@ -183,6 +183,95 @@ function parseTomlDependencies(tomlContent) {
   return deps;
 }
 
+function parseMcVersionRange(rawRange) {
+  if (!rawRange) return null;
+  if (Array.isArray(rawRange)) {
+    const valid = rawRange.map(r => extractMcVersionFromRange(r)).filter(Boolean);
+    if (valid.length === 0) return null;
+    valid.sort((a, b) => compareMcVersionsDesc(a.version, b.version));
+    return {
+      min: valid[valid.length - 1].version,
+      minInclusive: true,
+      max: valid[0].version,
+      maxInclusive: true
+    };
+  }
+  const str = String(rawRange).trim();
+  if (!str || str === '*') return null;
+
+  // Format Maven : [1.21.6,), [1.20.6,1.21.9), [1.21.6,1.21.8], [1.21.8]
+  const m = str.match(/^([\[\(])\s*([^,\[\]\(\)]*)\s*(?:,\s*([^,\[\]\(\)]*)\s*)?([\]\)])$/);
+  if (m) {
+    const [, openB, lowerRaw, upperRaw, closeB] = m;
+    const hasComma = str.includes(',');
+    const min = lowerRaw && isPlausibleMcVersion(lowerRaw.trim()) ? lowerRaw.trim() : null;
+    const max = upperRaw && isPlausibleMcVersion(upperRaw.trim()) ? upperRaw.trim() : null;
+    if (!hasComma && min) {
+      return { min, minInclusive: openB === '[', max: min, maxInclusive: closeB === ']' };
+    }
+    if (min || max) {
+      return {
+        min,
+        minInclusive: openB === '[',
+        max,
+        maxInclusive: closeB === ']'
+      };
+    }
+    return null;
+  }
+
+  // Format Fabric / SemVer : >=1.21.6 <=1.21.8, >=1.21.6 <1.21.9, =1.21.8
+  let min = null, minInclusive = true, max = null, maxInclusive = true;
+  const ge = str.match(/>=\s*([0-9]+\.[0-9]+(?:\.[0-9]+)?)/);
+  const gt = !ge ? str.match(/>\s*([0-9]+\.[0-9]+(?:\.[0-9]+)?)/) : null;
+  const le = str.match(/<=\s*([0-9]+\.[0-9]+(?:\.[0-9]+)?)/);
+  const lt = !le ? str.match(/<\s*([0-9]+\.[0-9]+(?:\.[0-9]+)?)/) : null;
+  if (ge && isPlausibleMcVersion(ge[1])) { min = ge[1]; minInclusive = true; }
+  else if (gt && isPlausibleMcVersion(gt[1])) { min = gt[1]; minInclusive = false; }
+  if (le && isPlausibleMcVersion(le[1])) { max = le[1]; maxInclusive = true; }
+  else if (lt && isPlausibleMcVersion(lt[1])) { max = lt[1]; maxInclusive = false; }
+  if (min || max) return { min, minInclusive, max, maxInclusive };
+
+  const exact = str.match(/^=?\s*([0-9]+\.[0-9]+(?:\.[0-9]+)?)$/);
+  if (exact && isPlausibleMcVersion(exact[1])) {
+    return { min: exact[1], minInclusive: true, max: exact[1], maxInclusive: true };
+  }
+  return null;
+}
+
+function intersectMcRanges(ranges) {
+  let effMin = null, effMinInc = true;
+  let effMax = null, effMaxInc = true;
+  for (const r of ranges) {
+    if (!r) continue;
+    if (r.min) {
+      if (!effMin) {
+        effMin = r.min; effMinInc = r.minInclusive !== false;
+      } else {
+        const cmp = compareMcVersionsDesc(r.min, effMin); // < 0 means r.min > effMin
+        if (cmp < 0) { effMin = r.min; effMinInc = r.minInclusive !== false; }
+        else if (cmp === 0) { effMinInc = effMinInc && (r.minInclusive !== false); }
+      }
+    }
+    if (r.max) {
+      if (!effMax) {
+        effMax = r.max; effMaxInc = r.maxInclusive !== false;
+      } else {
+        const cmp = compareMcVersionsDesc(r.max, effMax); // > 0 means r.max < effMax
+        if (cmp > 0) { effMax = r.max; effMaxInc = r.maxInclusive !== false; }
+        else if (cmp === 0) { effMaxInc = effMaxInc && (r.maxInclusive !== false); }
+      }
+    }
+  }
+  if (!effMin && !effMax) return null;
+  // Vérifier que l'intersection n'est pas vide (effMin <= effMax)
+  if (effMin && effMax) {
+    const cmp = compareMcVersionsDesc(effMin, effMax); // < 0 means effMin > effMax
+    if (cmp < 0 || (cmp === 0 && (!effMinInc || !effMaxInc))) return null;
+  }
+  return { min: effMin, minInclusive: effMinInc, max: effMax, maxInclusive: effMaxInc };
+}
+
 function extractMcVersionFromRange(rawRange) {
   if (!rawRange) return null;
   if (Array.isArray(rawRange)) {
@@ -316,8 +405,13 @@ class ModFilterService {
     const supportedLoaders = new Set();
     const manifestReasons = [];
     const manifestClientFlags = [];
+    const detectedMcRanges = [];
 
-    const acceptMcCandidate = (candidate) => {
+    const acceptMcCandidate = (candidate, rawRange = null) => {
+      if (rawRange) {
+        const parsedRange = parseMcVersionRange(rawRange);
+        if (parsedRange) detectedMcRanges.push(parsedRange);
+      }
       if (!candidate || !candidate.version || !isPlausibleMcVersion(candidate.version)) return;
       if (!detectedMcVersion) {
         detectedMcVersion = candidate.version;
@@ -356,7 +450,7 @@ class ModFilterService {
         }
 
         if (parsed.depends && parsed.depends.minecraft) {
-          acceptMcCandidate(extractMcVersionFromRange(parsed.depends.minecraft));
+          acceptMcCandidate(extractMcVersionFromRange(parsed.depends.minecraft), parsed.depends.minecraft);
         }
         if (parsed.depends && parsed.depends.fabricloader && !detectedLoaderVersion) {
           const lv = String(parsed.depends.fabricloader).match(/([0-9]+\.[0-9]+(?:\.[0-9]+)?)/);
@@ -383,7 +477,7 @@ class ModFilterService {
           if (lv) detectedLoaderVersion = lv[1];
         }
         if (deps.minecraft && deps.minecraft.versionRange) {
-          acceptMcCandidate(extractMcVersionFromRange(deps.minecraft.versionRange));
+          acceptMcCandidate(extractMcVersionFromRange(deps.minecraft.versionRange), deps.minecraft.versionRange);
         } else if (detectedLoaderVersion) {
           const derived = neoForgeToMcVersion(detectedLoaderVersion);
           if (derived) acceptMcCandidate({ version: derived, exact: false, isRange: true });
@@ -431,7 +525,7 @@ class ModFilterService {
         }
 
         if (deps.minecraft && deps.minecraft.versionRange) {
-          acceptMcCandidate(extractMcVersionFromRange(deps.minecraft.versionRange));
+          acceptMcCandidate(extractMcVersionFromRange(deps.minecraft.versionRange), deps.minecraft.versionRange);
         } else if (isActuallyNeoOnly && detectedLoaderVersion) {
           const derived = neoForgeToMcVersion(detectedLoaderVersion);
           if (derived) acceptMcCandidate({ version: derived, exact: false, isRange: true });
@@ -528,6 +622,9 @@ class ModFilterService {
                   if (subInfo.detectedMcVersion) {
                     acceptMcCandidate({ version: subInfo.detectedMcVersion, exact: false, isRange: true });
                   }
+                  if (subInfo.mcVersionRange) {
+                    detectedMcRanges.push(subInfo.mcVersionRange);
+                  }
                   manifestClientFlags.push(Boolean(subInfo.isClientOnly));
                   if (subInfo.reason) manifestReasons.push(subInfo.reason);
                 }
@@ -611,6 +708,8 @@ class ModFilterService {
 
     const stats = fs.existsSync(jarPath) ? fs.statSync(jarPath) : { size: 0 };
 
+    const mcVersionRange = intersectMcRanges(detectedMcRanges);
+
     return {
       filename,
       filepath: jarPath,
@@ -622,6 +721,7 @@ class ModFilterService {
       detectedLoader,
       supportedLoaders: supportedLoadersList,
       detectedMcVersion,
+      mcVersionRange,
       detectedLoaderVersion: null,
       reason: reason || (isClientOnly ? 'Mod purement client' : 'Compatible serveur')
     };
@@ -907,6 +1007,10 @@ class ModFilterService {
       }
     }
 
+    const mcVersionRange = intersectMcRanges(
+      [...serverMods, ...clientOnlyMods].map(m => m.mcVersionRange).filter(Boolean)
+    );
+
     return {
       isZip: isTempZip,
       workingDir,
@@ -916,6 +1020,7 @@ class ModFilterService {
       supportedLoaders,
       detectedMcVersion,
       mcVersionDetected,
+      mcVersionRange,
       detectedLoaderVersion,
       isServerPack,
       serverMods,

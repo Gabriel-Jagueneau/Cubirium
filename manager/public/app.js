@@ -205,8 +205,77 @@ function formatLoaderDisplayName(loader) {
   return map[String(loader || '').toLowerCase()] || loader;
 }
 
-async function loadModloaderVersions(loader, preferredMcVersion = null) {
-  if (!moddedVersion) return { matched: false, versions: [] };
+function compareMcSemver(a, b) {
+  const pa = String(a || '').split('.').map(n => parseInt(n, 10) || 0);
+  const pb = String(b || '').split('.').map(n => parseInt(n, 10) || 0);
+  const len = Math.max(pa.length, pb.length);
+  for (let i = 0; i < len; i++) {
+    const da = pa[i] || 0;
+    const db = pb[i] || 0;
+    if (da !== db) return da - db;
+  }
+  return 0;
+}
+
+function isMcVersionInRange(ver, range) {
+  if (!ver || !range) return false;
+  if (!/^(?:1\.\d+|2[5-9]\.\d+)/.test(String(ver))) return false;
+  if (range.min) {
+    const c = compareMcSemver(ver, range.min);
+    if (range.minInclusive !== false ? c < 0 : c <= 0) return false;
+  }
+  if (range.max) {
+    const c = compareMcSemver(ver, range.max);
+    if (range.maxInclusive !== false ? c > 0 : c >= 0) return false;
+  }
+  return true;
+}
+
+function isSameMinorLine(a, b) {
+  const pa = String(a || '').split('.');
+  const pb = String(b || '').split('.');
+  return pa.length >= 2 && pb.length >= 2 && pa[0] === pb[0] && pa[1] === pb[1];
+}
+
+function pickBestVersionForLoader(versions, preferredMcVersion, mcRange) {
+  if (!Array.isArray(versions) || versions.length === 0) return { id: null, matched: false };
+
+  const releaseVersions = versions.filter(v => !v.isSnapshot);
+  const exactEntry = preferredMcVersion ? releaseVersions.find(v => v.id === preferredMcVersion) : null;
+
+  // Si on a une plage de compatibilité intersectée entre les mods (ex: [1.21.6, 1.21.9))
+  if (mcRange && (mcRange.min || mcRange.max)) {
+    const inRange = releaseVersions.filter(v => isMcVersionInRange(v.id, mcRange));
+    if (inRange.length > 0) {
+      // Borne haute précise sur la même branche mineure (ex: [1.21.6, 1.21.9) -> privilégier la plus haute stable, ex: 1.21.8)
+      const hasTightUpperBound = Boolean(mcRange.max && mcRange.min && isSameMinorLine(mcRange.min, mcRange.max));
+      if (hasTightUpperBound) {
+        const bestStable = inRange.find(v => v.stable);
+        const chosen = bestStable || inRange[0];
+        return { id: chosen.id, matched: true, rangeResolved: chosen.id !== preferredMcVersion };
+      }
+      // Si la version préférée existe et est stable (ex: 1.21.1 dans [1.21.1, 1.22)), on la garde
+      if (exactEntry && exactEntry.stable) {
+        return { id: exactEntry.id, matched: true, rangeResolved: false };
+      }
+      // Si la version préférée n'est qu'en beta (ex: 1.21.6 beta sur NeoForge avec [1.21.6,)), prendre la plus proche stable de la même branche mineure
+      const sameMinorStable = inRange.filter(v => v.stable && (!preferredMcVersion || isSameMinorLine(v.id, preferredMcVersion)));
+      if (sameMinorStable.length > 0) {
+        // Plus proche au-dessus de preferredMcVersion
+        const closest = sameMinorStable[sameMinorStable.length - 1];
+        return { id: closest.id, matched: true, rangeResolved: closest.id !== preferredMcVersion };
+      }
+    }
+  }
+
+  if (exactEntry) {
+    return { id: exactEntry.id, matched: true, rangeResolved: false };
+  }
+  return { id: null, matched: false, rangeResolved: false };
+}
+
+async function loadModloaderVersions(loader, preferredMcVersion = null, mcRange = null) {
+  if (!moddedVersion) return { matched: false, resolvedVersion: null, versions: [] };
   const normLoader = String(loader || 'fabric').trim().toLowerCase();
   const reqId = ++modloaderVersionsReqSeq;
   const compatHint = document.getElementById('modLoaderCompatHint');
@@ -225,7 +294,7 @@ async function loadModloaderVersions(loader, preferredMcVersion = null) {
         throw new Error(data.error || 'Aucune version disponible');
       }
     } catch (err) {
-      if (reqId !== modloaderVersionsReqSeq) return { matched: false, versions: [] };
+      if (reqId !== modloaderVersionsReqSeq) return { matched: false, resolvedVersion: null, versions: [] };
       moddedVersion.disabled = false;
       moddedVersion.innerHTML = `<option value="">Erreur chargement ${formatLoaderDisplayName(normLoader)}</option>`;
       if (compatHint) {
@@ -233,23 +302,27 @@ async function loadModloaderVersions(loader, preferredMcVersion = null) {
         compatHint.style.color = '#fbbf24';
         compatHint.style.display = 'block';
       }
-      return { matched: false, versions: [] };
+      return { matched: false, resolvedVersion: null, versions: [] };
     }
   }
 
-  if (reqId !== modloaderVersionsReqSeq) return { matched: false, versions };
+  if (reqId !== modloaderVersionsReqSeq) return { matched: false, resolvedVersion: null, versions };
 
   moddedVersion.disabled = false;
   populateVersionSelectGrouped(moddedVersion, versions, {
     includeSnapshots: normLoader === 'fabric' || normLoader === 'quilt'
   });
 
-  let matched = false;
-  if (preferredMcVersion) {
-    const exactOpt = Array.from(moddedVersion.options).find(o => o.value === preferredMcVersion);
+  const pick = pickBestVersionForLoader(versions, preferredMcVersion, mcRange);
+  let matched = pick.matched;
+  let resolvedVersion = pick.id || null;
+  if (matched && resolvedVersion) {
+    const exactOpt = Array.from(moddedVersion.options).find(o => o.value === resolvedVersion);
     if (exactOpt) {
       moddedVersion.value = exactOpt.value;
-      matched = true;
+    } else {
+      matched = false;
+      resolvedVersion = null;
     }
   }
 
@@ -271,7 +344,7 @@ async function loadModloaderVersions(loader, preferredMcVersion = null) {
     }
   }
 
-  return { matched, versions };
+  return { matched, resolvedVersion, rangeResolved: !!pick.rangeResolved, versions };
 }
 
 if (moddedLoader) {
@@ -4400,13 +4473,15 @@ async function applyAnalysisResult(analysis, sourcePath, label) {
       detectedLoaderBadge.style.display = 'inline-block';
     }
 
-    // 2. Charger la liste des versions propres à ce Modloader et pré-sélectionner la version MC détectée
+    // 2. Charger la liste des versions propres à ce Modloader et pré-sélectionner la version MC optimale
     const targetMc = (analysis && analysis.detectedMcVersion) ? analysis.detectedMcVersion : null;
-    const loadRes = await loadModloaderVersions(chosenLoader, targetMc);
+    const mcRange = (analysis && analysis.mcVersionRange) ? analysis.mcVersionRange : null;
+    const loadRes = await loadModloaderVersions(chosenLoader, targetMc, mcRange);
+    const displayVer = loadRes.resolvedVersion || targetMc;
 
     if (detectedVerBadge) {
-      if (targetMc && analysis.mcVersionDetected !== false) {
-        detectedVerBadge.textContent = loadRes.matched ? `${targetMc} Détectée` : `${targetMc} (incompatible ${formatLoaderDisplayName(chosenLoader)})`;
+      if (displayVer && analysis.mcVersionDetected !== false) {
+        detectedVerBadge.textContent = loadRes.matched ? `${displayVer} Détectée` : `${displayVer} (incompatible ${formatLoaderDisplayName(chosenLoader)})`;
         detectedVerBadge.style.display = 'inline-block';
       } else {
         detectedVerBadge.style.display = 'none';
