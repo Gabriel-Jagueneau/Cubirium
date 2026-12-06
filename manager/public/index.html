@@ -385,13 +385,20 @@
               <!-- Bannière Explicative Crossplay -->
               <div class="crossplay-info-banner">
                 <div class="crossplay-platforms-row">
-                  <span class="platform-chip chip-java">
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                      <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
-                      <line x1="8" y1="21" x2="16" y2="21"></line>
-                      <line x1="12" y1="17" x2="12" y2="21"></line>
+                  <span class="platform-chip chip-java" title="Java Edition : Windows, macOS, Linux">
+                    <!-- Windows -->
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-label="Windows">
+                      <path d="M3 5.5L10.5 4.4V11.4H3V5.5ZM11.6 4.2L21 2.8V11.4H11.6V4.2ZM3 12.6H10.5V19.6L3 18.5V12.6ZM11.6 12.6H21V21.2L11.6 19.8V12.6Z"/>
                     </svg>
-                    PC • Mac • Linux
+                    <!-- macOS / Apple -->
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-label="macOS">
+                      <path d="M16.36 12.63c-.02-2.16 1.76-3.2 1.84-3.25-1.01-1.47-2.57-1.67-3.12-1.7-1.31-.14-2.58.78-3.25.78-.68 0-1.71-.76-2.82-.74-1.44.02-2.78.84-3.52 2.13-1.51 2.61-.39 6.48 1.08 8.6.72 1.04 1.57 2.2 2.69 2.16 1.09-.04 1.5-.7 2.81-.7 1.31 0 1.68.7 2.82.68 1.17-.02 1.91-1.05 2.62-2.1.83-1.2 1.17-2.37 1.19-2.43-.03-.01-2.32-.89-2.34-3.25zM14.22 6.2c.59-.72.99-1.71.88-2.71-.85.03-1.89.57-2.5 1.28-.54.62-1.02 1.63-.89 2.6.95.07 1.92-.45 2.51-1.17z"/>
+                    </svg>
+                    <!-- Linux -->
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="Linux">
+                      <polyline points="4 17 10 11 4 5"></polyline>
+                      <line x1="12" y1="19" x2="20" y2="19"></line>
+                    </svg>
                   </span>
                   <span class="crossplay-arrow" aria-hidden="true">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
@@ -401,15 +408,33 @@
                       <path d="M16 17l5-5-5-5"></path>
                     </svg>
                   </span>
-                  <span class="platform-chip chip-bedrock">
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                      <rect x="6" y="11" width="12" height="10" rx="2"></rect>
-                      <circle cx="12" cy="5" r="2"></circle>
-                      <path d="M12 7v4"></path>
-                      <line x1="8" y1="16" x2="8" y2="16"></line>
-                      <line x1="16" y1="16" x2="16" y2="16"></line>
+                  <span class="platform-chip chip-bedrock" title="Bedrock Edition : Xbox, PlayStation, Nintendo Switch, Mobile">
+                    <!-- Xbox -->
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="Xbox">
+                      <circle cx="12" cy="12" r="9"></circle>
+                      <path d="M6.7 6.7c3.3 2.5 7.3 2.5 10.6 0"></path>
+                      <path d="M8 8l8 8"></path>
+                      <path d="M16 8l-8 8"></path>
                     </svg>
-                    Xbox • PS5 • Switch • Mobile
+                    <!-- PlayStation / Console -->
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="PlayStation">
+                      <rect x="2" y="7" width="20" height="11" rx="5"></rect>
+                      <path d="M6 12h4m-2-2v4"></path>
+                      <circle cx="15.5" cy="11" r="0.8" fill="currentColor"></circle>
+                      <circle cx="17.5" cy="13" r="0.8" fill="currentColor"></circle>
+                    </svg>
+                    <!-- Nintendo Switch -->
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="Nintendo Switch">
+                      <rect x="3" y="4" width="8" height="16" rx="3"></rect>
+                      <rect x="13" y="4" width="8" height="16" rx="3"></rect>
+                      <circle cx="7" cy="9" r="1.1" fill="currentColor"></circle>
+                      <circle cx="17" cy="14" r="1.1" fill="currentColor"></circle>
+                    </svg>
+                    <!-- Mobile -->
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="Mobile">
+                      <rect x="6" y="2" width="12" height="20" rx="2.5"></rect>
+                      <line x1="11" y1="18" x2="13" y2="18"></line>
+                    </svg>
                   </span>
                 </div>
                 <p class="crossplay-banner-desc">
@@ -1127,10 +1152,9 @@
               <button type="button" class="detail-options-trigger" id="detailOptionsTrigger"
                 title="Options du joueur" aria-haspopup="menu" aria-expanded="false">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                  stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                  <circle cx="12" cy="5" r="1.5" fill="currentColor"></circle>
-                  <circle cx="12" cy="12" r="1.5" fill="currentColor"></circle>
-                  <circle cx="12" cy="19" r="1.5" fill="currentColor"></circle>
+                  stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="3"></circle>
+                  <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
                 </svg>
               </button>
               <div class="detail-options-menu" id="detailOptionsMenu" role="menu" aria-hidden="true">
