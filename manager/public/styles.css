@@ -2433,7 +2433,7 @@ body.about-standalone-window .modal-card-about {
 
 .about-hero-title {
   margin: 0;
-  font-size: 4.4rem;
+  font-size: 3.67rem;
   font-weight: 800;
   line-height: 1;
   letter-spacing: -0.05em;
@@ -2446,11 +2446,11 @@ body.about-standalone-window .modal-card-about {
 }
 
 .about-hero-tagline {
-  margin: 6px 0 0;
-  font-size: 1.08rem;
+  margin: 8px 0 0;
+  font-size: 1.73rem;
   font-weight: 800;
   letter-spacing: -0.025em;
-  line-height: 1.22;
+  line-height: 1.18;
   color: #f8fafc;
   text-shadow: 0 4px 24px rgba(0, 0, 0, 0.75);
 }
