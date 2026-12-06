@@ -1367,11 +1367,15 @@ function renderCustomContextMenu(menuSpec, clientX, clientY) {
           btn.classList.add('confirming');
           const lbl = btn.querySelector('.world-context-item-label');
           if (lbl) lbl.textContent = entry.confirmLabel;
-          clearTimeout(confirmResetTimer);
-          confirmResetTimer = setTimeout(() => {
+          btn._cancelConfirm = () => {
+            clearTimeout(confirmResetTimer);
             btn.removeAttribute('data-confirming');
             btn.classList.remove('confirming');
             if (lbl) lbl.textContent = entry.label;
+          };
+          clearTimeout(confirmResetTimer);
+          confirmResetTimer = setTimeout(() => {
+            btn._cancelConfirm();
           }, 4000);
           return;
         }
@@ -5821,11 +5825,11 @@ const toggleBanned = document.getElementById('toggleBanned');
 const toggleOp = document.getElementById('toggleOp');
 const detailBanDefaultView = document.getElementById('detailBanDefaultView');
 const detailBanMorphBar = document.getElementById('detailBanMorphBar');
+const controlRowBan = document.getElementById('controlRowBan');
 const btnDetailBanStart = document.getElementById('btnDetailBanStart');
 const btnDetailUnban = document.getElementById('btnDetailUnban');
 const detailBanReasonInput = document.getElementById('detailBanReasonInput');
 const btnDetailBanConfirm = document.getElementById('btnDetailBanConfirm');
-const btnDetailBanCancel = document.getElementById('btnDetailBanCancel');
 let _isDetailBanMorphOpen = false;
 
 const slotHead = document.getElementById('slot-head');
@@ -5957,10 +5961,14 @@ function requireDoubleClickConfirm(btn, confirmLabel, onConfirm) {
 
   document.querySelectorAll('[data-confirming="true"]').forEach(other => {
     if (other !== btn) {
-      clearTimeout(other._confirmTimer);
-      other.removeAttribute('data-confirming');
-      other.classList.remove('confirming-danger', 'confirming-delete');
-      if (other._origHtml !== undefined) other.innerHTML = other._origHtml;
+      if (typeof other._cancelConfirm === 'function') {
+        other._cancelConfirm();
+      } else {
+        clearTimeout(other._confirmTimer);
+        other.removeAttribute('data-confirming');
+        other.classList.remove('confirming-danger', 'confirming-delete');
+        if (other._origHtml !== undefined) other.innerHTML = other._origHtml;
+      }
     }
   });
 
@@ -5968,15 +5976,38 @@ function requireDoubleClickConfirm(btn, confirmLabel, onConfirm) {
   btn.setAttribute('data-confirming', 'true');
   btn.classList.add('confirming-danger');
   btn.innerHTML = `<span>${escapeHtml(confirmLabel || 'Confirmer ?')}</span>`;
-
-  clearTimeout(btn._confirmTimer);
-  btn._confirmTimer = setTimeout(() => {
+  btn._cancelConfirm = () => {
+    clearTimeout(btn._confirmTimer);
     btn.removeAttribute('data-confirming');
     btn.classList.remove('confirming-danger');
     if (btn._origHtml !== undefined) btn.innerHTML = btn._origHtml;
+  };
+
+  clearTimeout(btn._confirmTimer);
+  btn._confirmTimer = setTimeout(() => {
+    btn._cancelConfirm();
   }, 4000);
 }
 window.requireDoubleClickConfirm = requireDoubleClickConfirm;
+
+document.addEventListener('click', (e) => {
+  document.querySelectorAll('[data-confirming="true"]').forEach(btn => {
+    if (!btn.contains(e.target)) {
+      if (typeof btn._cancelConfirm === 'function') {
+        btn._cancelConfirm();
+      } else {
+        clearTimeout(btn._confirmTimer);
+        btn.removeAttribute('data-confirming');
+        btn.classList.remove('confirming-danger', 'confirming-delete', 'confirming');
+        if (btn._origHtml !== undefined) btn.innerHTML = btn._origHtml;
+      }
+    }
+  });
+
+  if (_isDetailBanMorphOpen && controlRowBan && !controlRowBan.contains(e.target)) {
+    resetDetailBanMorph();
+  }
+}, true);
 
 function closePlayersSearchDropdown() {
   if (playersSearchDropdown) {
@@ -6783,11 +6814,15 @@ function initDeletePlayerData(playerName) {
   btn.setAttribute('data-confirming', 'true');
   btn.classList.add('confirming-delete');
   btn.innerHTML = `<span style="display:flex;align-items:center;gap:4px;font-size:0.72rem;font-weight:700;color:#fca5a5;">Confirmer ?</span>`;
+  btn._cancelConfirm = () => {
+    clearTimeout(_deletePlayerTimeout);
+    cancelDeletePlayerData(playerName);
+  };
   showToast(`Cliquez à nouveau pour confirmer la suppression définitive des données de ${playerName}.`, 'warning');
 
   clearTimeout(_deletePlayerTimeout);
   _deletePlayerTimeout = setTimeout(() => {
-    cancelDeletePlayerData(playerName);
+    btn._cancelConfirm();
   }, 4500);
 }
 window.initDeletePlayerData = initDeletePlayerData;
@@ -8628,6 +8663,7 @@ if (detailGameModeSelect) {
 
 function resetDetailBanMorph() {
   _isDetailBanMorphOpen = false;
+  if (controlRowBan) controlRowBan.classList.remove('is-morphing');
   if (detailBanMorphBar) detailBanMorphBar.style.display = 'none';
   if (detailBanDefaultView) detailBanDefaultView.style.display = 'flex';
   if (detailBanReasonInput) detailBanReasonInput.value = '';
@@ -8672,6 +8708,7 @@ if (toggleWhitelist) {
 if (btnDetailBanStart) {
   btnDetailBanStart.addEventListener('click', () => {
     _isDetailBanMorphOpen = true;
+    if (controlRowBan) controlRowBan.classList.add('is-morphing');
     if (detailBanDefaultView) detailBanDefaultView.style.display = 'none';
     if (detailBanMorphBar) detailBanMorphBar.style.display = 'flex';
     if (btnDetailBanConfirm) {
@@ -8685,12 +8722,6 @@ if (btnDetailBanStart) {
       detailBanReasonInput.value = '';
       detailBanReasonInput.focus();
     }
-  });
-}
-
-if (btnDetailBanCancel) {
-  btnDetailBanCancel.addEventListener('click', () => {
-    resetDetailBanMorph();
   });
 }
 
@@ -8750,13 +8781,17 @@ if (btnDetailDeleteData) {
     btnDetailDeleteData.setAttribute('data-confirming', 'true');
     btnDetailDeleteData.classList.add('confirming-danger');
     btnDetailDeleteData.textContent = 'Confirmer suppression ?';
+    btnDetailDeleteData._cancelConfirm = () => {
+      clearTimeout(_detailDeleteTimeout);
+      btnDetailDeleteData.removeAttribute('data-confirming');
+      btnDetailDeleteData.classList.remove('confirming-danger');
+      btnDetailDeleteData.textContent = 'Supprimer les données';
+    };
     showToast(`Cliquez à nouveau pour confirmer la suppression définitive des données de ${currentPlayerDetailName}.`, 'warning');
 
     clearTimeout(_detailDeleteTimeout);
     _detailDeleteTimeout = setTimeout(() => {
-      btnDetailDeleteData.removeAttribute('data-confirming');
-      btnDetailDeleteData.classList.remove('confirming-danger');
-      btnDetailDeleteData.textContent = 'Supprimer les données';
+      btnDetailDeleteData._cancelConfirm();
     }, 4500);
   });
 }

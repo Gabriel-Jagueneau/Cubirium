@@ -5286,6 +5286,10 @@ select option {
   overflow: hidden;
 }
 
+.control-row.control-row-ban.is-morphing {
+  padding: 0 7px;
+}
+
 .control-row-ban-header {
   display: flex;
   align-items: center;
@@ -5406,26 +5410,6 @@ select option {
   border-color: #ef4444 !important;
   color: #ffffff !important;
   animation: pulseConfirm 1.5s infinite;
-}
-
-.btn-detail-ban-cancel {
-  height: 28px;
-  padding: 0 9px;
-  border-radius: var(--radius-sm);
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  color: var(--text-muted);
-  font-size: 0.74rem;
-  font-weight: 600;
-  cursor: pointer;
-  white-space: nowrap;
-  flex-shrink: 0;
-  transition: all 0.15s ease;
-}
-
-.btn-detail-ban-cancel:hover {
-  background: rgba(255, 255, 255, 0.12);
-  color: #ffffff;
 }
 
 /* Minecraft Inventory View */
