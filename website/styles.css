@@ -117,11 +117,11 @@ code {
   width: 1060px;
   max-width: 100vw;
   height: 700px;
-  top: -170px;
+  top: -350px;
   left: 50%;
   transform: translateX(-50%);
   filter: blur(115px);
-  opacity: 0.48;
+  opacity: 0.5;
   background:
     radial-gradient(ellipse 30% 62% at 50% 42%, rgba(255, 255, 255, 1) 0%, rgba(255, 255, 255, 0.8) 28%, rgba(248, 250, 252, 0.35) 48%, rgba(255, 255, 255, 0) 68%),
     radial-gradient(ellipse 34% 62% at 18% 45%, rgba(0, 85, 212, 0.95) 0%, rgba(37, 99, 235, 0.48) 32%, rgba(37, 99, 235, 0) 62%),
@@ -993,13 +993,34 @@ code {
   cursor: default;
 }
 
-.real-terminal-line .log-ts { color: #64748b; }
-.real-terminal-line .log-info { color: #94a3b8; }
-.real-terminal-line .log-msg-cyan { color: #60a5fa; }
-.real-terminal-line .log-msg-green { color: #34d399; }
-.real-terminal-line .log-msg-red { color: #f87171; }
-.real-terminal-line .log-msg-amber { color: #fbbf24; }
-.real-terminal-line .log-sys { color: #818cf8; font-weight: 600; }
+.real-terminal-line .log-ts {
+  color: #64748b;
+}
+
+.real-terminal-line .log-info {
+  color: #94a3b8;
+}
+
+.real-terminal-line .log-msg-cyan {
+  color: #60a5fa;
+}
+
+.real-terminal-line .log-msg-green {
+  color: #34d399;
+}
+
+.real-terminal-line .log-msg-red {
+  color: #f87171;
+}
+
+.real-terminal-line .log-msg-amber {
+  color: #fbbf24;
+}
+
+.real-terminal-line .log-sys {
+  color: #818cf8;
+  font-weight: 600;
+}
 
 .real-tunnel-pill {
   display: inline-flex;
@@ -1340,13 +1361,34 @@ code {
   cursor: default;
 }
 
-.real-terminal-line .log-ts { color: #64748b; }
-.real-terminal-line .log-info { color: #94a3b8; }
-.real-terminal-line .log-msg-cyan { color: #60a5fa; }
-.real-terminal-line .log-msg-green { color: #34d399; }
-.real-terminal-line .log-msg-red { color: #f87171; }
-.real-terminal-line .log-msg-amber { color: #fbbf24; }
-.real-terminal-line .log-sys { color: #818cf8; font-weight: 600; }
+.real-terminal-line .log-ts {
+  color: #64748b;
+}
+
+.real-terminal-line .log-info {
+  color: #94a3b8;
+}
+
+.real-terminal-line .log-msg-cyan {
+  color: #60a5fa;
+}
+
+.real-terminal-line .log-msg-green {
+  color: #34d399;
+}
+
+.real-terminal-line .log-msg-red {
+  color: #f87171;
+}
+
+.real-terminal-line .log-msg-amber {
+  color: #fbbf24;
+}
+
+.real-terminal-line .log-sys {
+  color: #818cf8;
+  font-weight: 600;
+}
 
 .real-tunnel-pill {
   display: inline-flex;
@@ -4496,16 +4538,48 @@ code {
   margin-bottom: 1.5px !important;
 }
 
-.real-terminal-line .log-ts { color: #64748b !important; }
-.real-terminal-line .log-info { color: #94a3b8 !important; }
-.real-terminal-line .log-msg { color: #e2e8f0 !important; }
-.real-terminal-line .log-msg-milestone { color: #93c5fd !important; font-weight: 500 !important; }
-.real-terminal-line .log-msg-success { color: #34d399 !important; font-weight: 600 !important; }
-.real-terminal-line .log-msg-join { color: #86efac !important; }
-.real-terminal-line .log-msg-leave { color: #fda4af !important; }
-.real-terminal-line .log-sys { color: #60a5fa !important; font-weight: 600 !important; }
-.real-terminal-line .log-msg-sys { color: #dbeafe !important; }
-.real-terminal-line .log-msg-shutdown { color: #fdba74 !important; }
+.real-terminal-line .log-ts {
+  color: #64748b !important;
+}
+
+.real-terminal-line .log-info {
+  color: #94a3b8 !important;
+}
+
+.real-terminal-line .log-msg {
+  color: #e2e8f0 !important;
+}
+
+.real-terminal-line .log-msg-milestone {
+  color: #93c5fd !important;
+  font-weight: 500 !important;
+}
+
+.real-terminal-line .log-msg-success {
+  color: #34d399 !important;
+  font-weight: 600 !important;
+}
+
+.real-terminal-line .log-msg-join {
+  color: #86efac !important;
+}
+
+.real-terminal-line .log-msg-leave {
+  color: #fda4af !important;
+}
+
+.real-terminal-line .log-sys {
+  color: #60a5fa !important;
+  font-weight: 600 !important;
+}
+
+.real-terminal-line .log-msg-sys {
+  color: #dbeafe !important;
+}
+
+.real-terminal-line .log-msg-shutdown {
+  color: #fdba74 !important;
+}
 
 .real-terminal-footer {
   position: absolute !important;
@@ -4946,17 +5020,21 @@ code {
     grid-template-columns: 1fr !important;
     height: auto !important;
   }
+
   .real-worlds-panel {
     height: auto !important;
     margin: 10px !important;
   }
+
   .real-console-panel {
     height: 480px !important;
   }
+
   .bento-repair-timeline,
   .bento-card--full {
     grid-template-columns: 1fr !important;
   }
+
   .bento-repair-timeline .bento-repair-step:last-child {
     grid-column: span 1 !important;
   }
