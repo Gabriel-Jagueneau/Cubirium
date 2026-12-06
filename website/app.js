@@ -462,6 +462,13 @@ function formatMarkdownBody(text) {
     // Puces non-ordonnées (-, *, •)
     const listMatch = trimmed.match(/^[-*•]\s*(.*)$/);
     if (listMatch) {
+      // Titre secondaire en gras seul (ex: "- **Catégorie** :") : affiché comme sous-titre sans pastille
+      const subHeadingMatch = listMatch[1].match(/^\*\*([^*]+)\*\*\s*:?\s*$/);
+      if (subHeadingMatch) {
+        flushList();
+        html += `<h4 class="changelog-subheading">${formatInline(subHeadingMatch[1].trim())}</h4>`;
+        continue;
+      }
       if (inList !== "ul") {
         flushList();
         html += "<ul>";

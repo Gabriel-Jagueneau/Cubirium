@@ -1799,12 +1799,21 @@ body {
   word-break: break-word;
 }
 
-.update-notes-content h3,
-.update-notes-content h4 {
-  font-size: 0.88rem;
+.update-notes-content h3 {
+  font-size: 0.94rem;
   font-weight: 700;
   color: #fff;
-  margin: 10px 0 6px 0;
+  margin: 10px 0 8px 0;
+}
+
+.update-notes-content h4,
+.update-notes-content h4.changelog-subheading {
+  font-size: 0.89rem;
+  font-weight: 700;
+  color: #f8fafc;
+  margin: 14px 0 6px 0;
+  padding-left: 0;
+  list-style: none;
 }
 
 .update-notes-content h3:first-child,

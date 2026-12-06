@@ -2310,12 +2310,21 @@ code {
   line-height: 1.75;
 }
 
-.release-card__body h3,
-.release-card__body h4 {
-  font-size: 1.05rem;
+.release-card__body h3 {
+  font-size: 1.12rem;
   font-weight: 700;
   color: var(--text-hi);
-  margin: 14px 0 8px 0;
+  margin: 14px 0 10px 0;
+}
+
+.release-card__body h4,
+.release-card__body h4.changelog-subheading {
+  font-size: 1.04rem;
+  font-weight: 700;
+  color: var(--text-hi);
+  margin: 18px 0 8px 0;
+  padding-left: 0;
+  list-style: none;
 }
 
 .release-card__body h3:first-child,
