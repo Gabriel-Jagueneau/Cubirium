@@ -273,11 +273,27 @@ function extractMcVersionFromFilename(filename) {
 function extractLoaderHintFromFilename(filename) {
   if (!filename) return null;
   const lower = String(filename).toLowerCase();
-  if (/neoforge/.test(lower)) return 'neoforge';
-  if (/quilt/.test(lower)) return 'quilt';
-  if (/fabric/.test(lower)) return 'fabric';
-  if (/(?:^|[^a-z])forge(?:$|[^a-z])|forge/.test(lower)) return 'forge';
+  // Correspondance stricte par séparateurs pour éviter les faux positifs (ex: kotlinforforge, forgotten, reforged)
+  if (/(?:^|[^a-z])neoforge(?:$|[^a-z])/.test(lower)) return 'neoforge';
+  if (/(?:^|[^a-z])quilt(?:$|[^a-z])/.test(lower)) return 'quilt';
+  if (/(?:^|[^a-z])fabric(?:$|[^a-z])/.test(lower)) return 'fabric';
+  if (/(?:^|[^a-z])forge(?:$|[^a-z])/.test(lower)) return 'forge';
   return null;
+}
+
+function extractJarEntriesToDir(jarPath, entryPaths, destDir) {
+  if (!entryPaths || entryPaths.length === 0) return;
+  const isWin = process.platform === 'win32';
+  for (const entryPath of entryPaths) {
+    try {
+      if (isWin) {
+        const norm = entryPath.replace(/\\/g, '/');
+        execSync(`tar -xf "${jarPath}" -C "${destDir}" "${norm}" 2>nul`, { stdio: 'ignore', windowsHide: true });
+      } else {
+        execSync(`/usr/bin/unzip -q -o "${jarPath}" "${entryPath}" -d "${destDir}" 2>/dev/null || unzip -q -o "${jarPath}" "${entryPath}" -d "${destDir}" 2>/dev/null`, { stdio: 'ignore' });
+      }
+    } catch (_) {}
+  }
 }
 
 class ModFilterService {
@@ -483,6 +499,47 @@ class ModFilterService {
       } catch (_) {}
     }
 
+    // 5-bis. Inspection Jar-in-Jar (META-INF/jarjar/metadata.json) pour les conteneurs (ex: KotlinForForge, bibliothèques bundlées)
+    if (!hasManifest) {
+      try {
+        const jarJarMetaRaw = readJarEntry(jarPath, 'META-INF/jarjar/metadata.json');
+        if (jarJarMetaRaw && jarJarMetaRaw.trim()) {
+          const jarJarMeta = JSON.parse(jarJarMetaRaw);
+          const nestedPaths = (Array.isArray(jarJarMeta.jars) ? jarJarMeta.jars : [])
+            .map(j => j && j.path)
+            .filter(p => typeof p === 'string' && p.toLowerCase().endsWith('.jar'))
+            // Ignorer les bibliothèques purement runtime (stdlib, coroutines, netty, guava, etc.)
+            .filter(p => !/(?:kotlin-stdlib|kotlin-reflect|kotlinx-|guava|netty|gson|slf4j|annotations|jsr305)/i.test(path.basename(p)))
+            .slice(0, 6);
+
+          if (nestedPaths.length > 0) {
+            const tmpJj = fs.mkdtempSync(path.join(os.tmpdir(), 'cubirium_jj_'));
+            try {
+              extractJarEntriesToDir(jarPath, nestedPaths, tmpJj);
+              for (const rel of nestedPaths) {
+                const fullNested = path.join(tmpJj, rel);
+                if (!fs.existsSync(fullNested)) continue;
+                const subInfo = this.inspectJar(fullNested, { isServerPack });
+                if (subInfo.hasManifest) {
+                  hasManifest = true;
+                  for (const l of (subInfo.supportedLoaders || [])) supportedLoaders.add(l);
+                  if (!modId && subInfo.modId) modId = subInfo.modId;
+                  if (!modName && subInfo.modName && subInfo.modName !== subInfo.filename) modName = subInfo.modName;
+                  if (subInfo.detectedMcVersion) {
+                    acceptMcCandidate({ version: subInfo.detectedMcVersion, exact: false, isRange: true });
+                  }
+                  manifestClientFlags.push(Boolean(subInfo.isClientOnly));
+                  if (subInfo.reason) manifestReasons.push(subInfo.reason);
+                }
+              }
+            } finally {
+              try { fs.rmSync(tmpJj, { recursive: true, force: true }); } catch (_) {}
+            }
+          }
+        }
+      } catch (_) {}
+    }
+
     // Statut client/serveur agrégé sur tous les manifests trouvés
     if (manifestClientFlags.length > 0) {
       isClientOnly = manifestClientFlags.every(Boolean);
@@ -560,11 +617,12 @@ class ModFilterService {
       size: stats.size,
       modId: modId || filename.replace(/\.jar$/i, ''),
       modName: modName || filename,
+      hasManifest,
       isClientOnly,
       detectedLoader,
       supportedLoaders: supportedLoadersList,
       detectedMcVersion,
-      detectedLoaderVersion,
+      detectedLoaderVersion: null,
       reason: reason || (isClientOnly ? 'Mod purement client' : 'Compatible serveur')
     };
   }
@@ -712,7 +770,8 @@ class ModFilterService {
 
     const serverMods = [];
     const clientOnlyMods = [];
-    const strictLoaderCounts = {};
+    const strictManifestLoaderCounts = {};
+    const strictFilenameLoaderCounts = {};
     const allLoaderCounts = {};
     const preferredLoaderCounts = {};
     const versionCounts = {};
@@ -740,7 +799,11 @@ class ModFilterService {
         : (info.detectedLoader ? [info.detectedLoader] : []);
 
       if (loaders.length === 1) {
-        strictLoaderCounts[loaders[0]] = (strictLoaderCounts[loaders[0]] || 0) + 1;
+        if (info.hasManifest) {
+          strictManifestLoaderCounts[loaders[0]] = (strictManifestLoaderCounts[loaders[0]] || 0) + 1;
+        } else {
+          strictFilenameLoaderCounts[loaders[0]] = (strictFilenameLoaderCounts[loaders[0]] || 0) + 1;
+        }
       }
       for (const l of loaders) {
         allLoaderCounts[l] = (allLoaderCounts[l] || 0) + 1;
@@ -793,13 +856,20 @@ class ModFilterService {
 
     // Déterminer le loader prédominant :
     // 1. Manifest du modpack (Modrinth / CurseForge)
-    // 2. Mods mono-loader (un mod strict Forge/NeoForge/Fabric impose le loader du pack)
-    // 3. Vote préféré des mods (indice nom de fichier / priorité multi-loader)
+    // 2. Mods mono-loader avec vrai manifest interne (neoforge.mods.toml / mods.toml / fabric.mod.json)
+    // 3. Mods mono-loader détectés par nom de fichier
+    // 4. Vote préféré des mods multi-loader
     let detectedLoader = packLoader || null;
     if (!detectedLoader) {
-      const sortedStrict = Object.entries(strictLoaderCounts).sort((a, b) => b[1] - a[1]);
-      if (sortedStrict.length > 0) {
-        detectedLoader = sortedStrict[0][0];
+      const sortedStrictManifest = Object.entries(strictManifestLoaderCounts).sort((a, b) => b[1] - a[1]);
+      if (sortedStrictManifest.length > 0) {
+        detectedLoader = sortedStrictManifest[0][0];
+      }
+    }
+    if (!detectedLoader) {
+      const sortedStrictFn = Object.entries(strictFilenameLoaderCounts).sort((a, b) => b[1] - a[1]);
+      if (sortedStrictFn.length > 0) {
+        detectedLoader = sortedStrictFn[0][0];
       }
     }
     if (!detectedLoader) {

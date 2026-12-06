@@ -363,13 +363,15 @@ class ModloaderInstallerService {
   async resolveNeoForgeVersion(mcVersion, requestedLoaderVersion = null) {
     const xml = await this.fetchText('https://maven.neoforged.net/releases/net/neoforged/neoforge/maven-metadata.xml');
     const allBuilds = [...xml.matchAll(/<version>([^<]+)<\/version>/g)].map(m => m[1].trim());
+    const targetMc = String(mcVersion).trim();
 
-    if (requestedLoaderVersion && allBuilds.includes(requestedLoaderVersion)) {
+    // N'accepter requestedLoaderVersion que s'il correspond bien à la version MC cible
+    if (requestedLoaderVersion && allBuilds.includes(requestedLoaderVersion) && neoForgeVersionToMc(requestedLoaderVersion) === targetMc) {
       return requestedLoaderVersion;
     }
 
     // Correspondance exacte via mapping général NeoForge -> MC
-    const matching = allBuilds.filter(v => neoForgeVersionToMc(v) === String(mcVersion).trim());
+    const matching = allBuilds.filter(v => neoForgeVersionToMc(v) === targetMc);
     if (matching.length > 0) {
       matching.sort(compareBuildDesc);
       const latest = matching[0];
