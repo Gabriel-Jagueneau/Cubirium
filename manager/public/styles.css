@@ -2285,9 +2285,9 @@ body {
   max-width: 92vw;
   max-height: 92vh;
   background: #090a0f;
-  border: 1px solid rgba(255, 255, 255, 0.24);
+  border: 1px solid rgba(255, 255, 255, 0.17);
   border-radius: var(--radius-lg, 18px);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 28px 80px rgba(0, 0, 0, 0.78), 0 0 48px -14px rgba(99, 102, 241, 0.22);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 28px 80px rgba(0, 0, 0, 0.78), 0 0 48px -14px rgba(99, 102, 241, 0.22);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -2321,9 +2321,9 @@ body.about-standalone-window .modal-card-about {
   max-width: none;
   max-height: none;
   margin: 0;
-  border: 1px solid rgba(255, 255, 255, 0.24);
+  border: 1px solid rgba(255, 255, 255, 0.17);
   border-radius: 18px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
 .about-close-floating {
