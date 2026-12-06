@@ -6351,6 +6351,10 @@ select option {
   border-color: #3b82f6;
 }
 
+.rename-inline-form .btn-primary {
+  border-radius: 6px;
+}
+
 .export-box {
   display: flex;
   align-items: center;
