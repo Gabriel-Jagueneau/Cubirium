@@ -6058,6 +6058,59 @@ function updatePlayersSearchHighlight() {
   });
 }
 
+function resolvePlayerStatusFlags(name, item = {}) {
+  const lower = String(name || '').trim().toLowerCase();
+  const data = (typeof cachedPlayersData === 'object' && cachedPlayersData) ? cachedPlayersData : {};
+  const playerRec = (data.players || []).find(p => String(p.name || p).toLowerCase() === lower) || {};
+  const opRec = (data.ops || []).find(o => String(o.name || o).toLowerCase() === lower);
+
+  const isOnline = Boolean(
+    item.isOnline ||
+    playerRec.isOnline ||
+    (Array.isArray(currentPlayersList) && currentPlayersList.some(p => String(p).toLowerCase() === lower))
+  );
+  const isOp = Boolean(item.isOp || playerRec.isOp || opRec);
+  const isBanned = Boolean(
+    item.isBanned ||
+    playerRec.isBanned ||
+    (data.bannedPlayers || []).some(b => String(b.name || b).toLowerCase() === lower)
+  );
+  const isWhitelisted = Boolean(
+    item.isWhitelisted ||
+    playerRec.isWhitelisted ||
+    (data.whitelist || []).some(w => String(w.name || w).toLowerCase() === lower)
+  );
+  const opLevel = item.level || (opRec && opRec.level) || null;
+  return { isOnline, isOp, isBanned, isWhitelisted, opLevel };
+}
+
+function renderPlayerStatusBadges(name, item = {}, { isSearch = false, showOpLevel = false } = {}) {
+  const { isOnline, isOp, isBanned, isWhitelisted, opLevel } = resolvePlayerStatusFlags(name, item);
+  const wlEnabled = Boolean(cachedPlayersData?.whitelistEnabled);
+  const cls = isSearch ? 'search-badge' : 'player-tag';
+  const tags = [];
+
+  if (isSearch && item.source === 'mojang') {
+    tags.push(`<span class="${cls} mojang">Mojang</span>`);
+  }
+  if (isOnline) {
+    tags.push(`<span class="${cls} online">En ligne</span>`);
+  } else {
+    tags.push(`<span class="${cls} offline">Hors ligne</span>`);
+  }
+  if (isOp) {
+    const opLabel = (showOpLevel && opLevel) ? `OP • N${opLevel}` : 'OP';
+    tags.push(`<span class="${cls} op">${opLabel}</span>`);
+  }
+  if (isBanned) {
+    tags.push(`<span class="${cls} banned">Banni</span>`);
+  }
+  if (isWhitelisted && wlEnabled) {
+    tags.push(`<span class="${cls} wl">Whitelist</span>`);
+  }
+  return tags.join('');
+}
+
 function renderPlayersSearchDropdown(results, { loading = false, emptyText = '' } = {}) {
   if (!playersSearchDropdown) return;
   _playerSearchResults = Array.isArray(results) ? results : [];
@@ -6082,12 +6135,7 @@ function renderPlayersSearchDropdown(results, { loading = false, emptyText = '' 
   playersSearchDropdown.innerHTML = _playerSearchResults.map((item, idx) => {
     const name = item.name || '';
     const avatarUrl = `https://minotar.net/avatar/${encodeURIComponent(name)}/24`;
-    const badges = [];
-    if (item.source === 'mojang') badges.push('<span class="search-badge mojang">Mojang</span>');
-    if (item.isOnline) badges.push('<span class="search-badge online">En ligne</span>');
-    if (item.isOp) badges.push('<span class="search-badge op">OP</span>');
-    if (item.isBanned) badges.push('<span class="search-badge banned">Banni</span>');
-    if (item.isWhitelisted && cachedPlayersData?.whitelistEnabled) badges.push('<span class="search-badge wl">Whitelist</span>');
+    const badgesHtml = renderPlayerStatusBadges(name, item, { isSearch: true });
     const actionHint = currentPlayersTab === 'players' ? 'Ouvrir' : 'Sélectionner';
 
     return `
@@ -6097,7 +6145,7 @@ function renderPlayersSearchDropdown(results, { loading = false, emptyText = '' 
           <span class="search-item-name">${escapeHtml(name)}</span>
           ${item.uuid ? `<span class="search-item-uuid">${escapeHtml(item.uuid)}</span>` : ''}
         </div>
-        <div class="search-item-badges">${badges.join('')}</div>
+        <div class="search-item-badges">${badgesHtml}</div>
         <span class="search-item-hint">${actionHint}</span>
       </div>
     `;
@@ -6412,27 +6460,18 @@ function renderPlayersList() {
     const uuid = item.uuid || '';
     const avatarUrl = `https://minotar.net/avatar/${encodeURIComponent(name)}/36`;
 
-    // Onglet global "Joueurs" (affiche tout le monde avec statut en ligne ou hors ligne)
+    // Onglet global "Joueurs" : bouton Opérateur/Retirer OP + Kick (si en ligne) + Gérer
     if (currentPlayersTab === 'players') {
-      const isOnline = !!item.isOnline || (currentPlayersList && currentPlayersList.some(p => p.toLowerCase() === name.toLowerCase()));
-      const isOp = !!item.isOp;
-      const isBanned = !!item.isBanned;
-      const isWhitelisted = !!item.isWhitelisted;
+      const { isOnline, isOp } = resolvePlayerStatusFlags(name, item);
 
       return `
         <div class="player-row">
-          <div class="player-main" onclick="openPlayerDetail('${escapeHtml(name)}')" style="cursor: pointer;" title="Cliquer pour gérer le joueur">
+          <div class="player-main" onclick="openPlayerDetail('${safeNameJs}')" style="cursor: pointer;" title="Cliquer pour gérer le joueur">
             <img class="player-avatar" src="${avatarUrl}" alt="${escapeHtml(name)}" onerror="this.src='data:image/svg+xml;utf8,<svg xmlns=\\'http://www.w3.org/2000/svg\\' width=\\'36\\' height=\\'36\\'><rect width=\\'36\\' height=\\'36\\' fill=\\'%23334155\\'/></svg>'"/>
             <div class="player-info">
               <div class="player-name-wrap">
                 <span class="player-name">${escapeHtml(name)}</span>
-                ${isOnline
-          ? `<span class="player-tag online">En ligne</span>`
-          : `<span class="player-tag" style="background:#1e293b;color:#94a3b8;border:1px solid rgba(255,255,255,0.08);">Hors ligne</span>`
-        }
-                ${isOp ? `<span class="player-tag op">OP</span>` : ''}
-                ${isBanned ? `<span class="player-tag banned">Banni</span>` : ''}
-                ${(isWhitelisted && wlEnabled) ? `<span class="player-tag" style="background:#0f766e;color:#5eead4;">Whitelist</span>` : ''}
+                ${renderPlayerStatusBadges(name, item)}
               </div>
               <span class="player-sub">${uuid ? escapeHtml(uuid) : (isOnline ? 'Connecté sur le serveur' : 'Joueur enregistré')}</span>
             </div>
@@ -6474,15 +6513,14 @@ function renderPlayersList() {
     }
 
     if (currentPlayersTab === 'ops') {
-      const level = item.level ? `Niveau ${item.level}` : 'Admin';
       return `
         <div class="player-row">
-          <div class="player-main" onclick="openPlayerDetail('${escapeHtml(name)}')" style="cursor: pointer;" title="Cliquer pour gérer le joueur">
+          <div class="player-main" onclick="openPlayerDetail('${safeNameJs}')" style="cursor: pointer;" title="Cliquer pour gérer le joueur">
             <img class="player-avatar" src="${avatarUrl}" alt="${escapeHtml(name)}" onerror="this.src='data:image/svg+xml;utf8,<svg xmlns=\\'http://www.w3.org/2000/svg\\' width=\\'36\\' height=\\'36\\'><rect width=\\'36\\' height=\\'36\\' fill=\\'%23334155\\'/></svg>'"/>
             <div class="player-info">
               <div class="player-name-wrap">
                 <span class="player-name">${escapeHtml(name)}</span>
-                <span class="player-tag op">${level}</span>
+                ${renderPlayerStatusBadges(name, item, { showOpLevel: true })}
               </div>
               <span class="player-sub">${uuid ? escapeHtml(uuid) : 'Opérateur'}</span>
             </div>
@@ -6509,12 +6547,12 @@ function renderPlayersList() {
     if (currentPlayersTab === 'whitelist') {
       return `
         <div class="player-row">
-          <div class="player-main" onclick="openPlayerDetail('${escapeHtml(name)}')" style="cursor: pointer;" title="Cliquer pour gérer le joueur">
+          <div class="player-main" onclick="openPlayerDetail('${safeNameJs}')" style="cursor: pointer;" title="Cliquer pour gérer le joueur">
             <img class="player-avatar" src="${avatarUrl}" alt="${escapeHtml(name)}" onerror="this.src='data:image/svg+xml;utf8,<svg xmlns=\\'http://www.w3.org/2000/svg\\' width=\\'36\\' height=\\'36\\'/></svg>'"/>
             <div class="player-info">
               <div class="player-name-wrap">
                 <span class="player-name">${escapeHtml(name)}</span>
-                <span class="player-tag">Autorisé</span>
+                ${renderPlayerStatusBadges(name, item)}
               </div>
               <span class="player-sub">${uuid ? escapeHtml(uuid) : 'Whitelist'}</span>
             </div>
@@ -6543,12 +6581,12 @@ function renderPlayersList() {
       const reason = item.reason ? ` • Raison: ${item.reason}` : '';
       return `
         <div class="player-row">
-          <div class="player-main" onclick="openPlayerDetail('${escapeHtml(name)}')" style="cursor: pointer;" title="Cliquer pour gérer le joueur">
+          <div class="player-main" onclick="openPlayerDetail('${safeNameJs}')" style="cursor: pointer;" title="Cliquer pour gérer le joueur">
             <img class="player-avatar" src="${avatarUrl}" alt="${escapeHtml(name)}" onerror="this.src='data:image/svg+xml;utf8,<svg xmlns=\\'http://www.w3.org/2000/svg\\' width=\\'36\\' height=\\'36\\'/></svg>'"/>
             <div class="player-info">
               <div class="player-name-wrap">
                 <span class="player-name">${escapeHtml(name)}</span>
-                <span class="player-tag banned">Banni</span>
+                ${renderPlayerStatusBadges(name, item)}
               </div>
               <span class="player-sub">${item.created ? new Date(item.created).toLocaleDateString() : ''}${escapeHtml(reason)}</span>
             </div>

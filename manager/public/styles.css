@@ -4004,6 +4004,12 @@ select option {
   color: #34d399;
 }
 
+.search-badge.offline {
+  background: #1e293b;
+  color: #94a3b8;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
 .search-badge.op {
   background: rgba(245, 158, 11, 0.2);
   color: #fbbf24;
@@ -4234,6 +4240,17 @@ select option {
 .player-tag.online {
   background: rgba(16, 185, 129, 0.2);
   color: #6ee7b7;
+}
+
+.player-tag.offline {
+  background: #1e293b;
+  color: #94a3b8;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.player-tag.wl {
+  background: #0f766e;
+  color: #5eead4;
 }
 
 .player-sub {
