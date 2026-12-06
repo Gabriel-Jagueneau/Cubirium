@@ -341,6 +341,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMe
         let config = WKWebViewConfiguration()
         config.userContentController.add(self, name: "openExternalUrl")
         config.userContentController.add(self, name: "closeAboutWindow")
+        config.userContentController.add(self, name: "startAboutDrag")
 
         let wv = WKWebView(frame: win.contentView!.bounds, configuration: config)
         wv.uiDelegate = self
@@ -433,6 +434,12 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMe
         } else if message.name == "closeAboutWindow" {
             DispatchQueue.main.async {
                 self.aboutWindow?.orderOut(nil)
+            }
+        } else if message.name == "startAboutDrag" {
+            DispatchQueue.main.async {
+                if let event = NSApp.currentEvent, let win = self.aboutWindow {
+                    win.performDrag(with: event)
+                }
             }
         } else if message.name == "terminateApp" {
             serverProcess?.terminate()

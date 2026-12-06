@@ -2296,6 +2296,8 @@ body {
 body.about-standalone-window {
   background: transparent !important;
   overflow: hidden !important;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 body.about-standalone-window > *:not(#aboutModal) {
@@ -2463,16 +2465,17 @@ body.about-standalone-window .modal-card-about {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  flex-wrap: wrap;
-  gap: 9px;
-  margin-top: 18px;
-  padding: 6px 15px;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+  gap: 8px;
+  margin-top: 16px;
+  padding: 5px 13px;
   border-radius: var(--radius-pill);
   background: rgba(9, 10, 15, 0.58);
   border: 1px solid rgba(255, 255, 255, 0.11);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
-  font-size: 0.78rem;
+  font-size: 0.72rem;
   color: rgba(226, 232, 240, 0.84);
 }
 

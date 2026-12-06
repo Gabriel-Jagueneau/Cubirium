@@ -9974,6 +9974,13 @@ if (new URLSearchParams(window.location.search).get('view') === 'about') {
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') closeAboutModal();
   });
+  document.addEventListener('mousedown', (e) => {
+    if (e.button !== 0) return;
+    if (e.target.closest('button, a, input, select, textarea, [role="button"]')) return;
+    if (window.webkit?.messageHandlers?.startAboutDrag) {
+      window.webkit.messageHandlers.startAboutDrag.postMessage(true);
+    }
+  });
 }
 
 window.openAboutModal = openAboutModal;
