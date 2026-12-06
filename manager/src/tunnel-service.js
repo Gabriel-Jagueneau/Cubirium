@@ -290,7 +290,7 @@ class TunnelService {
       mcVersion: clean(info.mcVersion, 24),
       loader: clean(info.loader, 20),
       gameMode: clean(info.gameMode, 16),
-      maxPlayers: Number.isFinite(maxP) && maxP > 0 && maxP <= 500 ? maxP : 20
+      maxPlayers: Number.isFinite(maxP) && maxP > 0 && maxP <= 100 ? maxP : 20
     };
   }
 

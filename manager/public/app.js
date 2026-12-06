@@ -5368,11 +5368,25 @@ function syncRawToVisual() {
   if (propMotd) propMotd.value = props['motd'] || 'Cubirium Vanilla 1.21.1';
 }
 
+function clampMaxPlayers(val) {
+  const n = parseInt(val, 10);
+  if (!Number.isFinite(n) || n < 1) return 1;
+  return Math.min(100, n);
+}
+
+if (propMaxPlayers) {
+  propMaxPlayers.addEventListener('change', () => {
+    propMaxPlayers.value = String(clampMaxPlayers(propMaxPlayers.value));
+  });
+}
+
 function syncVisualToRaw() {
+  const clampedMaxPlayers = propMaxPlayers ? clampMaxPlayers(propMaxPlayers.value) : 20;
+  if (propMaxPlayers) propMaxPlayers.value = String(clampedMaxPlayers);
   const overrides = {
     'gamemode': propGamemode ? propGamemode.value : 'survival',
     'difficulty': propDifficulty ? propDifficulty.value : 'easy',
-    'max-players': propMaxPlayers ? propMaxPlayers.value : '20',
+    'max-players': String(clampedMaxPlayers),
     'white-list': propWhitelist && propWhitelist.checked ? 'true' : 'false',
     // Si la case Cracké est cochée -> online-mode = false
     'online-mode': propCracked && propCracked.checked ? 'false' : 'true',
