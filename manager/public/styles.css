@@ -2359,7 +2359,7 @@ body.about-standalone-window .modal-card-about {
   z-index: 1;
   flex: 1;
   min-height: 0;
-  padding: 36px 26px 14px;
+  padding: 28px 26px 12px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -2469,7 +2469,7 @@ body.about-standalone-window .modal-card-about {
   flex-wrap: nowrap;
   white-space: nowrap;
   gap: 7px;
-  margin-top: 26px;
+  margin-top: 56px;
   padding: 4px 11px;
   border-radius: var(--radius-pill);
   background: rgba(9, 10, 15, 0.58);
@@ -2537,14 +2537,14 @@ body.about-standalone-window .modal-card-about {
 .about-cta-btn--primary {
   background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
   color: #ffffff;
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 12px 26px -6px rgba(99, 102, 241, 0.58);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  box-shadow: 0 10px 24px -6px rgba(99, 102, 241, 0.55);
 }
 
 .about-cta-btn--primary:hover {
   filter: brightness(1.08);
-  border-color: rgba(255, 255, 255, 0.36);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 16px 32px -6px rgba(99, 102, 241, 0.72);
+  border-color: rgba(255, 255, 255, 0.32);
+  box-shadow: 0 14px 30px -6px rgba(99, 102, 241, 0.7);
 }
 
 .about-cta-btn--glass {
