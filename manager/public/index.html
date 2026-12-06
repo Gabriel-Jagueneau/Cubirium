@@ -2424,7 +2424,7 @@
           <!-- Hero immersif aligné sur cubirium.fr -->
           <div class="about-hero-stage">
             <div class="about-hero-bg" aria-hidden="true">
-              <img src="/assets/hero-minecraft-bg.jpg" alt="" class="about-hero-bg-img" />
+              <img src="/assets/about-hero-bg.jpg" alt="" class="about-hero-bg-img" />
               <div class="about-hero-bg-overlay"></div>
               <div class="about-hero-bg-glow"></div>
             </div>
@@ -2442,7 +2442,9 @@
               </p>
 
               <div class="about-meta-strip">
-                <span class="about-version-tag">v1.6.0</span>
+                <button type="button" class="about-version-tag about-version-btn"
+                  onclick="closeAboutModal(); showCurrentUpdateNotes();"
+                  title="Voir les notes de version">v1.6.0</button>
                 <span class="about-meta-sep" aria-hidden="true"></span>
                 <span class="about-meta-item">Gratuit &amp; Open Source</span>
                 <span class="about-meta-sep" aria-hidden="true"></span>
@@ -2486,7 +2488,7 @@
             </div>
           </div>
 
-          <!-- Section Cadre Légal & Confidentialité -->
+          <!-- Section Cadre Légal discrète -->
           <div class="about-body-section">
             <div class="about-tabs-bar">
               <div class="legal-segmented-control" id="legalSegmentedControl">
@@ -2502,164 +2504,122 @@
 
             <div class="about-legal-panes-wrapper">
               <div id="legalPanePrivacy" class="legal-pane" style="display: block;">
-                <h5 class="legal-pane-heading">Protection absolue des données et de la vie privée</h5>
+                <h5 class="legal-pane-heading">Protection des données et vie privée</h5>
                 <p class="legal-pane-intro">
-                  Cubirium est conçu selon le principe de la souveraineté locale des données (Privacy by Design).
-                  Aucun traceur, aucun outil d'analyse comportementale et aucune revente de données.
+                  Conçu selon le principe de souveraineté locale (Privacy by Design) : aucun traceur, aucune télémétrie comportementale, aucune revente de données.
                 </p>
                 <div class="about-policy-grid">
                   <div class="about-policy-item">
-                    <span class="about-policy-icon about-policy-icon--emerald">
-                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                        stroke-linecap="round" stroke-linejoin="round">
-                        <ellipse cx="12" cy="5" rx="9" ry="3"></ellipse>
-                        <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path>
-                        <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path>
-                      </svg>
-                    </span>
+                    <svg class="about-policy-icon-minimal" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                      stroke-linecap="round" stroke-linejoin="round">
+                      <ellipse cx="12" cy="5" rx="9" ry="3"></ellipse>
+                      <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path>
+                      <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path>
+                    </svg>
                     <div class="about-policy-text">
-                      <strong>Stockage local exclusif</strong>
-                      <span>Vos mondes Minecraft, configurations, inventaires et données de joueurs restent sur votre disque dur.</span>
+                      <strong>Stockage local exclusif</strong> — Vos mondes, configurations, inventaires et données de joueurs restent sur votre disque dur.
                     </div>
                   </div>
                   <div class="about-policy-item">
-                    <span class="about-policy-icon about-policy-icon--indigo">
-                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                        stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
-                      </svg>
-                    </span>
+                    <svg class="about-policy-icon-minimal" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                      stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                    </svg>
                     <div class="about-policy-text">
-                      <strong>Flux réseau chiffré</strong>
-                      <span>Le partage de monde transite par un tunnel sécurisé sans enregistrement ni analyse des paquets de jeu.</span>
+                      <strong>Flux réseau chiffré</strong> — Le partage transite par un tunnel sécurisé sans enregistrement ni analyse des paquets de jeu.
                     </div>
                   </div>
                   <div class="about-policy-item">
-                    <span class="about-policy-icon about-policy-icon--violet">
-                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                        stroke-linecap="round" stroke-linejoin="round">
-                        <polyline points="20 6 9 17 4 12"></polyline>
-                      </svg>
-                    </span>
+                    <svg class="about-policy-icon-minimal" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                      stroke-linecap="round" stroke-linejoin="round">
+                      <polyline points="20 6 9 17 4 12"></polyline>
+                    </svg>
                     <div class="about-policy-text">
-                      <strong>Contrôle total utilisateur</strong>
-                      <span>Exportez, sauvegardez ou supprimez l'intégralité de vos fichiers à tout moment depuis l'application.</span>
+                      <strong>Contrôle total</strong> — Exportez, sauvegardez ou supprimez vos fichiers à tout moment depuis l'application.
                     </div>
                   </div>
                 </div>
               </div>
 
               <div id="legalPaneTerms" class="legal-pane" style="display: none;">
-                <h5 class="legal-pane-heading">Cadre d'utilisation et règles de bonne conduite</h5>
+                <h5 class="legal-pane-heading">Conditions d'utilisation</h5>
                 <p class="legal-pane-intro">
-                  Cubirium est fourni gratuitement pour un usage privé et récréatif. En utilisant ce logiciel,
-                  vous acceptez les directives suivantes :
+                  Cubirium est fourni gratuitement pour un usage privé et récréatif. Son utilisation implique le respect des principes suivants :
                 </p>
                 <div class="about-policy-grid">
                   <div class="about-policy-item">
-                    <span class="about-policy-icon about-policy-icon--indigo">
-                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                        stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-                        <polyline points="14 2 14 8 20 8"></polyline>
-                      </svg>
-                    </span>
+                    <svg class="about-policy-icon-minimal" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                      stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                      <polyline points="14 2 14 8 20 8"></polyline>
+                    </svg>
                     <div class="about-policy-text">
-                      <strong>Respect des CGU Mojang</strong>
-                      <span>L'exploitation des serveurs Minecraft doit se conformer à l'EULA de Mojang Studios / Microsoft.</span>
+                      <strong>Respect des CGU Mojang</strong> — L'exploitation des serveurs doit se conformer à l'EULA de Mojang Studios / Microsoft.
                     </div>
                   </div>
                   <div class="about-policy-item">
-                    <span class="about-policy-icon about-policy-icon--emerald">
-                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                        stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
-                        <circle cx="9" cy="7" r="4"></circle>
-                      </svg>
-                    </span>
+                    <svg class="about-policy-icon-minimal" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                      stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                      <circle cx="9" cy="7" r="4"></circle>
+                    </svg>
                     <div class="about-policy-text">
-                      <strong>Responsabilité du contenu</strong>
-                      <span>L'administrateur du monde est garant des activités et comportements sur les serveurs qu'il héberge.</span>
+                      <strong>Responsabilité du contenu</strong> — L'administrateur du monde est garant des activités sur les serveurs qu'il héberge.
                     </div>
                   </div>
                   <div class="about-policy-item">
-                    <span class="about-policy-icon about-policy-icon--violet">
-                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                        stroke-linecap="round" stroke-linejoin="round">
-                        <circle cx="12" cy="12" r="10"></circle>
-                        <line x1="2" y1="12" x2="22" y2="12"></line>
-                        <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
-                      </svg>
-                    </span>
+                    <svg class="about-policy-icon-minimal" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                      stroke-linecap="round" stroke-linejoin="round">
+                      <circle cx="12" cy="12" r="10"></circle>
+                      <line x1="2" y1="12" x2="22" y2="12"></line>
+                    </svg>
                     <div class="about-policy-text">
-                      <strong>Usage loyal du réseau</strong>
-                      <span>Tout abus, saturation volontaire ou usage illicite des relais de partage est strictement prohibé.</span>
+                      <strong>Usage loyal du réseau</strong> — Tout abus, saturation volontaire ou usage illicite des relais de partage est prohibé.
                     </div>
                   </div>
                 </div>
               </div>
 
               <div id="legalPaneNotices" class="legal-pane" style="display: none;">
-                <h5 class="legal-pane-heading">Propriété intellectuelle &amp; Attribution</h5>
+                <h5 class="legal-pane-heading">Mentions légales &amp; Attribution</h5>
                 <p class="legal-pane-intro">
-                  Cubirium est une œuvre logicielle originale développée et maintenue par <strong>Gabriel Jagueneau</strong>.
+                  Œuvre logicielle originale développée et maintenue par <strong>Gabriel Jagueneau</strong>.
                 </p>
                 <div class="about-policy-grid">
                   <div class="about-policy-item">
-                    <span class="about-policy-icon about-policy-icon--violet">
-                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                        stroke-linecap="round" stroke-linejoin="round">
-                        <polyline points="16 18 22 12 16 6"></polyline>
-                        <polyline points="8 6 2 12 8 18"></polyline>
-                      </svg>
-                    </span>
+                    <svg class="about-policy-icon-minimal" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                      stroke-linecap="round" stroke-linejoin="round">
+                      <polyline points="16 18 22 12 16 6"></polyline>
+                      <polyline points="8 6 2 12 8 18"></polyline>
+                    </svg>
                     <div class="about-policy-text">
-                      <strong>Droits d'auteur &amp; Licence MIT</strong>
-                      <span>Code source ouvert sous licence MIT. L'interface graphique et l'identité Cubirium restent protégées.</span>
+                      <strong>Licence MIT</strong> — Code source ouvert sous licence MIT. L'interface et l'identité Cubirium restent protégées.
                     </div>
                   </div>
                   <div class="about-policy-item">
-                    <span class="about-policy-icon about-policy-icon--indigo">
-                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                        stroke-linecap="round" stroke-linejoin="round">
-                        <circle cx="12" cy="12" r="10"></circle>
-                        <line x1="12" y1="16" x2="12" y2="12"></line>
-                        <line x1="12" y1="8" x2="12.01" y2="8"></line>
-                      </svg>
-                    </span>
+                    <svg class="about-policy-icon-minimal" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                      stroke-linecap="round" stroke-linejoin="round">
+                      <circle cx="12" cy="12" r="10"></circle>
+                      <line x1="12" y1="16" x2="12" y2="12"></line>
+                      <line x1="12" y1="8" x2="12.01" y2="8"></line>
+                    </svg>
                     <div class="about-policy-text">
-                      <strong>Marques tierces</strong>
-                      <span>Minecraft est une marque déposée de Mojang Synergies AB / Microsoft Corporation. Cubirium est indépendant et non affilié à Mojang Studios.</span>
+                      <strong>Marques tierces</strong> — Minecraft est une marque déposée de Mojang Synergies AB / Microsoft. Cubirium n'est pas affilié à Mojang Studios.
                     </div>
                   </div>
                   <div class="about-policy-item">
-                    <span class="about-policy-icon about-policy-icon--emerald">
-                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                        stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path>
-                        <polyline points="22,6 12,13 2,6"></polyline>
-                      </svg>
-                    </span>
+                    <svg class="about-policy-icon-minimal" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                      stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path>
+                      <polyline points="22,6 12,13 2,6"></polyline>
+                    </svg>
                     <div class="about-policy-text">
-                      <strong>Contact &amp; Auteur</strong>
-                      <span>Pour toute question ou contribution, rendez-vous sur <button type="button" class="about-inline-link" onclick="openAuthorPortfolio()">gjagueneau.fr</button>.</span>
+                      <strong>Contact</strong> — Pour toute question ou contribution : <button type="button" class="about-inline-link" onclick="openAuthorPortfolio()">gjagueneau.fr</button>.
                     </div>
                   </div>
                 </div>
               </div>
             </div>
-          </div>
-        </div>
-
-        <div class="about-modal-footer">
-          <span class="about-footer-copy">Cubirium — Non affilié à Mojang Studios</span>
-          <div class="about-footer-actions">
-            <button type="button" class="about-footer-notes-btn" onclick="closeAboutModal(); showCurrentUpdateNotes();">
-              Notes de version
-            </button>
-            <button type="button" class="about-footer-close-btn" onclick="closeAboutModal()">
-              Fermer
-            </button>
           </div>
         </div>
       </div>
