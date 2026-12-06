@@ -2280,9 +2280,9 @@ body {
 /* Modal Dédié À propos & Cadre Légal — Identité visuelle cubirium.fr */
 .modal-card-about {
   position: relative;
-  max-width: 680px;
+  max-width: 720px;
   width: 92vw;
-  max-height: 88vh;
+  max-height: 92vh;
   background: #090a0f;
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: var(--radius-lg, 18px);
@@ -2311,16 +2311,16 @@ body {
 }
 
 .about-modal-scroll {
-  flex: 1;
-  overflow-y: auto;
-  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 
 /* Hero immersif (scène Minecraft + lueur cosmique + dégradé signature) */
 .about-hero-stage {
   position: relative;
-  min-height: 365px;
-  padding: 54px 32px 42px;
+  min-height: 355px;
+  padding: 44px 32px 34px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -2341,18 +2341,18 @@ body {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center 45%;
-  opacity: 0.82;
-  transform: scale(1.03);
-  filter: saturate(1.08) contrast(1.04);
+  object-position: center 52%;
+  opacity: 0.98;
+  transform: scale(1.02);
+  filter: saturate(1.12) contrast(1.06) brightness(1.1);
 }
 
 .about-hero-bg-overlay {
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(ellipse 66% 52% at 50% 42%, rgba(9, 10, 15, 0.44) 0%, rgba(9, 10, 15, 0.14) 56%, rgba(9, 10, 15, 0.46) 100%),
-    linear-gradient(to bottom, rgba(9, 10, 15, 0.14) 0%, rgba(9, 10, 15, 0.22) 64%, #090a0f 100%);
+    radial-gradient(ellipse 56% 48% at 50% 45%, rgba(9, 10, 15, 0.34) 0%, rgba(9, 10, 15, 0.05) 62%, rgba(9, 10, 15, 0.16) 100%),
+    linear-gradient(to bottom, rgba(9, 10, 15, 0.04) 0%, rgba(9, 10, 15, 0.06) 74%, #090a0f 100%);
 }
 
 .about-hero-bg-glow {
@@ -2364,7 +2364,7 @@ body {
   height: 220px;
   border-radius: 50%;
   filter: blur(72px);
-  opacity: 0.34;
+  opacity: 0.22;
   background: radial-gradient(circle, rgba(99, 102, 241, 0.9) 0%, rgba(168, 85, 247, 0.55) 45%, rgba(52, 211, 153, 0) 75%);
 }
 
@@ -2522,11 +2522,11 @@ body {
 
 /* Section Légale discrète sous le Hero */
 .about-body-section {
-  padding: 4px 26px 22px;
+  padding: 2px 24px 18px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 .about-tabs-bar {
@@ -2540,41 +2540,41 @@ body {
   background: rgba(255, 255, 255, 0.018);
   border: 1px solid rgba(255, 255, 255, 0.055);
   border-radius: 12px;
-  padding: 13px 16px;
+  padding: 11px 14px;
 }
 
 .legal-pane-heading {
   color: rgba(241, 245, 249, 0.84);
-  font-size: 0.78rem;
-  margin: 0 0 4px 0;
+  font-size: 0.75rem;
+  margin: 0 0 2px 0;
   font-weight: 600;
   letter-spacing: -0.01em;
 }
 
 .legal-pane-intro {
-  margin: 0 0 10px 0;
-  font-size: 0.73rem;
-  line-height: 1.5;
+  margin: 0 0 7px 0;
+  font-size: 0.71rem;
+  line-height: 1.42;
   color: var(--text-dim);
 }
 
 .about-policy-grid {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 3px;
 }
 
 .about-policy-item {
   display: flex;
   align-items: flex-start;
-  gap: 9px;
-  padding: 6px 0;
+  gap: 8px;
+  padding: 4px 0;
   border-top: 1px solid rgba(255, 255, 255, 0.04);
 }
 
 .about-policy-item:first-child {
   border-top: none;
-  padding-top: 2px;
+  padding-top: 1px;
 }
 
 .about-policy-icon-minimal {
@@ -2585,8 +2585,8 @@ body {
 }
 
 .about-policy-text {
-  font-size: 0.73rem;
-  line-height: 1.48;
+  font-size: 0.71rem;
+  line-height: 1.4;
   color: rgba(148, 163, 184, 0.76);
 }
 
