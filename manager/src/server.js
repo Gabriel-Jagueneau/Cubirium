@@ -3,7 +3,52 @@ const https = require('https');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
-const { exec, spawn, execSync } = require('child_process');
+const { exec, execFile, spawn, execSync } = require('child_process');
+
+function isAllowedLocalHostHeader(hostHeader) {
+  const h = String(hostHeader || '').trim().toLowerCase();
+  if (!h) return true;
+  return /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(h);
+}
+
+function getAllowedCorsOrigin(originHeader) {
+  const o = String(originHeader || '').trim();
+  if (/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(o)) {
+    return o;
+  }
+  return '';
+}
+
+function openExternalSafe(rawUrl) {
+  let parsed;
+  try {
+    parsed = new URL(String(rawUrl || '').trim());
+  } catch (_) {
+    return false;
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+  const href = parsed.href;
+  if (/[\r\n\0]/.test(href)) return false;
+
+  const isWin = process.platform === 'win32';
+  const isMac = process.platform === 'darwin';
+  if (isWin) {
+    try {
+      const child = spawn('explorer.exe', [href], { detached: true, stdio: 'ignore', windowsHide: true });
+      child.unref();
+    } catch (_) {
+      const child = spawn('rundll32.exe', ['url.dll,FileProtocolHandler', href], { detached: true, stdio: 'ignore', windowsHide: true });
+      child.unref();
+    }
+  } else if (isMac) {
+    const child = spawn('open', [href], { detached: true, stdio: 'ignore' });
+    child.unref();
+  } else {
+    const child = spawn('xdg-open', [href], { detached: true, stdio: 'ignore' });
+    child.unref();
+  }
+  return true;
+}
 const minecraftService = require('./minecraft-service');
 const tunnelService = require('./tunnel-service');
 const modFilterService = require('./mod-filter-service');
@@ -352,12 +397,17 @@ tunnelService.onStatusChange = (tState) => {
  * Helper JSON response
  */
 function sendJson(res, statusCode, data) {
-  res.writeHead(statusCode, {
+  const headers = {
     'Content-Type': 'application/json',
-    'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type'
-  });
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'SAMEORIGIN'
+  };
+  if (res._allowedCorsOrigin) {
+    headers['Access-Control-Allow-Origin'] = res._allowedCorsOrigin;
+    headers['Access-Control-Allow-Methods'] = 'GET, POST, OPTIONS';
+    headers['Access-Control-Allow-Headers'] = 'Content-Type';
+  }
+  res.writeHead(statusCode, headers);
   res.end(JSON.stringify(data));
 }
 
@@ -502,29 +552,45 @@ function handleMultipartUpload(req) {
  * Serveur HTTP Principal
  */
 const server = http.createServer(async (req, res) => {
+  // Protection DNS Rebinding & CSRF (uniquement requêtes locales)
+  if (!isAllowedLocalHostHeader(req.headers.host)) {
+    res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+    return res.end('Forbidden host');
+  }
+  const reqOrigin = req.headers.origin;
+  const allowedOrigin = getAllowedCorsOrigin(reqOrigin);
+  res._allowedCorsOrigin = allowedOrigin;
+
+  if (reqOrigin && !allowedOrigin) {
+    res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
+    return res.end(JSON.stringify({ error: 'Origine non autorisée.' }));
+  }
+
   const parsedUrl = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   const pathname = parsedUrl.pathname;
   const method = req.method;
 
-  // CORS Preflight
+  // CORS Preflight (local uniquement)
   if (method === 'OPTIONS') {
-    res.writeHead(204, {
-      'Access-Control-Allow-Origin': '*',
+    const preflightHeaders = {
       'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
       'Access-Control-Allow-Headers': 'Content-Type'
-    });
+    };
+    if (allowedOrigin) preflightHeaders['Access-Control-Allow-Origin'] = allowedOrigin;
+    res.writeHead(204, preflightHeaders);
     return res.end();
   }
 
   try {
     // 1. SSE Stream
     if (pathname === '/api/events') {
-      res.writeHead(200, {
+      const sseHeaders = {
         'Content-Type': 'text/event-stream',
         'Cache-Control': 'no-cache',
-        'Connection': 'keep-alive',
-        'Access-Control-Allow-Origin': '*'
-      });
+        'Connection': 'keep-alive'
+      };
+      if (allowedOrigin) sseHeaders['Access-Control-Allow-Origin'] = allowedOrigin;
+      res.writeHead(200, sseHeaders);
       res.write(': connected\n\n');
       sseClients.add(res);
 
@@ -1033,18 +1099,11 @@ const server = http.createServer(async (req, res) => {
             } catch (__) {}
           }
         } else if (isMac) {
-          const safePath = targetPath.replace(/"/g, '\\"');
-          exec(`osascript -e 'tell application "Finder" to reveal POSIX file "${safePath}"' -e 'tell application "Finder" to activate'`, (err) => {
-            if (err) {
-              exec(`open "${safePath}"`, (err2) => {
-                if (err2) {
-                  exec(`open -R "${safePath}"`);
-                }
-              });
-            }
-          });
+          const child = spawn('open', ['-R', targetPath], { detached: true, stdio: 'ignore' });
+          child.unref();
         } else {
-          exec(`xdg-open "${targetPath}"`);
+          const child = spawn('xdg-open', [targetPath], { detached: true, stdio: 'ignore' });
+          child.unref();
         }
         return sendJson(res, 200, { success: true, path: targetPath });
       }
@@ -1055,31 +1114,8 @@ const server = http.createServer(async (req, res) => {
     if (pathname === '/api/app/open-external' && method === 'POST') {
       try {
         const { url } = await parseBody(req);
-        if (!url || (!url.startsWith('http://') && !url.startsWith('https://'))) {
+        if (!openExternalSafe(url)) {
           return sendJson(res, 400, { error: 'URL externe invalide.' });
-        }
-        const isWin = process.platform === 'win32';
-        const isMac = process.platform === 'darwin';
-        if (isWin) {
-          try {
-            const child = spawn('explorer.exe', [url], {
-              detached: true,
-              stdio: 'ignore',
-              windowsHide: true
-            });
-            child.unref();
-          } catch (_) {
-            const child = spawn('cmd.exe', ['/c', 'start', '""', url], {
-              detached: true,
-              stdio: 'ignore',
-              windowsHide: true
-            });
-            child.unref();
-          }
-        } else if (isMac) {
-          exec(`open "${url}"`);
-        } else {
-          exec(`xdg-open "${url}"`);
         }
         return sendJson(res, 200, { success: true });
       } catch (err) {
@@ -1812,23 +1848,7 @@ if ($res -eq [System.Windows.Forms.DialogResult]::OK) {
       try {
         const body = await parseBody(req);
         const targetUrl = (body && body.url) ? String(body.url).trim() : '';
-        if (targetUrl && (targetUrl.startsWith('https://') || targetUrl.startsWith('http://'))) {
-          const isWin = process.platform === 'win32';
-          const isMac = process.platform === 'darwin';
-          if (isWin) {
-            try {
-              const child = spawn('explorer.exe', [targetUrl], { detached: true, stdio: 'ignore', windowsHide: true });
-              child.unref();
-            } catch (_) {
-              const child = spawn('cmd.exe', ['/c', 'start', '""', targetUrl], { detached: true, stdio: 'ignore', windowsHide: true });
-              child.unref();
-            }
-          } else if (isMac) {
-            const safeUrl = targetUrl.replace(/"/g, '\\"');
-            exec(`open "${safeUrl}"`);
-          } else {
-            exec(`xdg-open "${targetUrl}"`);
-          }
+        if (openExternalSafe(targetUrl)) {
           return sendJson(res, 200, { success: true });
         }
         return sendJson(res, 400, { error: 'URL invalide ou non sécurisée' });
@@ -2128,7 +2148,7 @@ if ($res -eq [System.Windows.Forms.DialogResult]::OK) {
 });
 
 function startServer(port = DEFAULT_PORT) {
-  server.listen(port, () => {
+  server.listen(port, '127.0.0.1', () => {
     console.log(`====================================================`);
     console.log(`Cubirium actif sur :`);
     console.log(`http://localhost:${port}`);
