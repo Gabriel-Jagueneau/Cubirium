@@ -1340,6 +1340,19 @@
             <div class="detail-box">
               <div class="detail-box-title">Contrôle</div>
               <div class="control-rows">
+                <div class="control-row" id="controlRowOp">
+                  <div class="control-label">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                    </svg>
+                    <span>Opérateur</span>
+                  </div>
+                  <button class="player-toggle-switch" id="toggleOp" type="button" title="Donner / Retirer le statut OP"
+                    aria-pressed="false">
+                    <span class="toggle-thumb"></span>
+                  </button>
+                </div>
+
                 <div class="control-row" id="controlRowWhitelist">
                   <div class="control-label">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -1378,19 +1391,6 @@
                     <button type="button" class="btn-detail-ban-confirm" id="btnDetailBanConfirm">Bannir</button>
                     <button type="button" class="btn-detail-ban-cancel" id="btnDetailBanCancel">Annuler</button>
                   </div>
-                </div>
-
-                <div class="control-row">
-                  <div class="control-label">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
-                    </svg>
-                    <span>Opérateur</span>
-                  </div>
-                  <button class="player-toggle-switch" id="toggleOp" type="button" title="Donner / Retirer le statut OP"
-                    aria-pressed="false">
-                    <span class="toggle-thumb"></span>
-                  </button>
                 </div>
 
                 <div class="control-row danger-row"

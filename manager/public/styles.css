@@ -5255,6 +5255,26 @@ select option {
   filter: grayscale(0.5);
 }
 
+#controlRowOp {
+  order: 1;
+}
+
+#controlRowWhitelist {
+  order: 2;
+}
+
+#controlRowBan {
+  order: 3;
+}
+
+#controlRowWhitelist.control-row-disabled {
+  order: 4;
+}
+
+.control-row.danger-row {
+  order: 5;
+}
+
 .control-row.control-row-ban {
   display: flex;
   align-items: center;
