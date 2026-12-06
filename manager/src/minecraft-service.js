@@ -1036,20 +1036,20 @@ class MinecraftService {
     if (fs.existsSync(runShPath)) {
       try {
         let content = fs.readFileSync(runShPath, 'utf8');
-        const newHeader = `JAVA_CUBIRIUM_25="$HOME/Library/Application Support/Cubirium/runtime/java-25/bin/java"
+        const newHeader = `JAVA_CUBIRIUM="$HOME/Library/Application Support/Cubirium/runtime/java-${reqMajor}/bin/java"
+JAVA_CUBIRIUM_25="$HOME/Library/Application Support/Cubirium/runtime/java-25/bin/java"
 JAVA_CUBIRIUM_21="$HOME/Library/Application Support/Cubirium/runtime/java-21/bin/java"
-JAVA_CUBIRIUM="$HOME/Library/Application Support/Cubirium/runtime/java-${reqMajor}/bin/java"
 JAVA_BIN=""
 if [ -n "$JAVA_EXEC" ] && [ -x "$JAVA_EXEC" ]; then
     JAVA_BIN="$JAVA_EXEC"
 elif [ -n "$JAVA_BIN" ] && [ -x "$JAVA_BIN" ]; then
     JAVA_BIN="$JAVA_BIN"
-elif [ -x "$JAVA_CUBIRIUM_25" ]; then
-    JAVA_BIN="$JAVA_CUBIRIUM_25"
-elif [ -x "$JAVA_CUBIRIUM_21" ]; then
-    JAVA_BIN="$JAVA_CUBIRIUM_21"
 elif [ -x "$JAVA_CUBIRIUM" ]; then
     JAVA_BIN="$JAVA_CUBIRIUM"
+elif [ -x "$JAVA_CUBIRIUM_21" ]; then
+    JAVA_BIN="$JAVA_CUBIRIUM_21"
+elif [ -x "$JAVA_CUBIRIUM_25" ]; then
+    JAVA_BIN="$JAVA_CUBIRIUM_25"
 elif [ -n "$JAVA_HOME" ] && [ -x "$JAVA_HOME/bin/java" ]; then
     JAVA_BIN="$JAVA_HOME/bin/java"
 elif command -v java >/dev/null 2>&1; then
@@ -1578,18 +1578,34 @@ if not defined JAVA_EXEC set "JAVA_EXEC=java"`;
       let detectedLdr = null;
       let detectedVer = this.getWorldVersion(entry.name);
 
-      if (fs.existsSync(neoforgeDir)) {
+      // Source explicite loader.txt écrite lors de la création moddée
+      const loaderTxtPath = path.join(worldPath, 'loader.txt');
+      if (fs.existsSync(loaderTxtPath)) {
+        try {
+          const rawLdr = fs.readFileSync(loaderTxtPath, 'utf8').trim();
+          if (rawLdr) {
+            const parts = rawLdr.split(/\s+/);
+            const nameMap = { forge: 'Forge', neoforge: 'NeoForge', fabric: 'Fabric', quilt: 'Quilt' };
+            const pretty = nameMap[parts[0].toLowerCase()] || parts[0];
+            detectedLdr = parts.length > 1 ? `${pretty} ${parts.slice(1).join(' ')}` : pretty;
+          }
+        } catch (_) {}
+      }
+
+      if (!detectedLdr && fs.existsSync(neoforgeDir)) {
         try {
           const versions = fs.readdirSync(neoforgeDir).filter(f => !f.startsWith('.'));
           detectedLdr = versions.length > 0 ? `NeoForge ${versions[0]}` : 'NeoForge';
         } catch (e) { detectedLdr = 'NeoForge'; }
-      } else if (fs.existsSync(forgeDir)) {
+      } else if (!detectedLdr && fs.existsSync(forgeDir)) {
         try {
           const versions = fs.readdirSync(forgeDir).filter(f => !f.startsWith('.'));
           detectedLdr = versions.length > 0 ? `Forge ${versions[0]}` : 'Forge';
         } catch (e) { detectedLdr = 'Forge'; }
-      } else if (fs.existsSync(fabricDir) || fs.existsSync(path.join(worldPath, '.fabric'))) {
+      } else if (!detectedLdr && (fs.existsSync(fabricDir) || fs.existsSync(path.join(worldPath, '.fabric')))) {
         detectedLdr = 'Fabric';
+      } else if (!detectedLdr && (fs.existsSync(path.join(worldPath, 'quilt-server-launch.jar')) || fs.existsSync(path.join(worldPath, 'libraries/org/quiltmc')))) {
+        detectedLdr = 'Quilt';
       }
 
       // Si pas encore déterminé par libraries, analyser run.sh ou run.bat
@@ -1963,12 +1979,21 @@ if not defined JAVA_EXEC set "JAVA_EXEC=java"`;
       '-XX:+DisableExplicitGC'
     ];
 
-    // Priorité à l'exécution directe du binaire Java (server.jar ou @args.txt)
+    // Détection d'un JAR shim Forge moderne (1.20.3+/1.21.x/26.x) ou Quilt launch JAR
+    let specialLaunchJar = null;
+    try {
+      const rootEntries = fs.readdirSync(worldPath);
+      const shimJar = rootEntries.find(f => f.startsWith('forge-') && f.endsWith('-shim.jar'));
+      if (shimJar) {
+        specialLaunchJar = shimJar;
+      } else if (rootEntries.includes('quilt-server-launch.jar')) {
+        specialLaunchJar = 'quilt-server-launch.jar';
+      }
+    } catch (_) {}
+
+    // Priorité à l'exécution directe du binaire Java (@args.txt, shim/quilt jar ou server.jar)
     // afin de garantir une exécution 100% silencieuse sans aucune fenêtre console (conhost/cmd) sous Windows
-    if (fs.existsSync(serverJarPath)) {
-      execFile = javaInfo.execFile || (isWin ? 'java.exe' : 'java');
-      execArgs = [...jvmMemArgs, '-jar', 'server.jar', 'nogui'];
-    } else if (forgeArgsFile) {
+    if (forgeArgsFile) {
       execFile = javaInfo.execFile || (isWin ? 'java.exe' : 'java');
       const normalizedArgsFile = isWin ? forgeArgsFile.replace(/\//g, '\\') : forgeArgsFile.replace(/\\/g, '/');
       const userJvmArgsPath = path.join(worldPath, 'user_jvm_args.txt');
@@ -1977,6 +2002,12 @@ if not defined JAVA_EXEC set "JAVA_EXEC=java"`;
         execArgs.push('@user_jvm_args.txt');
       }
       execArgs.push(`@${normalizedArgsFile}`, 'nogui');
+    } else if (specialLaunchJar) {
+      execFile = javaInfo.execFile || (isWin ? 'java.exe' : 'java');
+      execArgs = [...jvmMemArgs, '-jar', specialLaunchJar, 'nogui'];
+    } else if (fs.existsSync(serverJarPath)) {
+      execFile = javaInfo.execFile || (isWin ? 'java.exe' : 'java');
+      execArgs = [...jvmMemArgs, '-jar', 'server.jar', 'nogui'];
     } else if (isWin && (fs.existsSync(runBatPath) || fs.existsSync(runCmdPath))) {
       const batFile = fs.existsSync(runBatPath) ? runBatPath : runCmdPath;
       execFile = 'cmd.exe';
@@ -2973,7 +3004,7 @@ if not defined JAVA_EXEC set "JAVA_EXEC=java"`;
   /**
    * Création d'un nouveau monde (Vanilla, Crossplay ou Moddé avec filtrage)
    */
-  async createWorld({ name, type, version, loader, sourcePath, overrideMods, selectedMods, keepAllMods, seed, offline }) {
+  async createWorld({ name, type, version, loader, loaderVersion, sourcePath, overrideMods, selectedMods, keepAllMods, seed, offline }) {
     const cleanId = (name && name.trim()) 
       ? name.trim().replace(/[^a-zA-Z0-9_-]/g, '-') 
       : this.getNextDefaultWorldName();
@@ -2991,7 +3022,7 @@ if not defined JAVA_EXEC set "JAVA_EXEC=java"`;
 
     // Vérification de Java avec la version cible exacte
     const targetVer = version || '26.3';
-    await this.ensureJavaReady(null, `${loader || ''} ${type || ''} ${targetVer}`);
+    let initialJavaInfo = await this.ensureJavaReady(null, `${loader || ''} ${type || ''} ${targetVer}`);
 
     if (type === 'crossplay') {
       try {
@@ -3049,6 +3080,7 @@ if not defined JAVA_EXEC set "JAVA_EXEC=java"`;
         let filterReport = null;
         let detectedLoader = 'fabric';
         let detectedMcVersion = '1.21.1';
+        let detectedLoaderVersion = null;
 
         if (sourcePath && fs.existsSync(sourcePath)) {
           this.broadcast('install_progress', { progress: 10, msg: "Analyse et filtrage intelligent des mods...", worldId: cleanId });
@@ -3062,33 +3094,39 @@ if not defined JAVA_EXEC set "JAVA_EXEC=java"`;
           }, !!keepAllMods);
           if (analysis.detectedLoader) detectedLoader = analysis.detectedLoader;
           if (analysis.detectedMcVersion) detectedMcVersion = analysis.detectedMcVersion;
+          if (analysis.detectedLoaderVersion) detectedLoaderVersion = analysis.detectedLoaderVersion;
         } else {
           fs.mkdirSync(modsDir, { recursive: true });
         }
 
         const effectiveVersion = version || detectedMcVersion || '1.21.1';
         const effectiveLoader = loader || detectedLoader || 'fabric';
+        const effectiveLoaderVersion = loaderVersion || (effectiveLoader === detectedLoader ? detectedLoaderVersion : null);
 
-        // Télécharger et installer le server.jar approprié (Fabric ou NeoForge)
-        try {
-          await modloaderInstaller.installModloaderServer({
-            worldId: cleanId,
-            mcVersion: effectiveVersion,
-            loader: effectiveLoader,
-            targetDir,
-            onProgress: (pct, msg) => {
-              this.broadcast('install_progress', { progress: pct, msg, worldId: cleanId });
-            }
-          });
-        } catch (installErr) {
-          console.warn(`[CreateWorld] Avertissement installation loader: ${installErr.message}`);
-          const hasExecutable = fs.existsSync(path.join(targetDir, 'server.jar')) ||
-            fs.existsSync(path.join(targetDir, 'run.sh')) ||
-            fs.existsSync(path.join(targetDir, 'libraries'));
-          if (!hasExecutable) {
-            throw new Error(`Échec de l'installation du modloader (${effectiveLoader}): ${installErr.message}`);
+        // Garantir le binaire Java exact pour la version Minecraft cible avant d'exécuter l'installeur Forge/NeoForge/Quilt
+        const installerJavaInfo = (effectiveVersion !== targetVer)
+          ? await this.ensureJavaReady(null, `${effectiveLoader} modded ${effectiveVersion}`)
+          : initialJavaInfo;
+
+        // Télécharger et installer le modloader exact demandé (sans repli silencieux vers un mauvais loader)
+        const installResult = await modloaderInstaller.installModloaderServer({
+          worldId: cleanId,
+          mcVersion: effectiveVersion,
+          loader: effectiveLoader,
+          loaderVersion: effectiveLoaderVersion,
+          javaExec: installerJavaInfo?.execFile || null,
+          targetDir,
+          onProgress: (pct, msg) => {
+            this.broadcast('install_progress', { progress: pct, msg, worldId: cleanId });
           }
-        }
+        });
+
+        // Sauvegarder explicitement la version Minecraft et le modloader exacts
+        fs.writeFileSync(path.join(targetDir, 'version.txt'), `${effectiveVersion}\n`, 'utf8');
+        const loaderLabel = installResult?.fullVersion
+          ? `${effectiveLoader} ${installResult.fullVersion}`
+          : (installResult?.loaderVersion ? `${effectiveLoader} ${installResult.loaderVersion}` : effectiveLoader);
+        fs.writeFileSync(path.join(targetDir, 'loader.txt'), `${loaderLabel}\n`, 'utf8');
 
       this.broadcast('install_progress', { progress: 95, msg: "Génération des configurations et scripts de lancement...", worldId: cleanId });
       // Configuration EULA
@@ -3176,6 +3214,9 @@ exec "$JAVA_BIN" -Xmx6G -Xms3G \\
     if (unixArgsPath) {
       return `@${unixArgsPath} nogui "$@"`;
     }
+    if (installResult?.launchJar && fs.existsSync(path.join(targetDir, installResult.launchJar))) {
+      return `-jar "${installResult.launchJar}" nogui "$@"`;
+    }
     return `-jar server.jar nogui "$@"`;
   })()}
 `;
@@ -3201,6 +3242,9 @@ exec "$JAVA_BIN" -Xmx6G -Xms3G \\
         }
         if (winArgsPath) {
           return `@${winArgsPath} nogui %*`;
+        }
+        if (installResult?.launchJar && fs.existsSync(path.join(targetDir, installResult.launchJar))) {
+          return `-jar "${installResult.launchJar}" nogui %*`;
         }
         return `-jar server.jar nogui %*`;
       })();

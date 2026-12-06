@@ -482,33 +482,27 @@
                 </div>
               </div>
 
-              <!-- Configuration du Loader & Version -->
+              <!-- Configuration du Loader & Version (adaptée au modloader) -->
               <div class="form-row mod-config-row" id="modConfigRow" style="display: none;">
-                <div class="form-group">
-                  <label for="moddedVersion">Version Minecraft <span class="detected-badge" id="detectedVerBadge"
-                      style="display: none;">Détectée</span></label>
-                  <select id="moddedVersion">
-                    <option value="26.3">26.3</option>
-                    <option value="1.21.1" selected>1.21.1</option>
-                    <option value="1.21">1.21</option>
-                    <option value="1.20.6">1.20.6</option>
-                    <option value="1.20.4">1.20.4</option>
-                    <option value="1.20.2">1.20.2</option>
-                    <option value="1.20.1">1.20.1</option>
-                    <option value="1.19.4">1.19.4</option>
-                    <option value="1.18.2">1.18.2</option>
-                  </select>
-                </div>
                 <div class="form-group">
                   <label for="moddedLoader">Modloader <span class="detected-badge" id="detectedLoaderBadge"
                       style="display: none;">Détecté</span></label>
                   <select id="moddedLoader">
-                    <option value="fabric" selected>Fabric</option>
-                    <option value="neoforge">NeoForge</option>
                     <option value="forge">Forge</option>
+                    <option value="neoforge">NeoForge</option>
+                    <option value="fabric" selected>Fabric</option>
+                    <option value="quilt">Quilt</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label for="moddedVersion">Version du Modloader <span class="detected-badge" id="detectedVerBadge"
+                      style="display: none;">Détectée</span></label>
+                  <select id="moddedVersion">
+                    <option value="">Chargement des versions...</option>
                   </select>
                 </div>
               </div>
+              <div class="help-text" id="modLoaderCompatHint" style="display: none; margin-top: -6px; margin-bottom: 12px;"></div>
 
               <div class="form-group-checkbox">
                 <label class="checkbox-label">

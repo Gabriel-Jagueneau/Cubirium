@@ -175,7 +175,8 @@ function populateVersionSelectGrouped(selectEl, versions, options = {}) {
     }
     const baseLabel = (typeof v === 'object' && v.label) ? v.label : `Minecraft ${id}`;
     const label = (currentVersion && id === currentVersion) ? `${baseLabel} — actuelle` : baseLabel;
-    groupsMap.get(grp).push({ id, label });
+    const loaderVersion = (typeof v === 'object' && v.loaderVersion) ? v.loaderVersion : '';
+    groupsMap.get(grp).push({ id, label, loaderVersion });
   }
 
   selectEl.innerHTML = '';
@@ -186,6 +187,7 @@ function populateVersionSelectGrouped(selectEl, versions, options = {}) {
       const opt = document.createElement('option');
       opt.value = item.id;
       opt.textContent = item.label;
+      if (item.loaderVersion) opt.dataset.loaderVersion = item.loaderVersion;
       og.appendChild(opt);
     }
     selectEl.appendChild(og);
@@ -193,6 +195,92 @@ function populateVersionSelectGrouped(selectEl, versions, options = {}) {
   if (selectEl.options.length > 0) {
     selectEl.selectedIndex = 0;
   }
+}
+
+const cachedModloaderVersions = {};
+let modloaderVersionsReqSeq = 0;
+
+function formatLoaderDisplayName(loader) {
+  const map = { forge: 'Forge', neoforge: 'NeoForge', fabric: 'Fabric', quilt: 'Quilt' };
+  return map[String(loader || '').toLowerCase()] || loader;
+}
+
+async function loadModloaderVersions(loader, preferredMcVersion = null) {
+  if (!moddedVersion) return { matched: false, versions: [] };
+  const normLoader = String(loader || 'fabric').trim().toLowerCase();
+  const reqId = ++modloaderVersionsReqSeq;
+  const compatHint = document.getElementById('modLoaderCompatHint');
+
+  let versions = cachedModloaderVersions[normLoader];
+  if (!versions) {
+    moddedVersion.innerHTML = `<option value="">Chargement des versions ${formatLoaderDisplayName(normLoader)}...</option>`;
+    moddedVersion.disabled = true;
+    try {
+      const res = await fetch(`/api/modloader/versions?loader=${encodeURIComponent(normLoader)}`);
+      const data = await res.json();
+      if (res.ok && Array.isArray(data.versions) && data.versions.length > 0) {
+        versions = data.versions;
+        cachedModloaderVersions[normLoader] = versions;
+      } else {
+        throw new Error(data.error || 'Aucune version disponible');
+      }
+    } catch (err) {
+      if (reqId !== modloaderVersionsReqSeq) return { matched: false, versions: [] };
+      moddedVersion.disabled = false;
+      moddedVersion.innerHTML = `<option value="">Erreur chargement ${formatLoaderDisplayName(normLoader)}</option>`;
+      if (compatHint) {
+        compatHint.textContent = `Impossible de récupérer les versions ${formatLoaderDisplayName(normLoader)} : ${err.message}`;
+        compatHint.style.color = '#fbbf24';
+        compatHint.style.display = 'block';
+      }
+      return { matched: false, versions: [] };
+    }
+  }
+
+  if (reqId !== modloaderVersionsReqSeq) return { matched: false, versions };
+
+  moddedVersion.disabled = false;
+  populateVersionSelectGrouped(moddedVersion, versions, {
+    includeSnapshots: normLoader === 'fabric' || normLoader === 'quilt'
+  });
+
+  let matched = false;
+  if (preferredMcVersion) {
+    const exactOpt = Array.from(moddedVersion.options).find(o => o.value === preferredMcVersion);
+    if (exactOpt) {
+      moddedVersion.value = exactOpt.value;
+      matched = true;
+    }
+  }
+
+  if (compatHint) {
+    if (preferredMcVersion && !matched) {
+      const suggested = (currentAnalysis && Array.isArray(currentAnalysis.supportedLoaders))
+        ? currentAnalysis.supportedLoaders.filter(l => l !== normLoader).map(formatLoaderDisplayName)
+        : [];
+      const sugTxt = suggested.length > 0 ? ` Essayez ${suggested.join(' ou ')}.` : '';
+      compatHint.textContent = `Minecraft ${preferredMcVersion} n'est pas disponible pour ${formatLoaderDisplayName(normLoader)}.${sugTxt}`;
+      compatHint.style.color = '#fbbf24';
+      compatHint.style.display = 'block';
+    } else if (currentAnalysis && Array.isArray(currentAnalysis.supportedLoaders) && currentAnalysis.supportedLoaders.length > 1) {
+      compatHint.textContent = `Modloaders compatibles détectés : ${currentAnalysis.supportedLoaders.map(formatLoaderDisplayName).join(', ')}.`;
+      compatHint.style.color = '';
+      compatHint.style.display = 'block';
+    } else {
+      compatHint.style.display = 'none';
+    }
+  }
+
+  return { matched, versions };
+}
+
+if (moddedLoader) {
+  moddedLoader.addEventListener('change', () => {
+    const targetVer = (currentAnalysis && currentAnalysis.detectedMcVersion)
+      ? (moddedVersion?.value || currentAnalysis.detectedMcVersion)
+      : (moddedVersion?.value || null);
+    loadModloaderVersions(moddedLoader.value, targetVer);
+  });
 }
 
 async function fetchVanillaVersions() {
@@ -206,11 +294,11 @@ async function fetchVanillaVersions() {
       if (crossplaySel) {
         populateVersionSelectGrouped(crossplaySel, cachedMinecraftVersions, { includeSnapshots: true });
       }
-      if (moddedVersion) {
-        populateVersionSelectGrouped(moddedVersion, cachedMinecraftVersions, { includeSnapshots: true });
-      }
     }
   } catch (e) { }
+  if (moddedVersion && moddedLoader) {
+    loadModloaderVersions(moddedLoader.value || 'fabric');
+  }
 }
 
 async function startWorld(worldId, force = false) {
@@ -3662,8 +3750,10 @@ function closeCreateModal() {
   if (cfgRow) cfgRow.style.display = 'none';
   const detVBadge = document.getElementById('detectedVerBadge');
   const detLBadge = document.getElementById('detectedLoaderBadge');
+  const compatHint = document.getElementById('modLoaderCompatHint');
   if (detVBadge) detVBadge.style.display = 'none';
   if (detLBadge) detLBadge.style.display = 'none';
+  if (compatHint) compatHint.style.display = 'none';
 
   const exclUl = document.getElementById('excludedModsList');
   if (exclUl) exclUl.innerHTML = '';
@@ -4278,7 +4368,7 @@ function renderModsInteractiveLists() {
 }
 
 // Application des résultats d'analyse sur l'interface
-function applyAnalysisResult(analysis, sourcePath, label) {
+async function applyAnalysisResult(analysis, sourcePath, label) {
   try {
     currentAnalysis = analysis;
     uploadedFilePath = sourcePath;
@@ -4292,32 +4382,34 @@ function applyAnalysisResult(analysis, sourcePath, label) {
       modConfigRow.style.display = 'flex';
     }
 
-    if (analysis && analysis.detectedMcVersion) {
-      const opt = Array.from(moddedVersion.options).find(o => o.value === analysis.detectedMcVersion);
-      if (opt) {
-        moddedVersion.value = analysis.detectedMcVersion;
-      } else {
-        const newOpt = document.createElement('option');
-        newOpt.value = analysis.detectedMcVersion;
-        newOpt.textContent = `${analysis.detectedMcVersion} (Détectée des mods)`;
-        newOpt.selected = true;
-        moddedVersion.prepend(newOpt);
-      }
-      if (detectedVerBadge) {
-        detectedVerBadge.textContent = `${analysis.detectedMcVersion} Détectée`;
-        detectedVerBadge.style.display = 'inline-block';
-      }
-    }
-
-    if (analysis && analysis.detectedLoader) {
-      const lValue = analysis.detectedLoader.toLowerCase();
-      const loaderOpt = Array.from(moddedLoader.options).find(o => o.value.toLowerCase() === lValue);
+    // 1. Sélectionner d'abord le Modloader détecté pour charger ses versions réelles
+    let chosenLoader = (analysis && analysis.detectedLoader) ? analysis.detectedLoader.toLowerCase() : (moddedLoader ? moddedLoader.value : 'fabric');
+    if (moddedLoader) {
+      const loaderOpt = Array.from(moddedLoader.options).find(o => o.value.toLowerCase() === chosenLoader);
       if (loaderOpt) {
         moddedLoader.value = loaderOpt.value;
+      } else {
+        chosenLoader = moddedLoader.value;
       }
-      if (detectedLoaderBadge) {
-        detectedLoaderBadge.textContent = `${analysis.detectedLoader.toUpperCase()} Détecté`;
-        detectedLoaderBadge.style.display = 'inline-block';
+    }
+    if (detectedLoaderBadge && analysis && analysis.detectedLoader) {
+      const multiSuffix = (Array.isArray(analysis.supportedLoaders) && analysis.supportedLoaders.length > 1)
+        ? ` (+${analysis.supportedLoaders.length - 1})`
+        : '';
+      detectedLoaderBadge.textContent = `${formatLoaderDisplayName(chosenLoader)}${multiSuffix} Détecté`;
+      detectedLoaderBadge.style.display = 'inline-block';
+    }
+
+    // 2. Charger la liste des versions propres à ce Modloader et pré-sélectionner la version MC détectée
+    const targetMc = (analysis && analysis.detectedMcVersion) ? analysis.detectedMcVersion : null;
+    const loadRes = await loadModloaderVersions(chosenLoader, targetMc);
+
+    if (detectedVerBadge) {
+      if (targetMc && analysis.mcVersionDetected !== false) {
+        detectedVerBadge.textContent = loadRes.matched ? `${targetMc} Détectée` : `${targetMc} (incompatible ${formatLoaderDisplayName(chosenLoader)})`;
+        detectedVerBadge.style.display = 'inline-block';
+      } else {
+        detectedVerBadge.style.display = 'none';
       }
     }
 
@@ -4463,6 +4555,12 @@ formCreateModded.addEventListener('submit', async (e) => {
 
   const version = moddedVersion.value;
   const loader = moddedLoader.value;
+  const selectedOpt = moddedVersion.selectedOptions && moddedVersion.selectedOptions[0];
+  const loaderVersion = (selectedOpt && selectedOpt.dataset && selectedOpt.dataset.loaderVersion) ? selectedOpt.dataset.loaderVersion : null;
+  if (!version) {
+    showToast('Veuillez sélectionner une version compatible avec ce modloader.', 'warning');
+    return;
+  }
   const seed = (document.getElementById('moddedSeed')?.value || '').trim();
   const offline = !!document.getElementById('moddedOffline')?.checked;
   const sourcePathToDeploy = uploadedFilePath;
@@ -4481,6 +4579,7 @@ formCreateModded.addEventListener('submit', async (e) => {
         type: 'modded',
         version,
         loader,
+        loaderVersion,
         sourcePath: sourcePathToDeploy,
         seed,
         offline,

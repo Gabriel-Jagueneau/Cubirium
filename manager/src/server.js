@@ -7,6 +7,7 @@ const { exec, spawn, execSync } = require('child_process');
 const minecraftService = require('./minecraft-service');
 const tunnelService = require('./tunnel-service');
 const modFilterService = require('./mod-filter-service');
+const modloaderInstaller = require('./modloader-installer-service');
 const vanillaInstaller = require('./vanilla-installer-service');
 const playerDataService = require('./player-data-service');
 const modTextureService = require('./mod-texture-service');
@@ -1833,6 +1834,17 @@ if ($res -eq [System.Windows.Forms.DialogResult]::OK) {
     if (pathname === '/api/vanilla/versions' && method === 'GET') {
       const versions = await vanillaInstaller.getAvailableVersions();
       return sendJson(res, 200, { versions });
+    }
+
+    // 8-bis. API Modloader Versions (adaptées au loader : forge, neoforge, fabric, quilt)
+    if (pathname === '/api/modloader/versions' && method === 'GET') {
+      try {
+        const reqLoader = (parsedUrl.searchParams.get('loader') || 'fabric').trim().toLowerCase();
+        const versions = await modloaderInstaller.getAvailableVersions(reqLoader);
+        return sendJson(res, 200, { loader: reqLoader, versions });
+      } catch (err) {
+        return sendJson(res, 502, { error: err.message, versions: [] });
+      }
     }
 
     // 9. API Analyze Modpack or Local Folder
