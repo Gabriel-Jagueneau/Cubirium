@@ -220,6 +220,25 @@ function parseMcVersionRange(rawRange) {
     return null;
   }
 
+  // Format Fabric / SemVer : ~1.21.8 (>=1.21.8 <1.22), ^1.21.4 (>=1.21.4 <2.0), 1.21.x (>=1.21 <1.22)
+  const tilde = str.match(/^~\s*([0-9]+\.[0-9]+(?:\.[0-9]+)?)$/);
+  if (tilde && isPlausibleMcVersion(tilde[1])) {
+    const parts = tilde[1].split('.').map(n => parseInt(n, 10));
+    const upper = parts.length >= 2 ? `${parts[0]}.${parts[1] + 1}` : null;
+    return { min: tilde[1], minInclusive: true, max: upper, maxInclusive: false };
+  }
+  const caret = str.match(/^\^\s*([0-9]+\.[0-9]+(?:\.[0-9]+)?)$/);
+  if (caret && isPlausibleMcVersion(caret[1])) {
+    const parts = caret[1].split('.').map(n => parseInt(n, 10));
+    const upper = parts[0] >= 25 ? `${parts[0] + 1}.0` : `${parts[0]}.${(parts[1] || 0) + 1}`;
+    return { min: caret[1], minInclusive: true, max: upper, maxInclusive: false };
+  }
+  const wild = str.match(/^([0-9]+\.[0-9]+)\.(?:x|\*)$/i);
+  if (wild && isPlausibleMcVersion(wild[1])) {
+    const parts = wild[1].split('.').map(n => parseInt(n, 10));
+    return { min: wild[1], minInclusive: true, max: `${parts[0]}.${parts[1] + 1}`, maxInclusive: false };
+  }
+
   // Format Fabric / SemVer : >=1.21.6 <=1.21.8, >=1.21.6 <1.21.9, =1.21.8
   let min = null, minInclusive = true, max = null, maxInclusive = true;
   const ge = str.match(/>=\s*([0-9]+\.[0-9]+(?:\.[0-9]+)?)/);
@@ -237,6 +256,19 @@ function parseMcVersionRange(rawRange) {
     return { min: exact[1], minInclusive: true, max: exact[1], maxInclusive: true };
   }
   return null;
+}
+
+function isVersionInMcRange(ver, range) {
+  if (!ver || !range) return true;
+  if (range.min) {
+    const cmp = compareMcVersionsDesc(ver, range.min); // > 0 means ver < range.min
+    if (range.minInclusive !== false ? cmp > 0 : cmp >= 0) return false;
+  }
+  if (range.max) {
+    const cmp = compareMcVersionsDesc(ver, range.max); // < 0 means ver > range.max
+    if (range.maxInclusive !== false ? cmp < 0 : cmp <= 0) return false;
+  }
+  return true;
 }
 
 function intersectMcRanges(ranges) {
@@ -564,7 +596,7 @@ class ModFilterService {
         manifestReasons.push(isClient ? "Déclaré réservé au client dans quilt.mod.json" : "Compatible serveur (Quilt)");
         if (parsed.quilt_loader && Array.isArray(parsed.quilt_loader.depends)) {
           const mcDep = parsed.quilt_loader.depends.find(d => d && d.id === 'minecraft');
-          if (mcDep && mcDep.versions) acceptMcCandidate(extractMcVersionFromRange(mcDep.versions));
+          if (mcDep && mcDep.versions) acceptMcCandidate(extractMcVersionFromRange(mcDep.versions), mcDep.versions);
         }
       }
     } catch (_) {}
@@ -583,7 +615,7 @@ class ModFilterService {
               modId = m.modid || modId;
               modName = m.name || modName;
               if (m.mcversion && isPlausibleMcVersion(m.mcversion)) {
-                acceptMcCandidate({ version: m.mcversion, exact: true, isRange: false });
+                acceptMcCandidate({ version: m.mcversion, exact: true, isRange: false }, m.mcversion);
               }
             }
           } catch (_) {}
@@ -671,13 +703,15 @@ class ModFilterService {
     }
 
     // 8. Heuristique intelligente sur le nom de fichier pour la version MC :
-    // - Ne jamais capturer la version du mod (ex: 1.0.5)
+    // - Ne jamais capturer la version du mod (ex: 1.0.5) ni contredire la plage déclarée dans le manifest
     // - Compléter ou affiner si le manifest n'a donné qu'une plage large (ex: >=1.21 ou [1.21.4,1.22))
+    const manifestRange = intersectMcRanges(detectedMcRanges);
     const fnMcVersion = extractMcVersionFromFilename(filename);
     if (fnMcVersion) {
-      if (!detectedMcVersion || !mcVersionIsExact) {
+      const fitsManifest = !manifestRange || isVersionInMcRange(fnMcVersion, manifestRange);
+      if (!detectedMcVersion) {
         detectedMcVersion = fnMcVersion;
-      } else if (fnMcVersion.startsWith(`${detectedMcVersion}.`)) {
+      } else if (fitsManifest && (!mcVersionIsExact || fnMcVersion.startsWith(`${detectedMcVersion}.`))) {
         detectedMcVersion = fnMcVersion;
       }
     }

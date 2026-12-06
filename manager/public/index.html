@@ -225,11 +225,14 @@
           <div class="hud-right">
             <div class="tunnel-share-pill" id="tunnelSharePill" style="display: none;" onclick="copyTunnelShareIp()"
               title="Copier l'adresse IP">
-              <span class="tunnel-pulse-dot" id="tunnelPulseDot"></span>
               <span class="tunnel-share-ip" id="tunnelShareIp" title="Adresse de connexion">...</span>
               <button type="button" class="btn-copy-tunnel" id="btnCopyTunnel"
-                onclick="copyTunnelShareIp(); event.stopPropagation();" title="Copier l'adresse IP">
-                Copier l'IP
+                onclick="copyTunnelShareIp(); event.stopPropagation();" title="Copier l'adresse IP" aria-label="Copier l'adresse IP">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                  stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                </svg>
               </button>
             </div>
             <button class="btn-primary-small" id="btnLaunchViewedWorld" style="display: none; flex-shrink: 0; white-space: nowrap;">
@@ -1073,20 +1076,26 @@
         </div>
 
         <div class="modal-content players-modal-content">
-          <!-- Formulaire d'ajout rapide -->
-          <form id="formAddPlayer" class="players-add-bar" style="display: none;">
-            <div class="add-input-wrap">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-                <circle cx="12" cy="7" r="4"></circle>
-              </svg>
-              <input type="text" id="playerInputName" placeholder="Entrer un pseudo Minecraft..." required
-                autocomplete="off" />
-            </div>
-            <input type="text" id="playerInputReason" class="reason-input" placeholder="Raison..."
-              style="display: none;" />
-            <button type="submit" class="btn-primary btn-add-player">Ajouter</button>
-          </form>
+          <!-- Barre de recherche & d'ajout toujours présente sur tous les onglets -->
+          <div class="players-search-container" id="playersSearchContainer">
+            <form id="formAddPlayer" class="players-add-bar">
+              <div class="add-input-wrap">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                  stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="11" cy="11" r="8"></circle>
+                  <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                </svg>
+                <input type="text" id="playerInputName" placeholder="Rechercher un joueur ayant rejoint..."
+                  autocomplete="off" />
+                <span class="players-search-spinner" id="playersSearchSpinner" style="display: none;"></span>
+              </div>
+              <input type="text" id="playerInputReason" class="reason-input" placeholder="Raison du ban (optionnel)..."
+                style="display: none;" />
+              <button type="submit" class="btn-primary btn-add-player" id="btnAddPlayerSubmit"
+                style="display: none;">Ajouter</button>
+            </form>
+            <div class="players-search-dropdown" id="playersSearchDropdown" style="display: none;" role="listbox"></div>
+          </div>
 
           <!-- Liste des joueurs pour l'onglet actif -->
           <div class="players-list-scroll">
@@ -1331,7 +1340,7 @@
             <div class="detail-box">
               <div class="detail-box-title">Contrôle</div>
               <div class="control-rows">
-                <div class="control-row">
+                <div class="control-row" id="controlRowWhitelist">
                   <div class="control-label">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                       <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
@@ -1345,18 +1354,30 @@
                   </button>
                 </div>
 
-                <div class="control-row">
-                  <div class="control-label">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                      <circle cx="12" cy="12" r="10"></circle>
-                      <line x1="4.93" y1="4.93" x2="19.07" y2="19.07"></line>
-                    </svg>
-                    <span>Banni</span>
+                <div class="control-row control-row-ban" id="controlRowBan">
+                  <div class="control-row-ban-header" id="detailBanDefaultView">
+                    <div class="control-label">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <circle cx="12" cy="12" r="10"></circle>
+                        <line x1="4.93" y1="4.93" x2="19.07" y2="19.07"></line>
+                      </svg>
+                      <span>Bannissement</span>
+                    </div>
+                    <div class="detail-ban-actions">
+                      <button type="button" class="btn-detail-ban-trigger" id="btnDetailBanStart">
+                        Bannir
+                      </button>
+                      <button type="button" class="btn-detail-unban" id="btnDetailUnban" style="display: none;">
+                        Pardonner
+                      </button>
+                    </div>
                   </div>
-                  <button class="player-toggle-switch" id="toggleBanned" type="button"
-                    title="Bannir / Pardonner le joueur" aria-pressed="false">
-                    <span class="toggle-thumb"></span>
-                  </button>
+                  <div class="detail-ban-morph" id="detailBanMorphBar" style="display: none;">
+                    <input type="text" id="detailBanReasonInput" class="detail-ban-reason-input"
+                      placeholder="Raison du bannissement (optionnel)..." autocomplete="off" />
+                    <button type="button" class="btn-detail-ban-confirm" id="btnDetailBanConfirm">Bannir</button>
+                    <button type="button" class="btn-detail-ban-cancel" id="btnDetailBanCancel">Annuler</button>
+                  </div>
                 </div>
 
                 <div class="control-row">

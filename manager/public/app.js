@@ -348,11 +348,21 @@ async function loadModloaderVersions(loader, preferredMcVersion = null, mcRange 
 }
 
 if (moddedLoader) {
-  moddedLoader.addEventListener('change', () => {
+  moddedLoader.addEventListener('change', async () => {
     const targetVer = (currentAnalysis && currentAnalysis.detectedMcVersion)
       ? (moddedVersion?.value || currentAnalysis.detectedMcVersion)
       : (moddedVersion?.value || null);
-    loadModloaderVersions(moddedLoader.value, targetVer);
+    const mcRange = (currentAnalysis && currentAnalysis.mcVersionRange) ? currentAnalysis.mcVersionRange : null;
+    const loadRes = await loadModloaderVersions(moddedLoader.value, targetVer, mcRange);
+    if (detectedVerBadge && currentAnalysis && currentAnalysis.mcVersionDetected !== false) {
+      const displayVer = loadRes.resolvedVersion || targetVer;
+      if (displayVer) {
+        detectedVerBadge.textContent = loadRes.matched
+          ? `${displayVer} Détectée`
+          : `${displayVer} (incompatible ${formatLoaderDisplayName(moddedLoader.value)})`;
+        detectedVerBadge.style.display = 'inline-block';
+      }
+    }
   });
 }
 
@@ -1403,7 +1413,11 @@ function openWorldContextMenu(worldId, clientX, clientY) {
   const targetCard = document.querySelector(`.world-card[data-id="${worldId}"]`);
   if (targetCard) targetCard.classList.add('context-active');
 
-  const isRunning = w.isRunning || (w.id === activeWorld && (serverStatus === 'RUNNING' || serverStatus === 'STARTING'));
+  const isThisActive = (w.id === activeWorld);
+  const isCardRunning = isThisActive && serverStatus === 'RUNNING';
+  const isCardStarting = isThisActive && serverStatus === 'STARTING';
+  const isCardStopping = isThisActive && serverStatus === 'STOPPING';
+  const isRunning = w.isRunning || isCardRunning || isCardStarting || isCardStopping;
   const isServerRunning = (serverStatus !== 'STOPPED');
   const isActionDisabled = isServerRunning || isRunning;
   const isPinned = getPinnedWorldIds().includes(w.id);
@@ -1412,6 +1426,10 @@ function openWorldContextMenu(worldId, clientX, clientY) {
   if (isRunning) {
     if (isDownloadingJava) {
       primaryItem = { label: 'Téléchargement...', className: 'primary', disabled: true, icon: CTX_ICONS.spinner };
+    } else if (isCardStarting) {
+      primaryItem = { label: 'Annuler le lancement', className: 'stop', disabled: false, icon: CTX_ICONS.stop, onClick: () => stopActiveWorld() };
+    } else if (isCardStopping) {
+      primaryItem = { label: 'Arrêt en cours...', className: 'stop', disabled: true, icon: CTX_ICONS.spinner };
     } else {
       primaryItem = { label: 'Arrêter', className: 'stop', disabled: false, icon: CTX_ICONS.stop, onClick: () => stopActiveWorld() };
     }
@@ -1425,12 +1443,16 @@ function openWorldContextMenu(worldId, clientX, clientY) {
 
   const menuSpec = [
     primaryItem,
+    ...(w.isCorrupted && !isRunning ? [
+      { label: 'Tenter une réparation', className: 'repair', disabled: isServerRunning, icon: CTX_ICONS.repair, onClick: () => triggerWorldRepair(w.id) },
+      { label: 'Forcer le démarrage', className: '', disabled: isServerRunning, icon: CTX_ICONS.play, onClick: () => startWorld(w.id, true) }
+    ] : []),
     { type: 'separator' },
-    { label: 'Joueurs', disabled: !!w.isCorrupted, icon: CTX_ICONS.players, onClick: () => openPlayersManager(w.id) },
-    { label: 'Paramètres', disabled: isActionDisabled || !!w.isCorrupted, icon: CTX_ICONS.sliders, onClick: () => openEditProps(w.id) },
-    { label: 'Éditer', disabled: isActionDisabled || !!w.isCorrupted, icon: CTX_ICONS.settings, onClick: () => openRenameWorld(w.id) },
+    { label: 'Joueurs', disabled: false, icon: CTX_ICONS.players, onClick: () => openPlayersManager(w.id) },
+    { label: 'Paramètres', disabled: isActionDisabled, icon: CTX_ICONS.sliders, onClick: () => openEditProps(w.id) },
+    { label: 'Éditer', disabled: isActionDisabled, icon: CTX_ICONS.settings, onClick: () => openRenameWorld(w.id) },
     { type: 'separator' },
-    { label: isPinned ? 'Désépingler' : 'Épingler', className: isPinned ? 'pinned' : '', disabled: !!w.isCorrupted, icon: CTX_ICONS.pin(isPinned), onClick: () => togglePinWorld(w.id) },
+    { label: isPinned ? 'Désépingler' : 'Épingler', className: isPinned ? 'pinned' : '', disabled: false, icon: CTX_ICONS.pin(isPinned), onClick: () => togglePinWorld(w.id) },
     { type: 'separator' },
     { label: 'Supprimer', className: 'danger', disabled: isActionDisabled, icon: CTX_ICONS.trash, onClick: () => openDeleteWorld(w.id) }
   ];
@@ -1571,16 +1593,17 @@ function buildPlayerRowContextMenu(playerRowEl) {
   items.push({
     label: isOp ? 'Retirer Opérateur' : 'Nommer Opérateur',
     icon: CTX_ICONS.shield,
+    confirmLabel: isOp ? 'Confirmer le retrait OP ?' : undefined,
     onClick: () => quickPlayerCommand(isOp ? 'deop' : 'op', name)
   });
   if (isOnline) {
-    items.push({ label: 'Expulser (Kick)', className: 'repair', icon: CTX_ICONS.kick, onClick: () => quickKickAction(name) });
+    items.push({ label: 'Expulser (Kick)', className: 'repair', icon: CTX_ICONS.kick, confirmLabel: 'Confirmer l\'expulsion ?', onClick: () => quickKickAction(name) });
   }
   items.push({ type: 'separator' });
   if (isBanned) {
-    items.push({ label: 'Pardonner', className: 'primary', icon: CTX_ICONS.shield, onClick: () => removePlayerAction('bannedPlayers', name) });
+    items.push({ label: 'Pardonner', className: 'primary', icon: CTX_ICONS.shield, confirmLabel: 'Confirmer le pardon ?', onClick: () => removePlayerAction('bannedPlayers', name) });
   } else {
-    items.push({ label: 'Bannir', className: 'danger', icon: CTX_ICONS.ban, onClick: () => quickBanAction(name) });
+    items.push({ label: 'Bannir', className: 'danger', icon: CTX_ICONS.ban, confirmLabel: 'Confirmer le bannissement ?', onClick: () => quickBanAction(name) });
   }
   return items;
 }
@@ -1870,7 +1893,7 @@ function buildWorldCardHtml(w, opts) {
       </div>
 
       <div class="world-actions" onclick="event.stopPropagation()">
-        <div class="primary-action-container" data-type="${isRunning ? (isDownloadingJava ? 'downloading' : 'stop') : w.isCorrupted ? 'corrupted' : w.needsRepair ? 'repair' : 'launch'}">
+        <div class="primary-action-container" data-type="${isRunning ? (isDownloadingJava ? 'downloading' : (isCardStarting ? 'starting' : (isCardStopping ? 'stopping' : 'stop'))) : w.isCorrupted ? 'corrupted' : w.needsRepair ? 'repair' : 'launch'}">
         ${isRunning
       ? (isDownloadingJava
         ? `<button class="btn-downloading-java" disabled title="${escapeHtml(javaDownloadStep || 'Téléchargement de Java en cours...')}">
@@ -1879,14 +1902,35 @@ function buildWorldCardHtml(w, opts) {
             </svg>
             <span>Téléchargement</span>
           </button>`
-        : `<button class="btn-stop-world" onclick="stopActiveWorld()">Arrêter</button>`)
+        : isCardStarting
+          ? `<button class="btn-starting-world" onclick="stopActiveWorld()" title="Serveur en cours de lancement — Cliquer pour annuler">
+              <svg class="spinner-icon-inline" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                <circle cx="12" cy="12" r="10" stroke-dasharray="32" stroke-dashoffset="12"/>
+              </svg>
+              <span>Lancement...</span>
+            </button>`
+          : isCardStopping
+            ? `<button class="btn-stopping-world" disabled title="Arrêt du serveur en cours...">
+                <svg class="spinner-icon-inline" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                  <circle cx="12" cy="12" r="10" stroke-dasharray="32" stroke-dashoffset="12"/>
+                </svg>
+                <span>Arrêt...</span>
+              </button>`
+            : `<button class="btn-stop-world" onclick="stopActiveWorld()">Arrêter</button>`)
       : w.isCorrupted
-        ? `<button class="btn-corrupted" onclick="openWorldFolder('${w.id}')" title="Ce monde est corrompu. Cliquez pour ouvrir son dossier.">
-             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-               <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
-             </svg>
-             <span>Ouvrir le dossier</span>
-           </button>`
+        ? `<div class="btn-group-corrupted">
+             <button class="btn-corrupted" onclick="openWorldFolder('${w.id}')" title="Ouvrir le dossier du monde pour inspecter ou corriger les fichiers">
+               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                 <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+               </svg>
+               <span>Dossier</span>
+             </button>
+             <button class="btn-corrupted-repair" ${isServerRunning ? 'disabled' : ''} onclick="triggerWorldRepair('${w.id}')" title="Tenter une réparation automatique ou restaurer une sauvegarde">
+               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                 <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path>
+               </svg>
+             </button>
+           </div>`
         : w.needsRepair
           ? `<button class="btn-repair" ${isServerRunning ? 'disabled' : ''} onclick="triggerWorldRepair('${w.id}')" title="Incident détecté. Cliquez pour lancer la réparation méthodique.">
                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -2084,6 +2128,8 @@ function renderWorlds(worlds) {
         worldSize: w.worldSize,
         lastStartedAt: w.lastStartedAt,
         isRunning,
+        isCorrupted: !!w.isCorrupted,
+        needsRepair: !!w.needsRepair,
         runtime: isRunning ? 0 : (w.runtime || w.uptime || 0)
       };
     }),
@@ -2276,13 +2322,19 @@ function renderWorlds(worlds) {
           if (isDownloadingJava) {
             expectedType = 'downloading';
             expectedBtnHtml = `<button class="btn-downloading-java" disabled title="${escapeHtml(javaDownloadStep || 'Téléchargement de Java en cours...')}"><svg class="spinner-icon-inline" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10" stroke-dasharray="32" stroke-dashoffset="12"/></svg><span>Téléchargement</span></button>`;
+          } else if (isCardStarting) {
+            expectedType = 'starting';
+            expectedBtnHtml = `<button class="btn-starting-world" onclick="stopActiveWorld()" title="Serveur en cours de lancement — Cliquer pour annuler"><svg class="spinner-icon-inline" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10" stroke-dasharray="32" stroke-dashoffset="12"/></svg><span>Lancement...</span></button>`;
+          } else if (isCardStopping) {
+            expectedType = 'stopping';
+            expectedBtnHtml = `<button class="btn-stopping-world" disabled title="Arrêt du serveur en cours..."><svg class="spinner-icon-inline" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10" stroke-dasharray="32" stroke-dashoffset="12"/></svg><span>Arrêt...</span></button>`;
           } else {
             expectedType = 'stop';
             expectedBtnHtml = `<button class="btn-stop-world" onclick="stopActiveWorld()">Arrêter</button>`;
           }
         } else if (w.isCorrupted) {
           expectedType = 'corrupted';
-          expectedBtnHtml = `<button class="btn-corrupted" onclick="openWorldFolder('${w.id}')" title="Ce monde est corrompu. Cliquez pour ouvrir son dossier."><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg><span>Ouvrir le dossier</span></button>`;
+          expectedBtnHtml = `<div class="btn-group-corrupted"><button class="btn-corrupted" onclick="openWorldFolder('${w.id}')" title="Ouvrir le dossier du monde pour inspecter ou corriger les fichiers"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg><span>Dossier</span></button><button class="btn-corrupted-repair" ${isServerRunning ? 'disabled' : ''} onclick="triggerWorldRepair('${w.id}')" title="Tenter une réparation automatique ou restaurer une sauvegarde"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path></svg></button></div>`;
         } else if (w.needsRepair) {
           expectedType = 'repair';
           expectedBtnHtml = `<button class="btn-repair" ${isServerRunning ? 'disabled' : ''} onclick="triggerWorldRepair('${w.id}')" title="Incident détecté. Cliquez pour lancer la réparation méthodique."><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path></svg><span>Réparer</span></button>`;
@@ -2418,6 +2470,12 @@ function updateWorldCardsLive() {
         if (isDownloadingJava) {
           expectedType = 'downloading';
           expectedBtnHtml = `<button class="btn-downloading-java" disabled title="${escapeHtml(javaDownloadStep || 'Téléchargement de Java en cours...')}"><svg class="spinner-icon-inline" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10" stroke-dasharray="32" stroke-dashoffset="12"/></svg><span>Téléchargement</span></button>`;
+        } else if (isCardStarting) {
+          expectedType = 'starting';
+          expectedBtnHtml = `<button class="btn-starting-world" onclick="stopActiveWorld()" title="Serveur en cours de lancement — Cliquer pour annuler"><svg class="spinner-icon-inline" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10" stroke-dasharray="32" stroke-dashoffset="12"/></svg><span>Lancement...</span></button>`;
+        } else if (isCardStopping) {
+          expectedType = 'stopping';
+          expectedBtnHtml = `<button class="btn-stopping-world" disabled title="Arrêt du serveur en cours..."><svg class="spinner-icon-inline" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10" stroke-dasharray="32" stroke-dashoffset="12"/></svg><span>Arrêt...</span></button>`;
         } else {
           expectedType = 'stop';
           expectedBtnHtml = `<button class="btn-stop-world" onclick="stopActiveWorld()">Arrêter</button>`;
@@ -2623,16 +2681,20 @@ function updateTerminalHeader() {
   } else if (isViewedStarting) {
     btnStopActiveServer.style.display = 'inline-flex';
     btnStopActiveServer.disabled = false;
-    btnStopActiveServer.className = 'btn-danger';
-    btnStopActiveServer.innerHTML = 'Arrêter';
-    btnStopActiveServer.title = 'Interrompre le démarrage';
+    btnStopActiveServer.className = 'btn-danger btn-starting-header';
+    btnStopActiveServer.innerHTML = `<svg class="spinner-icon-inline" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10" stroke-dasharray="32" stroke-dashoffset="12"/></svg><span>Lancement...</span>`;
+    btnStopActiveServer.title = 'Lancement en cours — Cliquer pour annuler';
     btnLaunchViewedWorld.style.display = 'none';
     cmdInput.disabled = true;
     btnSendCmd.disabled = true;
-    cmdInput.placeholder = `Le monde ${selectedTerminalWorldId} démarre...`;
+    cmdInput.placeholder = `Lancement de ${selectedTerminalWorldId} en cours...`;
   } else if (isViewedStopping) {
     serverPulseDot.className = 'pulse-dot warning';
-    btnStopActiveServer.style.display = 'none';
+    btnStopActiveServer.style.display = 'inline-flex';
+    btnStopActiveServer.disabled = true;
+    btnStopActiveServer.className = 'btn-danger btn-starting-header';
+    btnStopActiveServer.innerHTML = `<svg class="spinner-icon-inline" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10" stroke-dasharray="32" stroke-dashoffset="12"/></svg><span>Arrêt...</span>`;
+    btnStopActiveServer.title = 'Arrêt du serveur en cours';
     btnLaunchViewedWorld.style.display = 'none';
     cmdInput.disabled = true;
     btnSendCmd.disabled = true;
@@ -2703,11 +2765,12 @@ function copyTunnelShareIp() {
       showToast(`Adresse IP copiée dans le presse-papiers`, 'success');
       const btn = document.getElementById('btnCopyTunnel');
       if (btn) {
-        const origText = btn.textContent;
-        btn.textContent = 'Copié !';
+        if (!btn.dataset.copyIconHtml) btn.dataset.copyIconHtml = btn.innerHTML;
+        btn.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>`;
         btn.classList.add('copied');
-        setTimeout(() => {
-          btn.textContent = origText;
+        clearTimeout(btn._copyTimer);
+        btn._copyTimer = setTimeout(() => {
+          btn.innerHTML = btn.dataset.copyIconHtml;
           btn.classList.remove('copied');
         }, 1500);
       }
@@ -3806,7 +3869,10 @@ function closeCreateModal() {
   if (mSeed) mSeed.value = '';
   if (mOff) mOff.checked = false;
   if (mVer && mVer.options.length > 0) mVer.selectedIndex = 0;
-  if (mLoader) mLoader.value = 'fabric';
+  if (mLoader) {
+    mLoader.value = 'fabric';
+    loadModloaderVersions('fabric');
+  }
 
   const dropTitle = document.getElementById('dropTitle');
   if (dropTitle) dropTitle.textContent = 'Cliquez pour parcourir ou déposez vos fichiers mods ici';
@@ -5754,8 +5820,17 @@ function getArmorMaterial(itemId) {
 }
 
 const toggleWhitelist = document.getElementById('toggleWhitelist');
+const controlRowWhitelist = document.getElementById('controlRowWhitelist');
 const toggleBanned = document.getElementById('toggleBanned');
 const toggleOp = document.getElementById('toggleOp');
+const detailBanDefaultView = document.getElementById('detailBanDefaultView');
+const detailBanMorphBar = document.getElementById('detailBanMorphBar');
+const btnDetailBanStart = document.getElementById('btnDetailBanStart');
+const btnDetailUnban = document.getElementById('btnDetailUnban');
+const detailBanReasonInput = document.getElementById('detailBanReasonInput');
+const btnDetailBanConfirm = document.getElementById('btnDetailBanConfirm');
+const btnDetailBanCancel = document.getElementById('btnDetailBanCancel');
+let _isDetailBanMorphOpen = false;
 
 const slotHead = document.getElementById('slot-head');
 const slotChest = document.getElementById('slot-chest');
@@ -5858,34 +5933,413 @@ if (playersOnlineBadge) {
   });
 }
 
+const playersSearchContainer = document.getElementById('playersSearchContainer');
+const playersSearchDropdown = document.getElementById('playersSearchDropdown');
+const playersSearchSpinner = document.getElementById('playersSearchSpinner');
+const btnAddPlayerSubmit = document.getElementById('btnAddPlayerSubmit');
+
+let _playerSearchResults = [];
+let _playerSearchSelectedIdx = -1;
+let _playerSearchMojangTimer = null;
+let _playerSearchReqSeq = 0;
+let _selectedSearchUuid = null;
+
+// Vérification en 2 clics réutilisable pour toute action destructive / de retrait
+function requireDoubleClickConfirm(btn, confirmLabel, onConfirm) {
+  if (!btn) {
+    if (typeof onConfirm === 'function') onConfirm();
+    return;
+  }
+  if (btn.getAttribute('data-confirming') === 'true') {
+    clearTimeout(btn._confirmTimer);
+    btn.removeAttribute('data-confirming');
+    btn.classList.remove('confirming-danger');
+    if (btn._origHtml !== undefined) btn.innerHTML = btn._origHtml;
+    if (typeof onConfirm === 'function') onConfirm();
+    return;
+  }
+
+  document.querySelectorAll('[data-confirming="true"]').forEach(other => {
+    if (other !== btn) {
+      clearTimeout(other._confirmTimer);
+      other.removeAttribute('data-confirming');
+      other.classList.remove('confirming-danger', 'confirming-delete');
+      if (other._origHtml !== undefined) other.innerHTML = other._origHtml;
+    }
+  });
+
+  if (btn._origHtml === undefined) btn._origHtml = btn.innerHTML;
+  btn.setAttribute('data-confirming', 'true');
+  btn.classList.add('confirming-danger');
+  btn.innerHTML = `<span>${escapeHtml(confirmLabel || 'Confirmer ?')}</span>`;
+
+  clearTimeout(btn._confirmTimer);
+  btn._confirmTimer = setTimeout(() => {
+    btn.removeAttribute('data-confirming');
+    btn.classList.remove('confirming-danger');
+    if (btn._origHtml !== undefined) btn.innerHTML = btn._origHtml;
+  }, 4000);
+}
+window.requireDoubleClickConfirm = requireDoubleClickConfirm;
+
+function closePlayersSearchDropdown() {
+  if (playersSearchDropdown) {
+    playersSearchDropdown.style.display = 'none';
+  }
+  _playerSearchSelectedIdx = -1;
+}
+
+function updateWhitelistTabState() {
+  const wlEnabled = cachedPlayersData ? Boolean(cachedPlayersData.whitelistEnabled) : false;
+  if (tabBtnWhitelist) {
+    tabBtnWhitelist.classList.toggle('tab-disabled', !wlEnabled);
+    tabBtnWhitelist.disabled = !wlEnabled;
+    tabBtnWhitelist.style.order = wlEnabled ? '' : '99';
+    tabBtnWhitelist.title = wlEnabled
+      ? 'Gérer les joueurs autorisés (Liste Blanche)'
+      : 'Liste blanche désactivée dans server.properties (white-list=false)';
+  }
+  if (!wlEnabled && currentPlayersTab === 'whitelist') {
+    switchPlayersTab('players');
+  }
+}
+
+function scorePlayerSearchCandidate(name, query) {
+  const nLower = String(name || '').toLowerCase();
+  const qLower = String(query || '').trim().toLowerCase();
+  if (!qLower) return 10;
+  if (nLower === qLower) return 100;
+  if (nLower.startsWith(qLower)) return 80;
+  if (nLower.includes(qLower)) return 50;
+  let qi = 0;
+  for (let i = 0; i < nLower.length && qi < qLower.length; i++) {
+    if (nLower[i] === qLower[qi]) qi++;
+  }
+  if (qi === qLower.length) return 25;
+  return 0;
+}
+
+function rankTopPlayerResults(candidates, query) {
+  const q = String(query || '').trim();
+  const scored = [];
+  for (const cand of candidates) {
+    const score = scorePlayerSearchCandidate(cand.name, q);
+    if (q && score <= 0) continue;
+    scored.push({ ...cand, score });
+  }
+
+  scored.sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    if (a.source === 'mojang' && b.source !== 'mojang') return -1;
+    if (b.source === 'mojang' && a.source !== 'mojang') return 1;
+    if (a.isOnline && !b.isOnline) return -1;
+    if (!a.isOnline && b.isOnline) return 1;
+    return String(a.name).localeCompare(String(b.name));
+  });
+
+  if (scored.length <= 5) return scored;
+  const results = scored.slice(0, 5);
+  const fifthScore = scored[4].score;
+  for (let i = 5; i < scored.length; i++) {
+    if (scored[i].score === fifthScore) {
+      results.push(scored[i]);
+    } else {
+      break;
+    }
+  }
+  return results;
+}
+
+function updatePlayersSearchHighlight() {
+  if (!playersSearchDropdown) return;
+  const rows = playersSearchDropdown.querySelectorAll('.players-search-item');
+  rows.forEach((row, idx) => {
+    const active = idx === _playerSearchSelectedIdx;
+    row.classList.toggle('active', active);
+    if (active) {
+      row.scrollIntoView({ block: 'nearest' });
+    }
+  });
+}
+
+function renderPlayersSearchDropdown(results, { loading = false, emptyText = '' } = {}) {
+  if (!playersSearchDropdown) return;
+  _playerSearchResults = Array.isArray(results) ? results : [];
+  _playerSearchSelectedIdx = _playerSearchResults.length > 0 ? 0 : -1;
+
+  if (loading && _playerSearchResults.length === 0) {
+    playersSearchDropdown.innerHTML = `<div class="players-search-empty">Recherche sur les serveurs Mojang...</div>`;
+    playersSearchDropdown.style.display = 'block';
+    return;
+  }
+
+  if (_playerSearchResults.length === 0) {
+    if (emptyText) {
+      playersSearchDropdown.innerHTML = `<div class="players-search-empty">${escapeHtml(emptyText)}</div>`;
+      playersSearchDropdown.style.display = 'block';
+    } else {
+      closePlayersSearchDropdown();
+    }
+    return;
+  }
+
+  playersSearchDropdown.innerHTML = _playerSearchResults.map((item, idx) => {
+    const name = item.name || '';
+    const avatarUrl = `https://minotar.net/avatar/${encodeURIComponent(name)}/24`;
+    const badges = [];
+    if (item.source === 'mojang') badges.push('<span class="search-badge mojang">Mojang</span>');
+    if (item.isOnline) badges.push('<span class="search-badge online">En ligne</span>');
+    if (item.isOp) badges.push('<span class="search-badge op">OP</span>');
+    if (item.isBanned) badges.push('<span class="search-badge banned">Banni</span>');
+    if (item.isWhitelisted && cachedPlayersData?.whitelistEnabled) badges.push('<span class="search-badge wl">Whitelist</span>');
+    const actionHint = currentPlayersTab === 'players' ? 'Ouvrir' : 'Sélectionner';
+
+    return `
+      <div class="players-search-item ${idx === 0 ? 'active' : ''}" data-idx="${idx}" role="option">
+        <img class="search-item-avatar" src="${avatarUrl}" alt="" onerror="this.style.visibility='hidden'" />
+        <div class="search-item-meta">
+          <span class="search-item-name">${escapeHtml(name)}</span>
+          ${item.uuid ? `<span class="search-item-uuid">${escapeHtml(item.uuid)}</span>` : ''}
+        </div>
+        <div class="search-item-badges">${badges.join('')}</div>
+        <span class="search-item-hint">${actionHint}</span>
+      </div>
+    `;
+  }).join('');
+
+  playersSearchDropdown.querySelectorAll('.players-search-item').forEach((el) => {
+    el.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      const idx = parseInt(el.dataset.idx, 10);
+      if (!Number.isNaN(idx) && _playerSearchResults[idx]) {
+        applyPlayerSearchSelection(_playerSearchResults[idx], true);
+      }
+    });
+    el.addEventListener('mouseenter', () => {
+      const idx = parseInt(el.dataset.idx, 10);
+      if (!Number.isNaN(idx)) {
+        _playerSearchSelectedIdx = idx;
+        updatePlayersSearchHighlight();
+      }
+    });
+  });
+
+  playersSearchDropdown.style.display = 'block';
+}
+
+function applyPlayerSearchSelection(item, isClickOrEnter = false) {
+  if (!item || !item.name) return;
+  _selectedSearchUuid = item.uuid || null;
+  if (playerInputName) {
+    playerInputName.value = item.name;
+  }
+  closePlayersSearchDropdown();
+
+  if (currentPlayersTab === 'players') {
+    if (isClickOrEnter) {
+      openPlayerDetail(item.name);
+    } else {
+      renderPlayersList();
+    }
+  } else {
+    renderPlayersList();
+    if (playerInputName) playerInputName.focus();
+  }
+}
+
+async function runPlayersSearch({ openDropdown = true } = {}) {
+  const query = (playerInputName?.value || '').trim();
+  _selectedSearchUuid = null;
+  renderPlayersList();
+
+  if (!openDropdown) {
+    closePlayersSearchDropdown();
+    return;
+  }
+
+  if (currentPlayersTab === 'whitelist') {
+    if (!query) {
+      closePlayersSearchDropdown();
+      return;
+    }
+    const reqId = ++_playerSearchReqSeq;
+    clearTimeout(_playerSearchMojangTimer);
+    if (playersSearchSpinner) playersSearchSpinner.style.display = 'inline-block';
+
+    const localKnown = (cachedPlayersData?.players || []).map(p => ({
+      name: p.name || p,
+      uuid: p.uuid || '',
+      isOnline: !!p.isOnline,
+      isOp: !!p.isOp,
+      isBanned: !!p.isBanned,
+      isWhitelisted: !!p.isWhitelisted,
+      source: 'local'
+    }));
+    const prelim = rankTopPlayerResults(localKnown, query);
+    renderPlayersSearchDropdown(prelim, { loading: prelim.length === 0 });
+
+    _playerSearchMojangTimer = setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/players/search-mojang?q=${encodeURIComponent(query)}&worldId=${encodeURIComponent(currentPlayersWorldId || '')}`);
+        const data = await res.json();
+        if (reqId !== _playerSearchReqSeq || currentPlayersTab !== 'whitelist') return;
+        if (playersSearchSpinner) playersSearchSpinner.style.display = 'none';
+        const ranked = rankTopPlayerResults(data.results || [], query);
+        renderPlayersSearchDropdown(ranked, {
+          emptyText: `Aucun compte Minecraft trouvé sur Mojang pour « ${query} »`
+        });
+      } catch (_) {
+        if (reqId !== _playerSearchReqSeq) return;
+        if (playersSearchSpinner) playersSearchSpinner.style.display = 'none';
+        renderPlayersSearchDropdown(prelim, {
+          emptyText: `Impossible de contacter Mojang pour « ${query} »`
+        });
+      }
+    }, 260);
+    return;
+  }
+
+  if (playersSearchSpinner) playersSearchSpinner.style.display = 'none';
+  const joined = (cachedPlayersData?.players || []).map(p => ({
+    name: p.name || p,
+    uuid: p.uuid || '',
+    isOnline: !!p.isOnline || (Array.isArray(currentPlayersList) && currentPlayersList.some(on => on.toLowerCase() === (p.name || p).toLowerCase())),
+    isOp: !!p.isOp,
+    isBanned: !!p.isBanned,
+    isWhitelisted: !!p.isWhitelisted,
+    source: 'local'
+  }));
+
+  if (!query && joined.length === 0) {
+    closePlayersSearchDropdown();
+    return;
+  }
+  const ranked = rankTopPlayerResults(joined, query);
+  renderPlayersSearchDropdown(ranked, {
+    emptyText: query ? `Aucun joueur ayant rejoint trouvé pour « ${query} »` : ''
+  });
+}
+
+if (playerInputName) {
+  playerInputName.addEventListener('input', () => {
+    runPlayersSearch({ openDropdown: true });
+  });
+
+  playerInputName.addEventListener('focus', () => {
+    if (playerInputName.value.trim() || (currentPlayersTab !== 'whitelist' && (cachedPlayersData?.players || []).length > 0)) {
+      runPlayersSearch({ openDropdown: true });
+    }
+  });
+
+  playerInputName.addEventListener('blur', () => {
+    setTimeout(() => closePlayersSearchDropdown(), 160);
+  });
+
+  playerInputName.addEventListener('keydown', (e) => {
+    const isBoxOpen = playersSearchDropdown && playersSearchDropdown.style.display !== 'none' && _playerSearchResults.length > 0;
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      if (isBoxOpen) {
+        _playerSearchSelectedIdx = (_playerSearchSelectedIdx + 1) % _playerSearchResults.length;
+        updatePlayersSearchHighlight();
+      } else {
+        runPlayersSearch({ openDropdown: true });
+      }
+    } else if (e.key === 'ArrowUp') {
+      if (isBoxOpen) {
+        e.preventDefault();
+        _playerSearchSelectedIdx = (_playerSearchSelectedIdx - 1 + _playerSearchResults.length) % _playerSearchResults.length;
+        updatePlayersSearchHighlight();
+      }
+    } else if (e.key === 'Tab') {
+      if (isBoxOpen) {
+        e.preventDefault();
+        const target = (_playerSearchSelectedIdx >= 0 && _playerSearchResults[_playerSearchSelectedIdx])
+          ? _playerSearchResults[_playerSearchSelectedIdx]
+          : _playerSearchResults[0];
+        if (target) {
+          applyPlayerSearchSelection(target, false);
+        }
+      }
+    } else if (e.key === 'Escape') {
+      if (playersSearchDropdown && playersSearchDropdown.style.display !== 'none') {
+        e.preventDefault();
+        e.stopPropagation();
+        closePlayersSearchDropdown();
+      }
+    } else if (e.key === 'Enter') {
+      if (isBoxOpen && _playerSearchSelectedIdx >= 0 && _playerSearchResults[_playerSearchSelectedIdx]) {
+        const picked = _playerSearchResults[_playerSearchSelectedIdx];
+        if (currentPlayersTab === 'players') {
+          e.preventDefault();
+          applyPlayerSearchSelection(picked, true);
+        } else if (playerInputName.value.trim().toLowerCase() !== picked.name.toLowerCase()) {
+          e.preventDefault();
+          applyPlayerSearchSelection(picked, false);
+        }
+      }
+    }
+  });
+}
+
 function switchPlayersTab(tabName) {
+  const wlEnabled = cachedPlayersData ? Boolean(cachedPlayersData.whitelistEnabled) : false;
+  if (tabName === 'whitelist' && !wlEnabled) {
+    showToast('La liste blanche est désactivée dans server.properties.', 'warning');
+    return;
+  }
+
   currentPlayersTab = tabName;
   const tabs = [tabBtnPlayers, tabBtnOps, tabBtnWhitelist, tabBtnBannedPlayers];
   tabs.forEach(btn => {
     if (!btn) return;
-    if (btn.dataset.tab === tabName) {
-      btn.classList.add('active');
-    } else {
-      btn.classList.remove('active');
-    }
+    btn.classList.toggle('active', btn.dataset.tab === tabName);
   });
 
-  // Adapter l'interface d'ajout rapide selon l'onglet (aucune barre sur l'onglet Joueurs)
+  closePlayersSearchDropdown();
+  if (playersSearchSpinner) playersSearchSpinner.style.display = 'none';
+  if (formAddPlayer) formAddPlayer.style.display = 'flex';
+  if (playerInputName) playerInputName.value = '';
+  if (playerInputReason) playerInputReason.value = '';
+  _selectedSearchUuid = null;
+
+  if (btnAddPlayerSubmit) {
+    clearTimeout(btnAddPlayerSubmit._confirmTimer);
+    btnAddPlayerSubmit.removeAttribute('data-confirming');
+    btnAddPlayerSubmit.classList.remove('confirming-danger', 'btn-ban-submit');
+  }
+
   if (tabName === 'players') {
-    formAddPlayer.style.display = 'none';
-  } else {
-    formAddPlayer.style.display = 'flex';
-    playerInputName.value = '';
-    if (tabName === 'bannedPlayers') {
-      playerInputName.placeholder = 'Entrer un pseudo à bannir...';
+    if (playerInputName) playerInputName.placeholder = 'Rechercher un joueur ayant rejoint...';
+    if (playerInputReason) playerInputReason.style.display = 'none';
+    if (btnAddPlayerSubmit) btnAddPlayerSubmit.style.display = 'none';
+  } else if (tabName === 'ops') {
+    if (playerInputName) playerInputName.placeholder = 'Rechercher un joueur à nommer Opérateur...';
+    if (playerInputReason) playerInputReason.style.display = 'none';
+    if (btnAddPlayerSubmit) {
+      btnAddPlayerSubmit.style.display = 'inline-flex';
+      btnAddPlayerSubmit.textContent = 'Ajouter';
+      btnAddPlayerSubmit._origHtml = 'Ajouter';
+    }
+  } else if (tabName === 'whitelist') {
+    if (playerInputName) playerInputName.placeholder = 'Rechercher un compte Minecraft (Mojang)...';
+    if (playerInputReason) playerInputReason.style.display = 'none';
+    if (btnAddPlayerSubmit) {
+      btnAddPlayerSubmit.style.display = 'inline-flex';
+      btnAddPlayerSubmit.textContent = 'Ajouter';
+      btnAddPlayerSubmit._origHtml = 'Ajouter';
+    }
+  } else if (tabName === 'bannedPlayers') {
+    if (playerInputName) playerInputName.placeholder = 'Rechercher un joueur à bannir...';
+    if (playerInputReason) {
       playerInputReason.style.display = 'inline-block';
       playerInputReason.placeholder = 'Raison du ban (optionnel)...';
-    } else if (tabName === 'ops') {
-      playerInputName.placeholder = 'Entrer un pseudo à nommer Opérateur...';
-      playerInputReason.style.display = 'none';
-    } else if (tabName === 'whitelist') {
-      playerInputName.placeholder = 'Entrer un pseudo à ajouter à la Whitelist...';
-      playerInputReason.style.display = 'none';
+    }
+    if (btnAddPlayerSubmit) {
+      btnAddPlayerSubmit.style.display = 'inline-flex';
+      btnAddPlayerSubmit.classList.add('btn-ban-submit');
+      btnAddPlayerSubmit.textContent = 'Bannir';
+      btnAddPlayerSubmit._origHtml = 'Bannir';
     }
   }
 
@@ -5916,6 +6370,7 @@ async function refreshPlayersData(force = false) {
         if (countOps) countOps.textContent = data.ops ? data.ops.length : 0;
         if (countWhitelist) countWhitelist.textContent = data.whitelist ? data.whitelist.length : 0;
         if (countBannedPlayers) countBannedPlayers.textContent = data.bannedPlayers ? data.bannedPlayers.length : 0;
+        updateWhitelistTabState();
         renderPlayersList();
       }
     }
@@ -5926,14 +6381,20 @@ async function refreshPlayersData(force = false) {
 
 function renderPlayersList() {
   if (!playersListContainer) return;
-  const items = cachedPlayersData[currentPlayersTab] || [];
+  const rawItems = cachedPlayersData[currentPlayersTab] || [];
+  const searchQuery = (playerInputName?.value || '').trim().toLowerCase();
+  const items = searchQuery
+    ? rawItems.filter(it => String(it.name || it).toLowerCase().includes(searchQuery))
+    : rawItems;
 
   if (items.length === 0) {
-    let emptyMsg = "Aucun joueur dans cette liste.";
-    if (currentPlayersTab === 'players') emptyMsg = "Aucun joueur n'a encore rejoint ce serveur.";
-    if (currentPlayersTab === 'ops') emptyMsg = "Aucun opérateur configuré. Ajoute un pseudo ci-dessus.";
-    if (currentPlayersTab === 'whitelist') emptyMsg = "La liste blanche est vide.";
-    if (currentPlayersTab === 'bannedPlayers') emptyMsg = "Aucun joueur banni.";
+    let emptyMsg = searchQuery ? `Aucun résultat dans cette liste pour « ${playerInputName.value.trim()} ».` : "Aucun joueur dans cette liste.";
+    if (!searchQuery) {
+      if (currentPlayersTab === 'players') emptyMsg = "Aucun joueur n'a encore rejoint ce serveur.";
+      if (currentPlayersTab === 'ops') emptyMsg = "Aucun opérateur configuré. Recherchez un joueur ci-dessus.";
+      if (currentPlayersTab === 'whitelist') emptyMsg = "La liste blanche est vide.";
+      if (currentPlayersTab === 'bannedPlayers') emptyMsg = "Aucun joueur banni.";
+    }
 
     playersListContainer.innerHTML = `
       <div class="empty-players">
@@ -5941,14 +6402,17 @@ function renderPlayersList() {
           <circle cx="12" cy="8" r="4"></circle>
           <path d="M6 20v-2a6 6 0 0 1 12 0v2"></path>
         </svg>
-        <p>${emptyMsg}</p>
+        <p>${escapeHtml(emptyMsg)}</p>
       </div>`;
     return;
   }
 
+  const wlEnabled = Boolean(cachedPlayersData?.whitelistEnabled);
+
   // Rendu de chaque ligne avec bouton Gérer sur TOUS les onglets
   playersListContainer.innerHTML = items.map(item => {
     const name = item.name || item;
+    const safeNameJs = escapeHtml(name).replace(/'/g, "\\'");
     const uuid = item.uuid || '';
     const avatarUrl = `https://minotar.net/avatar/${encodeURIComponent(name)}/36`;
 
@@ -5972,27 +6436,36 @@ function renderPlayersList() {
         }
                 ${isOp ? `<span class="player-tag op">OP</span>` : ''}
                 ${isBanned ? `<span class="player-tag banned">Banni</span>` : ''}
-                ${isWhitelisted ? `<span class="player-tag" style="background:#0f766e;color:#5eead4;">Whitelist</span>` : ''}
+                ${(isWhitelisted && wlEnabled) ? `<span class="player-tag" style="background:#0f766e;color:#5eead4;">Whitelist</span>` : ''}
               </div>
               <span class="player-sub">${uuid ? escapeHtml(uuid) : (isOnline ? 'Connecté sur le serveur' : 'Joueur enregistré')}</span>
             </div>
           </div>
           <div class="player-actions">
-            <button class="btn-player-manage" onclick="openPlayerDetail('${escapeHtml(name)}')">
+            ${isOp ? `
+              <button type="button" class="btn-player-action btn-player-op is-op danger" title="Retirer les droits Opérateur (double-clic)" onclick="requireDoubleClickConfirm(this, 'Confirmer ?', () => quickPlayerCommand('deop', '${safeNameJs}'))">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                </svg>
+                <span>Retirer OP</span>
+              </button>
+            ` : `
+              <button type="button" class="btn-player-action btn-player-op" title="Nommer Opérateur" onclick="quickPlayerCommand('op', '${safeNameJs}')">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                </svg>
+                <span>Opérateur</span>
+              </button>
+            `}
+            ${isOnline ? `
+              <button type="button" class="btn-player-action danger" title="Expulser du serveur (double-clic)" onclick="requireDoubleClickConfirm(this, 'Confirmer ?', () => quickKickAction('${safeNameJs}'))">Kick</button>
+            ` : ''}
+            <button type="button" class="btn-player-manage" onclick="openPlayerDetail('${safeNameJs}')">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M12 20h9"></path>
                 <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
               </svg>
               Gérer
-            </button>
-            ${isOnline ? `
-              <button class="btn-player-action" title="Expulser" onclick="quickKickAction('${escapeHtml(name)}')">Kick</button>
-            ` : ''}
-            <button class="btn-trash" id="btn-del-pdata-${escapeHtml(name)}" title="Supprimer les données de jeu (inventaire, progrès)" onclick="initDeletePlayerData('${escapeHtml(name)}')">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <polyline points="3 6 5 6 21 6"></polyline>
-                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
-              </svg>
             </button>
           </div>
         </div>
@@ -6014,12 +6487,20 @@ function renderPlayersList() {
             </div>
           </div>
           <div class="player-actions">
-            <button class="btn-player-manage" onclick="openPlayerDetail('${escapeHtml(name)}')">
+            <button type="button" class="btn-player-manage" onclick="openPlayerDetail('${safeNameJs}')">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M12 20h9"></path>
                 <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
               </svg>
               Gérer
+            </button>
+            <button type="button" class="btn-player-action danger" title="Retirer des opérateurs (double-clic)" onclick="requireDoubleClickConfirm(this, 'Confirmer ?', () => removePlayerAction('ops', '${safeNameJs}'))">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                <line x1="9" y1="9" x2="15" y2="15"></line>
+                <line x1="15" y1="9" x2="9" y2="15"></line>
+              </svg>
+              <span>Retirer OP</span>
             </button>
           </div>
         </div>
@@ -6040,18 +6521,21 @@ function renderPlayersList() {
             </div>
           </div>
           <div class="player-actions">
-            <button class="btn-player-manage" onclick="openPlayerDetail('${escapeHtml(name)}')">
+            <button type="button" class="btn-player-manage" onclick="openPlayerDetail('${safeNameJs}')">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M12 20h9"></path>
                 <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
               </svg>
               Gérer
             </button>
-            <button class="btn-trash" title="Retirer de la Whitelist" onclick="removePlayerAction('whitelist', '${escapeHtml(name)}')">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <polyline points="3 6 5 6 21 6"></polyline>
-                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+            <button type="button" class="btn-player-action danger" title="Retirer de la liste blanche (double-clic)" onclick="requireDoubleClickConfirm(this, 'Confirmer ?', () => removePlayerAction('whitelist', '${safeNameJs}'))">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                <circle cx="8.5" cy="7" r="4"></circle>
+                <line x1="18" y1="8" x2="23" y2="13"></line>
+                <line x1="23" y1="8" x2="18" y2="13"></line>
               </svg>
+              <span>Retirer</span>
             </button>
           </div>
         </div>
@@ -6073,14 +6557,14 @@ function renderPlayersList() {
             </div>
           </div>
           <div class="player-actions">
-            <button class="btn-player-manage" onclick="openPlayerDetail('${escapeHtml(name)}')">
+            <button type="button" class="btn-player-manage" onclick="openPlayerDetail('${safeNameJs}')">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M12 20h9"></path>
                 <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
               </svg>
               Gérer
             </button>
-            <button class="btn-player-action" onclick="removePlayerAction('bannedPlayers', '${escapeHtml(name)}')">
+            <button type="button" class="btn-player-action btn-pardon-action" title="Pardonner ce joueur (double-clic)" onclick="requireDoubleClickConfirm(this, 'Confirmer ?', () => removePlayerAction('bannedPlayers', '${safeNameJs}'))">
               Pardonner
             </button>
           </div>
@@ -6092,41 +6576,61 @@ function renderPlayersList() {
   }).join('');
 }
 
-// Ajout de joueur via formulaire
+// Ajout de joueur via formulaire (avec double vérification pour le bannissement)
 formAddPlayer.addEventListener('submit', async (e) => {
   e.preventDefault();
   if (!currentPlayersWorldId) return;
-  const nameOrIp = playerInputName.value.trim();
+  const name = playerInputName.value.trim();
   const reason = playerInputReason.value.trim();
-  if (!nameOrIp) return;
+  if (!name) return;
 
   if (currentPlayersTab === 'players') {
-    // Dans l'onglet Joueurs, soumettre ouvre directement la fiche du joueur
-    playerInputName.value = '';
-    openPlayerDetail(nameOrIp);
+    closePlayersSearchDropdown();
+    const matched = (cachedPlayersData?.players || []).find(p => (p.name || p).toLowerCase() === name.toLowerCase());
+    if (matched) {
+      playerInputName.value = '';
+      openPlayerDetail(matched.name || matched);
+    } else if (_playerSearchResults.length > 0) {
+      openPlayerDetail(_playerSearchResults[0].name);
+    }
     return;
   }
 
-  try {
-    const res = await fetch('/api/players/add', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        worldId: currentPlayersWorldId,
-        listType: currentPlayersTab,
-        nameOrIp,
-        reason
-      })
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Erreur lors de l\'ajout');
-    showToast(`${nameOrIp} ajouté !`, 'success');
-    playerInputName.value = '';
-    playerInputReason.value = '';
-    await refreshPlayersData();
-  } catch (err) {
-    showToast(err.message, 'error');
+  const executeAdd = async () => {
+    try {
+      const res = await fetch('/api/players/add', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          worldId: currentPlayersWorldId,
+          list: currentPlayersTab,
+          name,
+          reason,
+          uuid: _selectedSearchUuid || undefined
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Erreur lors de l\'ajout');
+      const okMsg = currentPlayersTab === 'bannedPlayers'
+        ? `${name} a été banni.`
+        : (currentPlayersTab === 'ops' ? `${name} est désormais Opérateur.` : `${name} ajouté à la liste blanche.`);
+      showToast(okMsg, 'success');
+      playerInputName.value = '';
+      playerInputReason.value = '';
+      _selectedSearchUuid = null;
+      closePlayersSearchDropdown();
+      await refreshPlayersData(true);
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  };
+
+  if (currentPlayersTab === 'bannedPlayers' && btnAddPlayerSubmit) {
+    requireDoubleClickConfirm(btnAddPlayerSubmit, 'Confirmer ban ?', executeAdd);
+    return;
   }
+
+  await executeAdd();
 });
 
 async function removePlayerAction(listType, identifier) {
@@ -6137,14 +6641,17 @@ async function removePlayerAction(listType, identifier) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         worldId: currentPlayersWorldId,
-        listType,
-        identifier
+        list: listType,
+        name: identifier
       })
     });
     const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Erreur suppression');
-    showToast(`${identifier} retiré !`, 'success');
-    await refreshPlayersData();
+    if (!res.ok) throw new Error(data.error || 'Erreur lors du retrait');
+    const msg = listType === 'bannedPlayers'
+      ? `${identifier} a été pardonné !`
+      : (listType === 'ops' ? `${identifier} retiré des opérateurs.` : `${identifier} retiré de la liste blanche.`);
+    showToast(msg, 'success');
+    await refreshPlayersData(true);
   } catch (err) {
     showToast(err.message, 'error');
   }
@@ -6165,13 +6672,13 @@ async function quickKickAction(name) {
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Erreur kick');
     showToast(`${name} a été expulsé !`, 'success');
-    await refreshPlayersData();
+    await refreshPlayersData(true);
   } catch (err) {
     showToast(err.message, 'error');
   }
 }
 
-async function quickBanAction(name) {
+async function quickBanAction(name, reason = 'Banni par un administrateur') {
   if (!currentPlayersWorldId) return;
   try {
     const res = await fetch('/api/players/add', {
@@ -6179,15 +6686,15 @@ async function quickBanAction(name) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         worldId: currentPlayersWorldId,
-        listType: 'bannedPlayers',
-        nameOrIp: name,
-        reason: 'Banni par un administrateur'
+        list: 'bannedPlayers',
+        name,
+        reason
       })
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Erreur ban');
     showToast(`${name} a été banni !`, 'success');
-    await refreshPlayersData();
+    await refreshPlayersData(true);
   } catch (err) {
     showToast(err.message, 'error');
   }
@@ -6195,22 +6702,30 @@ async function quickBanAction(name) {
 
 async function quickPlayerCommand(cmd, name) {
   if (!currentPlayersWorldId) return;
-  if (cmd === 'op') {
-    await fetch('/api/players/add', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ worldId: currentPlayersWorldId, listType: 'ops', nameOrIp: name })
-    });
-    showToast(`${name} est désormais Opérateur !`, 'success');
-  } else if (cmd === 'deop') {
-    await fetch('/api/players/remove', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ worldId: currentPlayersWorldId, listType: 'ops', identifier: name })
-    });
-    showToast(`${name} n'est plus Opérateur.`, 'info');
+  try {
+    if (cmd === 'op') {
+      const res = await fetch('/api/players/add', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ worldId: currentPlayersWorldId, list: 'ops', name })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Erreur OP');
+      showToast(`${name} est désormais Opérateur !`, 'success');
+    } else if (cmd === 'deop') {
+      const res = await fetch('/api/players/remove', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ worldId: currentPlayersWorldId, list: 'ops', name })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Erreur Deop');
+      showToast(`${name} n'est plus Opérateur.`, 'info');
+    }
+    await refreshPlayersData(true);
+  } catch (err) {
+    showToast(err.message, 'error');
   }
-  await refreshPlayersData();
 }
 
 // --- Suppression des données du joueur (avec double vérification) ---
@@ -6409,6 +6924,7 @@ function detach3DSkinDragListeners() {
 function closePlayerDetail() {
   hideMcTooltip();
   closeGameModeDropdown();
+  if (typeof resetDetailBanMorph === 'function') resetDetailBanMorph();
   stopPlayerDetailPolling();
   if (playerDetailModal) playerDetailModal.style.display = 'none';
   currentPlayerDetailName = null;
@@ -6420,6 +6936,7 @@ function closePlayerDetail() {
     _mouseMoveListener = null;
   }
   if (_skinViewer) {
+    stop3DEnchantGlintLoop();
     try { _skinViewer.dispose(); } catch (e) { }
     _skinViewer = null;
   }
@@ -6541,18 +7058,17 @@ function renderPlayerDetailView(data) {
     detailHeartsContainer.title = hpTitle;
   }
 
-  // 10 Pilons de nourriture (Faim max: 20) - Rendu fidèle au HUD Minecraft (aligné à droite, décroissance de gauche à droite)
+  // 10 Pilons de nourriture (Faim max: 20) — Sens gauche -> droite cohérent avec les contrôles - / +
   if (detailFoodContainer) {
     const food = Math.max(0, Math.min(20, Math.round(data.foodLevel !== undefined ? data.foodLevel : 20)));
     let foodHtml = '';
-    // Dans le HUD Minecraft officiel, le pilon 9 (à gauche) représente 19-20, le pilon 0 (à droite) représente 1-2
-    for (let s = 9; s >= 0; s--) {
-      const fullVal = (s + 1) * 2;
+    for (let i = 0; i < 10; i++) {
+      const fullVal = (i + 1) * 2;
       const halfVal = fullVal - 1;
       if (food >= fullVal) {
         foodHtml += `<img class="mc-food-img" src="/assets/minecraft/gui/food_full.png" alt="Pilon plein" title="${food}/20 Faim" />`;
       } else if (food >= halfVal) {
-        foodHtml += `<img class="mc-food-img" src="/assets/minecraft/gui/food_half.png" alt="Demi-pilon" title="${food}/20 Faim" />`;
+        foodHtml += `<img class="mc-food-img mc-food-half-ltr" src="/assets/minecraft/gui/food_half.png" alt="Demi-pilon" title="${food}/20 Faim" />`;
       } else {
         foodHtml += `<img class="mc-food-img" src="/assets/minecraft/gui/food_empty.png" alt="Pilon vide" title="${food}/20 Faim" />`;
       }
@@ -6561,9 +7077,21 @@ function renderPlayerDetailView(data) {
     detailFoodContainer.title = `${food}/20 Faim`;
   }
 
-  // Contrôles Joueur (Toggles)
-  updatePlayerToggle(toggleWhitelist, data.isWhitelisted);
-  updatePlayerToggle(toggleBanned, data.isBanned);
+  // Contrôles Joueur : Whitelist (grisée/désactivée si white-list=false), Ban morphable, Opérateur
+  const wlEnabled = Boolean(data.whitelistEnabled);
+  updatePlayerToggle(toggleWhitelist, wlEnabled && data.isWhitelisted);
+  if (toggleWhitelist) {
+    toggleWhitelist.disabled = !wlEnabled;
+    toggleWhitelist.title = wlEnabled
+      ? 'Activer / Désactiver la liste blanche pour ce joueur'
+      : 'Liste blanche désactivée dans server.properties (white-list=false)';
+  }
+  if (controlRowWhitelist) {
+    controlRowWhitelist.classList.toggle('control-row-disabled', !wlEnabled);
+    controlRowWhitelist.title = wlEnabled ? '' : 'Activez la liste blanche dans server.properties pour gérer cet accès';
+  }
+
+  syncDetailBanControlUI(Boolean(data.isBanned));
   updatePlayerToggle(toggleOp, data.isOp);
 
   // Inventaire (avec mise en évidence du slot sélectionné dans la hotbar)
@@ -6670,6 +7198,93 @@ function setBoxUV(geometry, u, v, width, height, depth, texWidth = 64, texHeight
 
 const _armorTextureCache = new Map();
 const _item3dTextureCache = new Map();
+let _enchant3dAnimEntries = [];
+let _enchant3dAnimTimer = null;
+
+function stop3DEnchantGlintLoop() {
+  if (_enchant3dAnimTimer) {
+    clearInterval(_enchant3dAnimTimer);
+    _enchant3dAnimTimer = null;
+  }
+  for (const entry of _enchant3dAnimEntries) {
+    try {
+      if (entry.glintTex && entry.glintTex.dispose) entry.glintTex.dispose();
+    } catch (_) { }
+  }
+  _enchant3dAnimEntries = [];
+}
+
+function drawEnchantedCanvasFrame(ctx, baseCanvas, w, h, phase) {
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.clearRect(0, 0, w, h);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(baseCanvas, 0, 0, w, h);
+
+  // Masquage strict sur les pixels opaques de l'équipement (comme Minecraft en jeu)
+  ctx.save();
+  ctx.globalCompositeOperation = 'source-atop';
+  const span = Math.max(w, h) * 1.4;
+  const shift = (phase % 1) * span * 2 - span;
+  const grad = ctx.createLinearGradient(shift, 0, shift + span, span);
+  grad.addColorStop(0.0, 'rgba(139, 92, 246, 0.14)');
+  grad.addColorStop(0.32, 'rgba(168, 85, 247, 0.44)');
+  grad.addColorStop(0.50, 'rgba(233, 213, 255, 0.68)');
+  grad.addColorStop(0.68, 'rgba(168, 85, 247, 0.44)');
+  grad.addColorStop(1.0, 'rgba(139, 92, 246, 0.14)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+  ctx.restore();
+}
+
+function createAnimatedEnchantTexture(baseTexture, materialRef = null) {
+  const srcCanvas = baseTexture && baseTexture.image;
+  if (!srcCanvas) return baseTexture;
+  const w = baseTexture.texWidth || srcCanvas.width || 16;
+  const h = baseTexture.texHeight || srcCanvas.height || 16;
+
+  const animCanvas = document.createElement('canvas');
+  animCanvas.width = w;
+  animCanvas.height = h;
+  const ctx = animCanvas.getContext('2d');
+  drawEnchantedCanvasFrame(ctx, srcCanvas, w, h, 0);
+
+  const glintTex = new skinview3d.CanvasTexture(animCanvas);
+  glintTex.magFilter = 1003; // NearestFilter
+  glintTex.minFilter = 1003; // NearestFilter
+  glintTex.needsUpdate = true;
+  glintTex.texWidth = w;
+  glintTex.texHeight = h;
+
+  _enchant3dAnimEntries.push({
+    ctx,
+    baseCanvas: srcCanvas,
+    w,
+    h,
+    glintTex,
+    materialRef
+  });
+
+  if (!_enchant3dAnimTimer) {
+    _enchant3dAnimTimer = setInterval(() => {
+      if (_enchant3dAnimEntries.length === 0) {
+        stop3DEnchantGlintLoop();
+        return;
+      }
+      const now = performance.now() / 1000;
+      const phase = (now * 0.42) % 1;
+      const pulse = 0.24 + 0.14 * Math.sin(now * 2.8);
+      for (const entry of _enchant3dAnimEntries) {
+        drawEnchantedCanvasFrame(entry.ctx, entry.baseCanvas, entry.w, entry.h, phase);
+        entry.glintTex.needsUpdate = true;
+        if (entry.materialRef && entry.materialRef.emissive) {
+          entry.materialRef.emissiveIntensity = pulse;
+        }
+      }
+    }, 65);
+  }
+
+  return glintTex;
+}
 
 function loadHtmlImage(url) {
   return new Promise((resolve) => {
@@ -6805,15 +7420,16 @@ function createArmorMaterial(texture, isEnchanted) {
     alphaTest: 0.1,
     depthWrite: true,
     side: 2, // DoubleSide
-    roughness: 1.0,
-    metalness: 0.0,
+    roughness: 0.92,
+    metalness: 0.05,
     polygonOffset: true,
     polygonOffsetFactor: -1,
     polygonOffsetUnits: -1
   });
   if (isEnchanted) {
-    mat.emissive.setHex(0x6b21a8); // Lueur violette d'enchantement
-    mat.emissiveIntensity = 0.45;
+    mat.map = createAnimatedEnchantTexture(texture, mat);
+    mat.emissive.setHex(0x9333ea); // Lueur violette animée d'enchantement
+    mat.emissiveIntensity = 0.3;
   }
   return mat;
 }
@@ -6892,7 +7508,7 @@ async function initOrUpdate3DPlayer(playerName, inventory, playerUuid = null, se
         canvas: player3dCanvas,
         width: 162,
         height: 218,
-        zoom: 0.78,
+        zoom: 0.72,
         fov: 48,
         enableControls: false,
         renderPaused: false
@@ -6903,10 +7519,10 @@ async function initOrUpdate3DPlayer(playerName, inventory, playerUuid = null, se
       _skinViewer.background = null;
       _skinViewer.renderer.setClearColor(0x000000, 0);
 
-      // Caméra cadrée sur le joueur entier (casque, bottes, armes et élytres 100% visibles)
+      // Caméra cadrée sur le joueur entier (casque, bottes, armes 3D et élytres 100% visibles)
       _skinViewer.camera.rotation.set(0, 0, 0);
       _skinViewer.fov = 48;
-      _skinViewer.zoom = 0.78;
+      _skinViewer.zoom = 0.72;
 
       // Animation idle Minecraft (respiration)
       _skinViewer.animation = new skinview3d.IdleAnimation();
@@ -6975,6 +7591,7 @@ const VANILLA_MOB_HEAD_IDS = new Set([
 ]);
 
 function dispose3DEquipment(viewer) {
+  stop3DEnchantGlintLoop();
   if (!viewer) return;
   if (viewer.playerObject && viewer.playerObject.skin) {
     if (viewer.playerObject.skin.rightArm) viewer.playerObject.skin.rightArm.rotation.x = 0;
@@ -7167,11 +7784,13 @@ async function _apply3DArmor(viewer, inventoryOrSlots, selectedSlot = 0) {
       if (isStale()) return;
       if (wingTex) {
         const elytraObj = viewer.playerObject.elytra;
-        elytraObj.map = wingTex;
+        elytraObj.map = chest.isEnchanted
+          ? createAnimatedEnchantTexture(wingTex, elytraObj.material || null)
+          : wingTex;
         if (elytraObj.material && elytraObj.material.emissive) {
           if (chest.isEnchanted) {
-            elytraObj.material.emissive.setHex(0x6b21a8);
-            elytraObj.material.emissiveIntensity = 0.45;
+            elytraObj.material.emissive.setHex(0x9333ea);
+            elytraObj.material.emissiveIntensity = 0.3;
           } else {
             elytraObj.material.emissive.setHex(0x000000);
             elytraObj.material.emissiveIntensity = 0;
@@ -7319,19 +7938,103 @@ async function _apply3DArmor(viewer, inventoryOrSlots, selectedSlot = 0) {
     return /(?:^|_)(tnt|stone|cobblestone|deepslate|dirt|grass_block|planks|log|wood|sand|gravel|glass|obsidian|bedrock|netherrack|end_stone|wool|concrete|terracotta|bricks|brick|ore|block|leaves|ice|snow_block|pumpkin|melon|furnace|crafting_table|chest|barrel|bookshelf|anvil|beacon|sponge|prismarine|quartz_block|hay_block|target|jukebox|note_block|dispenser|dropper|piston|observer|shulker_box)(?:$|_)/.test(base);
   };
 
-  // Corrige les UVs de la face arrière (-z) d'une BoxGeometry pour qu'elle soit 100% alignée
-  // pixel pour pixel avec la face avant (+z) — élimine totalement l'effet "X croisé"
-  const createAlignedItemSlabGeo = (w, h, d = 0.35) => {
-    const geo = new BoxGeometry(w, h, d);
-    const uv = geo.attributes.uv;
-    if (uv && uv.array && uv.array.length >= 48) {
-      // Face 5 (-z) : indices 40..47 -> inverser u (1 - u) pour correspondre exactement à Face 4 (+z)
-      uv.array[40] = 1; uv.array[41] = 1;
-      uv.array[42] = 0; uv.array[43] = 1;
-      uv.array[44] = 1; uv.array[45] = 0;
-      uv.array[46] = 0; uv.array[47] = 0;
-      uv.needsUpdate = true;
+  // Extrusion voxel 3D authentique (comme ItemModelGenerator de Minecraft) :
+  // Construit une géométrie unique contenant la face avant (+Z), la face arrière (-Z) et
+  // toutes les tranches latérales solides (+X, -X, +Y, -Y) pour chaque pixel opaque de l'outil/objet
+  const createExtrudedPixelItemGeo = (srcCanvas, size, depth) => {
+    const geo = new BoxGeometry(size, size, depth);
+    if (!srcCanvas) return geo;
+
+    const rawW = srcCanvas.width || 16;
+    const rawH = srcCanvas.height || 16;
+    const w = Math.min(32, Math.max(1, rawW));
+    const h = Math.min(32, Math.max(1, rawH));
+
+    const sampleCanvas = document.createElement('canvas');
+    sampleCanvas.width = w;
+    sampleCanvas.height = h;
+    const sCtx = sampleCanvas.getContext('2d', { willReadFrequently: true });
+    sCtx.imageSmoothingEnabled = false;
+    sCtx.drawImage(srcCanvas, 0, 0, w, h);
+    const data = sCtx.getImageData(0, 0, w, h).data;
+
+    const isOpaque = (px, py) => {
+      if (px < 0 || py < 0 || px >= w || py >= h) return false;
+      return data[(py * w + px) * 4 + 3] >= 96;
+    };
+
+    const positions = [];
+    const normals = [];
+    const uvs = [];
+    const indices = [];
+    let vCount = 0;
+
+    const cellW = size / w;
+    const cellH = size / h;
+    const halfW = size / 2;
+    const halfH = size / 2;
+    const halfD = depth / 2;
+
+    const pushQuad = (p0, p1, p2, p3, nx, ny, nz, u0, v0, u1, v1) => {
+      positions.push(...p0, ...p1, ...p2, ...p3);
+      normals.push(nx, ny, nz, nx, ny, nz, nx, ny, nz, nx, ny, nz);
+      uvs.push(u0, v0, u1, v0, u1, v1, u0, v1);
+      indices.push(vCount, vCount + 1, vCount + 2, vCount, vCount + 2, vCount + 3);
+      vCount += 4;
+    };
+
+    const epsU = 0.001 / w;
+    const epsV = 0.001 / h;
+
+    for (let py = 0; py < h; py++) {
+      for (let px = 0; px < w; px++) {
+        if (!isOpaque(px, py)) continue;
+
+        const x0 = -halfW + px * cellW;
+        const x1 = x0 + cellW;
+        const y1 = halfH - py * cellH;
+        const y0 = y1 - cellH;
+
+        const u0 = px / w + epsU;
+        const u1 = (px + 1) / w - epsU;
+        const v1 = 1 - py / h - epsV;
+        const v0 = 1 - (py + 1) / h + epsV;
+        const uMid = (px + 0.5) / w;
+        const vMid = 1 - (py + 0.5) / h;
+
+        // Face avant (+Z)
+        pushQuad([x0, y0, halfD], [x1, y0, halfD], [x1, y1, halfD], [x0, y1, halfD], 0, 0, 1, u0, v0, u1, v1);
+        // Face arrière (-Z)
+        pushQuad([x1, y0, -halfD], [x0, y0, -halfD], [x0, y1, -halfD], [x1, y1, -halfD], 0, 0, -1, u1, v0, u0, v1);
+
+        // Tranche droite (+X)
+        if (!isOpaque(px + 1, py)) {
+          pushQuad([x1, y0, halfD], [x1, y0, -halfD], [x1, y1, -halfD], [x1, y1, halfD], 1, 0, 0, uMid, vMid, uMid, vMid);
+        }
+        // Tranche gauche (-X)
+        if (!isOpaque(px - 1, py)) {
+          pushQuad([x0, y0, -halfD], [x0, y0, halfD], [x0, y1, halfD], [x0, y1, -halfD], -1, 0, 0, uMid, vMid, uMid, vMid);
+        }
+        // Tranche haute (+Y)
+        if (!isOpaque(px, py - 1)) {
+          pushQuad([x0, y1, halfD], [x1, y1, halfD], [x1, y1, -halfD], [x0, y1, -halfD], 0, 1, 0, uMid, vMid, uMid, vMid);
+        }
+        // Tranche basse (-Y)
+        if (!isOpaque(px, py + 1)) {
+          pushQuad([x0, y0, -halfD], [x1, y0, -halfD], [x1, y0, halfD], [x0, y0, halfD], 0, -1, 0, uMid, vMid, uMid, vMid);
+        }
+      }
     }
+
+    if (vCount === 0) return geo;
+
+    const BufferAttribute = geo.attributes.position.constructor;
+    geo.clearGroups();
+    geo.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3));
+    geo.setAttribute('normal', new BufferAttribute(new Float32Array(normals), 3));
+    geo.setAttribute('uv', new BufferAttribute(new Float32Array(uvs), 2));
+    geo.setIndex(indices);
+    geo.computeBoundingSphere();
     return geo;
   };
 
@@ -7411,49 +8114,37 @@ async function _apply3DArmor(viewer, inventoryOrSlots, selectedSlot = 0) {
     const tex = await loadPixelCanvasTexture(itemUrl);
     if (isStale() || !tex) return;
 
-    // FrontSide uniquement + face arrière UV-alignée -> zéro croisement en "X" à travers la transparence
-    const faceMat = new skinview3d.MeshStandardMaterial({
+    const itemMat = new skinview3d.MeshStandardMaterial({
       map: tex,
       transparent: true,
       alphaTest: 0.1,
       depthWrite: true,
-      side: 0, // FrontSide
-      roughness: 1.0,
-      metalness: 0.0
+      side: 0, // FrontSide sur géométrie voxel 3D fermée
+      roughness: 0.88,
+      metalness: 0.06
     });
     if (item.isEnchanted) {
-      faceMat.emissive.setHex(0x6b21a8);
-      faceMat.emissiveIntensity = 0.45;
+      itemMat.map = createAnimatedEnchantTexture(tex, itemMat);
+      itemMat.emissive.setHex(0x9333ea);
+      itemMat.emissiveIntensity = 0.32;
     }
-    const invisibleEdgeMat = new skinview3d.MeshStandardMaterial({
-      transparent: true,
-      opacity: 0,
-      depthWrite: false
-    });
-    const slabMaterials = [
-      invisibleEdgeMat,
-      invisibleEdgeMat,
-      invisibleEdgeMat,
-      invisibleEdgeMat,
-      faceMat,
-      faceMat
-    ];
 
     const isTool = isHandheldToolOrWeapon(itemIdLower);
-    const slabSize = isTool ? 8.0 : 5.6;
-    const slabGeo = createAlignedItemSlabGeo(slabSize, slabSize, 0.35);
-    const itemMesh = new Mesh(slabGeo, slabMaterials);
+    // Proportions fidèles à la 3e personne Minecraft (item/handheld scale 0.85 => ~13.4 unités, épaisseur 1 voxel)
+    const itemSize = isTool ? 13.4 : 7.4;
+    const itemDepth = isTool ? 0.9 : 0.62;
+    const itemGeo = createExtrudedPixelItemGeo(tex.image, itemSize, itemDepth);
+    const itemMesh = new Mesh(itemGeo, itemMat);
     itemMesh.rotation.order = 'YXZ';
 
     if (isTool) {
-      // Orientation 3e personne Minecraft : manche ancré au centre du poing (y=-5.0, z=+1.0),
-      // lame/tête projetée proprement vers l'avant (+Z) sans toucher l'avant-bras
-      itemMesh.position.set(isOffhand ? 0.3 : -0.3, -3.4, 5.2);
-      itemMesh.rotation.set(0, isOffhand ? -1.45 : -1.68, -0.42);
+      // Manche solidement ancré dans le poing (y=-5.0, z=+0.5), lame/tête projetée vers l'avant (+Z) à vraie échelle
+      itemMesh.position.set(isOffhand ? 0.35 : -0.35, -2.0, 6.2);
+      itemMesh.rotation.set(0, isOffhand ? -1.48 : -1.65, -0.44);
     } else {
-      // Objet générique (perle, nourriture, potion, clé, objet moddé) tenu devant le poing face à la caméra
-      itemMesh.position.set(isOffhand ? 0.35 : -0.35, -4.6, 3.3);
-      itemMesh.rotation.set(-0.18, isOffhand ? 0.38 : -0.38, 0);
+      // Objet générique (perle, nourriture, potion, totem, clé) extrudé en 3D tenu devant le poing
+      itemMesh.position.set(isOffhand ? 0.45 : -0.45, -4.4, 3.8);
+      itemMesh.rotation.set(-0.22, isOffhand ? 0.42 : -0.42, 0);
     }
 
     itemMesh.renderOrder = 3;
@@ -7585,8 +8276,9 @@ function renderPlayerInventory(items, targetWorldId = null, selectedSlot = null)
     const fallbackSvg = `/assets/minecraft/gui/unknown.svg`;
 
     const isEnch = !!it.isEnchanted;
-    const enchantClass = isEnch ? ' enchanted' : '';
-    const enchantSparkle = isEnch ? `<span class="enchant-sparkle"><svg width="9" height="9" viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 15 9 22 12 15 15 12 22 9 15 2 12 9 9 12 2"/></svg></span>` : '';
+    const safeMaskUrl = itemUrl.replace(/'/g, "%27");
+    const enchantWrapAttr = isEnch ? ` style="--item-mask: url('${safeMaskUrl}');"` : '';
+    const enchantGlintLayer = isEnch ? `<span class="slot-enchant-glint" aria-hidden="true"></span>` : '';
 
     // Barre de durabilité Minecraft
     let durabilityBarHtml = '';
@@ -7601,12 +8293,14 @@ function renderPlayerInventory(items, targetWorldId = null, selectedSlot = null)
     }
 
     return `
-      <img class="slot-item-img${enchantClass}"
-           src="${itemUrl}" 
-           alt="${escapeHtml(displayName)}" 
-           loading="lazy"
-           onerror="if(this.src !== '${fallbackSvg}'){ this.src='${fallbackSvg}'; }" />
-      ${enchantSparkle}
+      <span class="slot-item-wrap${isEnch ? ' enchanted' : ''}"${enchantWrapAttr}>
+        <img class="slot-item-img"
+             src="${itemUrl}" 
+             alt="${escapeHtml(displayName)}" 
+             loading="lazy"
+             onerror="if(this.src !== '${fallbackSvg}'){ this.src='${fallbackSvg}'; const g=this.parentElement&&this.parentElement.querySelector('.slot-enchant-glint'); if(g) g.style.display='none'; }" />
+        ${enchantGlintLayer}
+      </span>
       ${countBadge}
       ${durabilityBarHtml}
     `;
@@ -7829,16 +8523,106 @@ if (detailGameModeSelect) {
   });
 }
 
-// Câblage des toggles (Whitelist, Ban, Op)
+function resetDetailBanMorph() {
+  _isDetailBanMorphOpen = false;
+  if (detailBanMorphBar) detailBanMorphBar.style.display = 'none';
+  if (detailBanDefaultView) detailBanDefaultView.style.display = 'flex';
+  if (detailBanReasonInput) detailBanReasonInput.value = '';
+  if (btnDetailBanConfirm) {
+    clearTimeout(btnDetailBanConfirm._confirmTimer);
+    btnDetailBanConfirm.removeAttribute('data-confirming');
+    btnDetailBanConfirm.classList.remove('confirming-danger');
+    btnDetailBanConfirm.textContent = 'Bannir';
+    btnDetailBanConfirm._origHtml = 'Bannir';
+  }
+}
+
+function syncDetailBanControlUI(isBanned) {
+  if (isBanned) {
+    resetDetailBanMorph();
+    if (btnDetailBanStart) btnDetailBanStart.style.display = 'none';
+    if (btnDetailUnban) btnDetailUnban.style.display = 'inline-flex';
+  } else {
+    if (btnDetailUnban) btnDetailUnban.style.display = 'none';
+    if (_isDetailBanMorphOpen) {
+      if (detailBanDefaultView) detailBanDefaultView.style.display = 'none';
+      if (detailBanMorphBar) detailBanMorphBar.style.display = 'flex';
+    } else {
+      if (detailBanDefaultView) detailBanDefaultView.style.display = 'flex';
+      if (detailBanMorphBar) detailBanMorphBar.style.display = 'none';
+      if (btnDetailBanStart) btnDetailBanStart.style.display = 'inline-flex';
+    }
+  }
+}
+
+// Câblage des contrôles (Whitelist, Ban morphable, Op)
 if (toggleWhitelist) {
   toggleWhitelist.addEventListener('click', () => {
+    if (toggleWhitelist.disabled || !currentPlayerDetailData?.whitelistEnabled) {
+      showToast('La liste blanche est désactivée dans server.properties.', 'warning');
+      return;
+    }
     executePlayerManagementAction('toggleControl', { type: 'whitelist' });
   });
 }
 
-if (toggleBanned) {
-  toggleBanned.addEventListener('click', () => {
-    executePlayerManagementAction('toggleControl', { type: 'bannedPlayers' });
+if (btnDetailBanStart) {
+  btnDetailBanStart.addEventListener('click', () => {
+    _isDetailBanMorphOpen = true;
+    if (detailBanDefaultView) detailBanDefaultView.style.display = 'none';
+    if (detailBanMorphBar) detailBanMorphBar.style.display = 'flex';
+    if (btnDetailBanConfirm) {
+      clearTimeout(btnDetailBanConfirm._confirmTimer);
+      btnDetailBanConfirm.removeAttribute('data-confirming');
+      btnDetailBanConfirm.classList.remove('confirming-danger');
+      btnDetailBanConfirm.textContent = 'Bannir';
+      btnDetailBanConfirm._origHtml = 'Bannir';
+    }
+    if (detailBanReasonInput) {
+      detailBanReasonInput.value = '';
+      detailBanReasonInput.focus();
+    }
+  });
+}
+
+if (btnDetailBanCancel) {
+  btnDetailBanCancel.addEventListener('click', () => {
+    resetDetailBanMorph();
+  });
+}
+
+if (detailBanReasonInput) {
+  detailBanReasonInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      resetDetailBanMorph();
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (btnDetailBanConfirm) btnDetailBanConfirm.click();
+    }
+  });
+}
+
+if (btnDetailBanConfirm) {
+  btnDetailBanConfirm.addEventListener('click', () => {
+    const reason = (detailBanReasonInput?.value || '').trim();
+    requireDoubleClickConfirm(btnDetailBanConfirm, 'Confirmer ?', async () => {
+      try {
+        await executePlayerManagementAction('ban', { reason });
+        resetDetailBanMorph();
+      } catch (_) { }
+    });
+  });
+}
+
+if (btnDetailUnban) {
+  btnDetailUnban.addEventListener('click', () => {
+    requireDoubleClickConfirm(btnDetailUnban, 'Confirmer ?', async () => {
+      try {
+        await executePlayerManagementAction('unban');
+      } catch (_) { }
+    });
   });
 }
 

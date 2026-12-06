@@ -1230,21 +1230,18 @@ if not defined JAVA_EXEC set "JAVA_EXEC=java"`;
       this.detectedVersion = verMatch[1];
     }
 
-    // 2. Détection de statut "Done" / Prêt à recevoir les joueurs
+    // 2. Détection stricte de statut "Done" / Prêt à recevoir les joueurs
+    // Ne jamais déclencher sur des mots génériques comme "started" ou "listening on" émis tôt par Forge/NeoForge/Fabric
     const lower = cleanLine.toLowerCase();
     const isDoneLog = lower.includes('done (') ||
                       lower.includes('done!') ||
                       lower.includes('done [') ||
                       lower.includes('for help, type') ||
-                      lower.includes('rcon running') ||
-                      lower.includes('dedicated server permissions') ||
-                      lower.includes('started') ||
-                      lower.includes('listening on');
+                      lower.includes('rcon running');
 
-    if (isDoneLog || this.status === 'STARTING') {
-      if (isDoneLog) {
-        this.triggerServerReady(wid);
-      }
+    this._lastLogAt = Date.now();
+    if (isDoneLog && this.status === 'STARTING') {
+      this.triggerServerReady(wid);
     }
 
     // 3. Détection de joueurs rejoignant / quittant (Compatible Vanilla, Paper/Spigot, Forge, NeoForge, Fabric)
@@ -1915,11 +1912,14 @@ if not defined JAVA_EXEC set "JAVA_EXEC=java"`;
       this.appendLog(`[Tunnel] Erreur: ${err.message}`, worldId);
     });
 
-    // Sondage actif TCP du port local Minecraft pour confirmer RUNNING immédiatement dès que le port écoute
+    // Filet de sécurité discret pour les serveurs atypiques n'émettant pas "Done (" :
+    // Ne se déclenche qu'après >= 45s de démarrage ET >= 6s sans nouveau log, afin de ne jamais marquer RUNNING pendant le chargement des mods/chunks
     if (this.portCheckInterval) {
       clearInterval(this.portCheckInterval);
       this.portCheckInterval = null;
     }
+    this._lastLogAt = Date.now();
+    const launchStartedAt = Date.now();
     const net = require('net');
     this.portCheckInterval = setInterval(() => {
       if (this.status !== 'STARTING') {
@@ -1927,6 +1927,10 @@ if not defined JAVA_EXEC set "JAVA_EXEC=java"`;
         this.portCheckInterval = null;
         return;
       }
+      const elapsedSinceStart = Date.now() - launchStartedAt;
+      const silenceMs = Date.now() - (this._lastLogAt || launchStartedAt);
+      if (elapsedSinceStart < 45000 || silenceMs < 6000) return;
+
       const sock = new net.Socket();
       sock.setTimeout(400);
       sock.on('connect', () => {
@@ -1936,7 +1940,7 @@ if not defined JAVA_EXEC set "JAVA_EXEC=java"`;
       sock.on('error', () => { sock.destroy(); });
       sock.on('timeout', () => { sock.destroy(); });
       sock.connect(serverPort, '127.0.0.1');
-    }, 1000);
+    }, 2000);
 
     // 2. Déterminer la commande de lancement du serveur Minecraft
     let execFile = null;
@@ -1950,11 +1954,17 @@ if not defined JAVA_EXEC set "JAVA_EXEC=java"`;
 
     let checkContent = '';
     try {
+      if (fs.existsSync(path.join(worldPath, 'version.txt'))) {
+        checkContent += fs.readFileSync(path.join(worldPath, 'version.txt'), 'utf8') + '\n';
+      }
+      if (fs.existsSync(path.join(worldPath, 'loader.txt'))) {
+        checkContent += fs.readFileSync(path.join(worldPath, 'loader.txt'), 'utf8') + '\n';
+      }
       if (fs.existsSync(path.join(worldPath, 'server.properties'))) {
-        checkContent += fs.readFileSync(path.join(worldPath, 'server.properties'), 'utf8');
+        checkContent += fs.readFileSync(path.join(worldPath, 'server.properties'), 'utf8') + '\n';
       }
       if (fs.existsSync(runShPath)) {
-        checkContent += fs.readFileSync(runShPath, 'utf8');
+        checkContent += fs.readFileSync(runShPath, 'utf8') + '\n';
       }
     } catch (e) {}
 
@@ -3101,7 +3111,7 @@ if not defined JAVA_EXEC set "JAVA_EXEC=java"`;
 
         const effectiveVersion = version || detectedMcVersion || '1.21.1';
         const effectiveLoader = loader || detectedLoader || 'fabric';
-        const effectiveLoaderVersion = loaderVersion || (effectiveLoader === detectedLoader ? detectedLoaderVersion : null);
+        const effectiveLoaderVersion = loaderVersion || ((effectiveLoader === detectedLoader && effectiveVersion === detectedMcVersion) ? detectedLoaderVersion : null);
 
         // Garantir le binaire Java exact pour la version Minecraft cible avant d'exécuter l'installeur Forge/NeoForge/Quilt
         const installerJavaInfo = (effectiveVersion !== targetVer)
@@ -3481,12 +3491,15 @@ if not defined JAVA_EXEC set "JAVA_EXEC=java"
       });
     }
 
-    // Fichiers playerdata
+    // Fichiers playerdata & statut white-list dans server.properties
     let levelName = 'world';
+    let whitelistEnabled = false;
     const propsPath = path.join(worldPath, 'server.properties');
     if (fs.existsSync(propsPath)) {
-      const match = fs.readFileSync(propsPath, 'utf8').match(/^level-name\s*=\s*(.+)$/m);
+      const propsContent = fs.readFileSync(propsPath, 'utf8');
+      const match = propsContent.match(/^level-name\s*=\s*(.+)$/m);
       if (match && match[1]) levelName = match[1].trim();
+      whitelistEnabled = /^white-list\s*=\s*true\b/im.test(propsContent);
     }
     const worldDataFolder = this.getWorldDataFolder(worldPath);
     const candidatePlayerDirs = [
@@ -3577,6 +3590,7 @@ if not defined JAVA_EXEC set "JAVA_EXEC=java"
 
     return {
       worldId,
+      whitelistEnabled,
       players,
       ops,
       whitelist,
@@ -3621,7 +3635,7 @@ if not defined JAVA_EXEC set "JAVA_EXEC=java"
   /**
    * Ajoute un joueur ou une IP à une liste
    */
-  async addPlayer(worldId, listType, nameOrIp, reason = '') {
+  async addPlayer(worldId, listType, nameOrIp, reason = '', explicitUuid = null) {
     const worldPath = path.join(this.gamesDir, worldId);
     if (!fs.existsSync(worldPath)) {
       throw new Error(`Monde introuvable: ${worldId}`);
@@ -3636,12 +3650,28 @@ if not defined JAVA_EXEC set "JAVA_EXEC=java"
       return (c === 'x' ? r : (r & 0x3 | 0x8)).toString(16);
     });
 
+    const resolveKnownUuid = () => {
+      if (explicitUuid && String(explicitUuid).includes('-')) return String(explicitUuid).trim();
+      const uc = this.readJsonFile(worldPath, 'usercache.json', []);
+      if (Array.isArray(uc)) {
+        const hit = uc.find(u => u && u.name && u.name.toLowerCase() === target.toLowerCase() && u.uuid);
+        if (hit) return hit.uuid;
+      }
+      const unc = this.readJsonFile(worldPath, 'usernamecache.json', {});
+      if (unc && typeof unc === 'object' && !Array.isArray(unc)) {
+        for (const [uid, nm] of Object.entries(unc)) {
+          if (typeof nm === 'string' && nm.toLowerCase() === target.toLowerCase()) return uid;
+        }
+      }
+      return fakeUuid();
+    };
+
     if (listType === 'ops') {
       const ops = this.readJsonFile(worldPath, 'ops.json', []);
       const existing = ops.find(o => o.name && o.name.toLowerCase() === target.toLowerCase());
       if (!existing) {
         ops.push({
-          uuid: fakeUuid(),
+          uuid: resolveKnownUuid(),
           name: target,
           level: 4,
           bypassesPlayerLimit: false
@@ -3657,7 +3687,7 @@ if not defined JAVA_EXEC set "JAVA_EXEC=java"
       const existing = wl.find(w => w.name && w.name.toLowerCase() === target.toLowerCase());
       if (!existing) {
         wl.push({
-          uuid: fakeUuid(),
+          uuid: resolveKnownUuid(),
           name: target
         });
         this.writeJsonFile(worldPath, 'whitelist.json', wl);
@@ -3674,7 +3704,7 @@ if not defined JAVA_EXEC set "JAVA_EXEC=java"
       const existing = bans.find(b => b.name && b.name.toLowerCase() === target.toLowerCase());
       if (!existing) {
         bans.push({
-          uuid: fakeUuid(),
+          uuid: resolveKnownUuid(),
           name: target,
           created: new Date().toISOString(),
           source: 'Server Manager',

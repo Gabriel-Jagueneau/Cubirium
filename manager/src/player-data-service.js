@@ -276,12 +276,15 @@ class PlayerDataService {
       await new Promise(r => setTimeout(r, 40));
     }
 
-    // Lire le nom du dossier du monde (level-name)
+    // Lire le nom du dossier du monde (level-name) et statut white-list
     let levelName = 'world';
+    let whitelistEnabled = false;
     const propsPath = path.join(worldPath, 'server.properties');
     if (fs.existsSync(propsPath)) {
-      const match = fs.readFileSync(propsPath, 'utf8').match(/^level-name\s*=\s*(.+)$/m);
+      const propsContent = fs.readFileSync(propsPath, 'utf8');
+      const match = propsContent.match(/^level-name\s*=\s*(.+)$/m);
       if (match && match[1]) levelName = match[1].trim();
+      whitelistEnabled = /^white-list\s*=\s*true\b/im.test(propsContent);
     }
 
     // Données NBT de base
@@ -685,6 +688,7 @@ class PlayerDataService {
       isOnline,
       isOp,
       isWhitelisted,
+      whitelistEnabled,
       isBanned,
       gameMode,
       health,
@@ -920,13 +924,39 @@ class PlayerDataService {
         return { success: true, message: `${target} téléporté vers ${dest}.` };
       }
 
+      case 'ban': {
+        const reason = typeof value === 'string' ? value.trim() : (value && value.reason ? String(value.reason).trim() : '');
+        await minecraftService.addPlayer(worldId, 'bannedPlayers', target, reason);
+        return {
+          success: true,
+          control: 'bannedPlayers',
+          state: true,
+          message: reason ? `${target} a été banni (${reason}).` : `${target} a été banni.`
+        };
+      }
+
+      case 'unban':
+      case 'pardon': {
+        await minecraftService.removePlayer(worldId, 'bannedPlayers', target);
+        return {
+          success: true,
+          control: 'bannedPlayers',
+          state: false,
+          message: `${target} a été pardonné.`
+        };
+      }
+
       case 'toggleControl': {
         const control = typeof value === 'string' ? value : (value?.control || value?.type);
         const normalizedControl = (control === 'ban' || control === 'banned') ? 'bannedPlayers' : (control === 'op' ? 'ops' : control);
         let desiredState = value?.state;
 
+        const details = await this.getPlayerDetails(worldId, target, minecraftService);
+        if (normalizedControl === 'whitelist' && !details.whitelistEnabled) {
+          throw new Error('La liste blanche est désactivée dans server.properties.');
+        }
+
         if (desiredState === undefined) {
-          const details = await this.getPlayerDetails(worldId, target, minecraftService);
           if (normalizedControl === 'whitelist') desiredState = !details.isWhitelisted;
           else if (normalizedControl === 'bannedPlayers') desiredState = !details.isBanned;
           else if (normalizedControl === 'ops') desiredState = !details.isOp;
@@ -934,7 +964,8 @@ class PlayerDataService {
         }
 
         if (desiredState) {
-          await minecraftService.addPlayer(worldId, normalizedControl, target);
+          const reason = (value && value.reason) ? String(value.reason).trim() : '';
+          await minecraftService.addPlayer(worldId, normalizedControl, target, reason);
         } else {
           await minecraftService.removePlayer(worldId, normalizedControl, target);
         }

@@ -1383,17 +1383,126 @@ if ($res -eq [System.Windows.Forms.DialogResult]::OK) {
       return sendJson(res, 200, data);
     }
 
+    if (pathname === '/api/players/search-mojang' && method === 'GET') {
+      const rawQuery = (parsedUrl.searchParams.get('q') || '').trim();
+      const worldId = parsedUrl.searchParams.get('worldId') || '';
+      if (!rawQuery) {
+        return sendJson(res, 200, { results: [], exactFound: false });
+      }
+      if (!global.__mojangLookupCache) global.__mojangLookupCache = new Map();
+      const formatDashedUuid = (rawId) => {
+        const clean = String(rawId || '').replace(/-/g, '');
+        if (clean.length !== 32) return rawId || '';
+        return `${clean.slice(0, 8)}-${clean.slice(8, 12)}-${clean.slice(12, 16)}-${clean.slice(16, 20)}-${clean.slice(20)}`;
+      };
+      const fetchMojangProfile = (username) => new Promise((resolve) => {
+        if (!/^[a-zA-Z0-9_]{1,16}$/.test(username)) return resolve(null);
+        const key = username.toLowerCase();
+        const cached = global.__mojangLookupCache.get(key);
+        if (cached && (Date.now() - cached.ts) < 5 * 60 * 1000) {
+          return resolve(cached.profile);
+        }
+        const tryEndpoint = (hostname, apiPath, onFail) => {
+          const reqOpts = {
+            hostname,
+            path: apiPath,
+            method: 'GET',
+            headers: { 'User-Agent': 'Cubirium/1.6', 'Accept': 'application/json' },
+            timeout: 3500
+          };
+          const mReq = https.request(reqOpts, (mRes) => {
+            let body = '';
+            mRes.on('data', c => { body += c; });
+            mRes.on('end', () => {
+              if (mRes.statusCode === 200) {
+                try {
+                  const parsed = JSON.parse(body);
+                  if (parsed && parsed.name && parsed.id) {
+                    const prof = { name: parsed.name, uuid: formatDashedUuid(parsed.id), source: 'mojang' };
+                    global.__mojangLookupCache.set(key, { ts: Date.now(), profile: prof });
+                    global.__mojangLookupCache.set(prof.name.toLowerCase(), { ts: Date.now(), profile: prof });
+                    return resolve(prof);
+                  }
+                } catch (_) {}
+              } else if (mRes.statusCode === 204 || mRes.statusCode === 404) {
+                global.__mojangLookupCache.set(key, { ts: Date.now(), profile: null });
+                return resolve(null);
+              }
+              if (onFail) return onFail();
+              resolve(null);
+            });
+          });
+          mReq.on('error', () => (onFail ? onFail() : resolve(null)));
+          mReq.on('timeout', () => { mReq.destroy(); if (onFail) onFail(); else resolve(null); });
+          mReq.end();
+        };
+        tryEndpoint(
+          'api.minecraftservices.com',
+          `/minecraft/profile/lookup/name/${encodeURIComponent(username)}`,
+          () => tryEndpoint('api.mojang.com', `/users/profiles/minecraft/${encodeURIComponent(username)}`, null)
+        );
+      });
+
+      try {
+        const resultsMap = new Map();
+        const exactProf = await fetchMojangProfile(rawQuery);
+        if (exactProf) {
+          resultsMap.set(exactProf.name.toLowerCase(), exactProf);
+        }
+
+        // Compléter avec les profils Mojang mis en cache correspondants à la saisie
+        const qLower = rawQuery.toLowerCase();
+        for (const [, entry] of global.__mojangLookupCache.entries()) {
+          if (entry && entry.profile && entry.profile.name && entry.profile.name.toLowerCase().includes(qLower)) {
+            const k = entry.profile.name.toLowerCase();
+            if (!resultsMap.has(k)) resultsMap.set(k, entry.profile);
+          }
+        }
+
+        // Compléter également avec les joueurs connus du monde (déjà vérifiés sur ce serveur)
+        if (worldId) {
+          try {
+            const pData = await minecraftService.getPlayersData(worldId);
+            for (const p of (pData.players || [])) {
+              const pName = p.name || p;
+              if (pName && pName.toLowerCase().includes(qLower)) {
+                const k = pName.toLowerCase();
+                if (!resultsMap.has(k)) {
+                  resultsMap.set(k, { name: pName, uuid: p.uuid || '', source: 'local' });
+                }
+              }
+            }
+          } catch (_) {}
+        }
+
+        return sendJson(res, 200, {
+          results: Array.from(resultsMap.values()),
+          exactFound: Boolean(exactProf)
+        });
+      } catch (err) {
+        return sendJson(res, 200, { results: [], exactFound: false });
+      }
+    }
+
     if (pathname === '/api/players/add' && method === 'POST') {
-      const { worldId, list, name, reason } = await parseBody(req);
+      const body = await parseBody(req);
+      const worldId = body.worldId;
+      const list = body.list || body.listType;
+      const name = body.name || body.nameOrIp || body.identifier;
+      const reason = body.reason || '';
+      const uuid = body.uuid || null;
       if (!worldId || !list || !name) {
         return sendJson(res, 400, { error: 'Paramètres manquants (worldId, list, name).' });
       }
-      const data = await minecraftService.addPlayer(worldId, list, name, reason);
+      const data = await minecraftService.addPlayer(worldId, list, name, reason, uuid);
       return sendJson(res, 200, data);
     }
 
     if (pathname === '/api/players/remove' && method === 'POST') {
-      const { worldId, list, name } = await parseBody(req);
+      const body = await parseBody(req);
+      const worldId = body.worldId;
+      const list = body.list || body.listType;
+      const name = body.name || body.identifier || body.nameOrIp;
       if (!worldId || !list || !name) {
         return sendJson(res, 400, { error: 'Paramètres manquants (worldId, list, name).' });
       }

@@ -289,10 +289,13 @@ body {
 
 .panel-create-bar {
   position: absolute;
-  top: 12px;
+  top: 4px;
   left: 0;
   right: 0;
-  padding: 0 14px;
+  padding: 8px 10px 12px 12px;
+  overflow-y: auto;
+  overflow-y: overlay;
+  scrollbar-gutter: stable;
   background: transparent;
   pointer-events: none;
   z-index: 25;
@@ -873,7 +876,7 @@ body {
 .tunnel-share-pill {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   height: 38px;
   flex-shrink: 0;
   white-space: nowrap;
@@ -883,7 +886,7 @@ body {
   -webkit-backdrop-filter: blur(20px) saturate(180%);
   border: 1px solid var(--border-color);
   border-radius: var(--radius-pill);
-  padding: 0 6px 0 16px;
+  padding: 0 6px 0 14px;
   cursor: pointer;
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
   transition: all 0.2s ease;
@@ -922,20 +925,19 @@ body {
 }
 
 .btn-copy-tunnel {
-  height: 24px;
+  width: 26px;
+  height: 26px;
   background: rgba(255, 255, 255, 0.08);
   border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: var(--radius-pill);
-  color: var(--text-main);
-  font-size: 0.72rem;
-  font-weight: 600;
-  padding: 0 10px;
+  border-radius: 50%;
+  color: var(--text-muted);
+  padding: 0;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
   transition: all 0.15s ease;
-  white-space: nowrap;
   line-height: 1;
 }
 
@@ -943,6 +945,12 @@ body {
   background: rgba(255, 255, 255, 0.16);
   border-color: rgba(255, 255, 255, 0.24);
   color: #ffffff;
+}
+
+.btn-copy-tunnel.copied {
+  background: rgba(16, 185, 129, 0.2);
+  border-color: rgba(16, 185, 129, 0.45);
+  color: #34d399;
 }
 
 .tunnel-pulse-dot.reconnecting {
@@ -1676,9 +1684,58 @@ body {
 }
 
 .btn-downloading-java .spinner-icon-inline,
-.btn-downloading-java-header .spinner-icon-inline {
+.btn-downloading-java-header .spinner-icon-inline,
+.btn-starting-world .spinner-icon-inline,
+.btn-stopping-world .spinner-icon-inline,
+.btn-starting-header .spinner-icon-inline {
   animation: spin 1s linear infinite;
   flex-shrink: 0;
+}
+
+.btn-starting-world,
+.btn-stopping-world {
+  flex: 1;
+  width: 100%;
+  background: rgba(245, 158, 11, 0.16);
+  color: #fbbf24;
+  border: 1px solid rgba(245, 158, 11, 0.42);
+  font-size: 0.82rem;
+  font-weight: 700;
+  padding: 8px 12px;
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  box-shadow: 0 2px 10px rgba(245, 158, 11, 0.16);
+}
+
+.btn-starting-world:hover {
+  background: rgba(239, 68, 68, 0.22);
+  border-color: rgba(239, 68, 68, 0.5);
+  color: #fca5a5;
+}
+
+.btn-stopping-world {
+  cursor: not-allowed;
+  opacity: 0.85;
+}
+
+#btnStopActiveServer.btn-starting-header {
+  background: rgba(245, 158, 11, 0.18) !important;
+  color: #fbbf24 !important;
+  border: 1px solid rgba(245, 158, 11, 0.45) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 7px !important;
+}
+
+#btnStopActiveServer.btn-starting-header:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.24) !important;
+  border-color: rgba(239, 68, 68, 0.55) !important;
+  color: #fca5a5 !important;
 }
 
 .btn-downloading-java-header {
@@ -1724,28 +1781,62 @@ body {
   cursor: not-allowed;
 }
 
+.btn-group-corrupted {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  flex: 1;
+}
+
 .btn-corrupted {
   flex: 1;
-  background: rgba(239, 68, 68, 0.18);
-  color: #f87171;
-  border: 1px solid rgba(239, 68, 68, 0.45);
-  font-size: 0.82rem;
+  background: rgba(239, 68, 68, 0.16);
+  color: #fca5a5;
+  border: 1px solid rgba(239, 68, 68, 0.4);
+  font-size: 0.8rem;
   font-weight: 700;
-  padding: 8px 14px;
+  padding: 8px 10px;
   border-radius: var(--radius-pill);
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  transition: transform 0.15s, background 0.15s, border-color 0.15s;
-  box-shadow: 0 2px 10px rgba(239, 68, 68, 0.15);
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+  box-shadow: 0 2px 10px rgba(239, 68, 68, 0.14);
 }
 
 .btn-corrupted:hover {
-  background: rgba(239, 68, 68, 0.3);
+  background: rgba(239, 68, 68, 0.28);
   border-color: #f87171;
-  box-shadow: 0 4px 14px rgba(239, 68, 68, 0.25);
+  color: #ffffff;
+}
+
+.btn-corrupted-repair {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  border-radius: var(--radius-pill);
+  background: rgba(245, 158, 11, 0.16);
+  color: #fbbf24;
+  border: 1px solid rgba(245, 158, 11, 0.4);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.btn-corrupted-repair:hover:not(:disabled) {
+  background: rgba(245, 158, 11, 0.3);
+  border-color: #fbbf24;
+  color: #ffffff;
+}
+
+.btn-corrupted-repair:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
 }
 
 /* In-App Update Modals */
@@ -3792,6 +3883,172 @@ select option {
   background: rgba(99, 102, 241, 0.08);
 }
 
+.players-tab.tab-disabled {
+  opacity: 0.42;
+  color: var(--text-dim);
+  cursor: not-allowed;
+  filter: grayscale(0.6);
+}
+
+.players-tab.tab-disabled:hover {
+  color: var(--text-dim);
+  background: transparent;
+}
+
+.players-search-container {
+  position: relative;
+  width: 100%;
+  z-index: 20;
+}
+
+.players-search-spinner {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid rgba(148, 163, 184, 0.25);
+  border-top-color: var(--accent-indigo);
+  animation: spin 0.7s linear infinite;
+  flex-shrink: 0;
+}
+
+.players-search-dropdown {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  max-height: 245px;
+  overflow-y: auto;
+  overflow-y: overlay;
+  background: rgba(15, 21, 34, 0.98);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 10px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+  padding: 5px;
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  z-index: 40;
+}
+
+.players-search-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+
+.players-search-item:hover,
+.players-search-item.active {
+  background: rgba(99, 102, 241, 0.2);
+}
+
+.search-item-avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
+  image-rendering: pixelated;
+  background: #1e293b;
+  flex-shrink: 0;
+}
+
+.search-item-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.search-item-name {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: #f8fafc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.search-item-uuid {
+  font-size: 0.68rem;
+  font-family: 'JetBrains Mono', monospace;
+  color: var(--text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.search-item-badges {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.search-badge {
+  font-size: 0.65rem;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-muted);
+}
+
+.search-badge.mojang {
+  background: rgba(16, 185, 129, 0.18);
+  color: #6ee7b7;
+}
+
+.search-badge.online {
+  background: rgba(16, 185, 129, 0.2);
+  color: #34d399;
+}
+
+.search-badge.op {
+  background: rgba(245, 158, 11, 0.2);
+  color: #fbbf24;
+}
+
+.search-badge.banned {
+  background: rgba(239, 68, 68, 0.2);
+  color: #fca5a5;
+}
+
+.search-badge.wl {
+  background: rgba(15, 118, 110, 0.35);
+  color: #5eead4;
+}
+
+.search-item-hint {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--text-dim);
+  flex-shrink: 0;
+}
+
+.players-search-item.active .search-item-hint {
+  color: #c7d2fe;
+}
+
+.players-search-empty {
+  padding: 14px 12px;
+  text-align: center;
+  font-size: 0.8rem;
+  color: var(--text-dim);
+}
+
+.btn-add-player.btn-ban-submit {
+  background: rgba(239, 68, 68, 0.2);
+  border: 1px solid rgba(239, 68, 68, 0.45);
+  color: #fca5a5;
+}
+
+.btn-add-player.btn-ban-submit:hover {
+  background: rgba(239, 68, 68, 0.34);
+  border-color: #ef4444;
+  color: #ffffff;
+}
+
 .tab-badge {
   font-size: 0.72rem;
   font-weight: 700;
@@ -4019,6 +4276,50 @@ select option {
   color: #fca5a5;
 }
 
+.btn-player-op {
+  border-color: rgba(245, 158, 11, 0.32);
+  color: #fcd34d;
+  background: rgba(245, 158, 11, 0.08);
+}
+
+.btn-player-op:hover {
+  background: rgba(245, 158, 11, 0.2);
+  border-color: rgba(245, 158, 11, 0.55);
+  color: #fef3c7;
+}
+
+.btn-player-op.is-op {
+  background: rgba(245, 158, 11, 0.16);
+  border-color: rgba(245, 158, 11, 0.45);
+  color: #fbbf24;
+}
+
+.btn-player-action.confirming-danger,
+.btn-add-player.confirming-danger {
+  background: #ef4444 !important;
+  border-color: #ef4444 !important;
+  color: #ffffff !important;
+  animation: pulseConfirm 1.5s infinite;
+}
+
+.btn-pardon-action {
+  border-color: rgba(16, 185, 129, 0.35);
+  color: #6ee7b7;
+  background: rgba(16, 185, 129, 0.1);
+}
+
+.btn-pardon-action:hover {
+  background: rgba(16, 185, 129, 0.22);
+  border-color: rgba(16, 185, 129, 0.55);
+  color: #ffffff;
+}
+
+.btn-pardon-action.confirming-danger {
+  background: #10b981 !important;
+  border-color: #10b981 !important;
+  color: #ffffff !important;
+}
+
 .btn-trash {
   width: 30px;
   height: 30px;
@@ -4150,10 +4451,10 @@ select option {
   background: rgba(99, 102, 241, 0.15);
   border: 1px solid rgba(99, 102, 241, 0.35);
   color: #a5b4fc;
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   font-weight: 600;
-  padding: 5px 12px;
-  border-radius: var(--radius-pill);
+  padding: 5px 11px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
   transition: all 0.2s ease;
 }
@@ -4440,21 +4741,22 @@ select option {
   letter-spacing: -0.01em;
 }
 
-/* XP Card — fidèle au HUD Minecraft (18 segments + chiffre vert fluo ombré) */
+/* XP Card — intégré au design Cubirium (surface lumineuse, émeraude vibrant, segments subtils) */
 .xp-card {
-  background: #1a2232;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 9px;
-  padding: 10px 12px;
+  background: linear-gradient(180deg, rgba(30, 41, 59, 0.85) 0%, rgba(24, 33, 50, 0.92) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  padding: 11px 13px;
   display: flex;
   flex-direction: column;
   gap: 10px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
 
 .xp-section {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 7px;
 }
 
 .xp-header-row {
@@ -4465,30 +4767,33 @@ select option {
 }
 
 .xp-title {
-  font-size: 0.76rem;
-  font-weight: 600;
-  color: var(--text-muted);
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #cbd5e1;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.05em;
 }
 
 .xp-level-label {
-  font-size: 0.84rem;
+  font-size: 0.78rem;
   font-weight: 700;
-  color: #80ff20;
+  color: #6ee7b7;
   font-family: 'JetBrains Mono', monospace;
-  text-shadow: 1px 1px 0 rgba(0, 0, 0, 0.85), 0 0 8px rgba(128, 255, 32, 0.25);
+  background: rgba(16, 185, 129, 0.16);
+  border: 1px solid rgba(52, 211, 153, 0.32);
+  padding: 2px 9px;
+  border-radius: var(--radius-pill);
   letter-spacing: 0.02em;
 }
 
 .xp-progress-bar {
   position: relative;
-  height: 10px;
-  background: #142214;
-  border-radius: 3px;
+  height: 11px;
+  background: rgba(51, 65, 85, 0.72);
+  border-radius: var(--radius-pill);
   overflow: hidden;
-  border: 1px solid rgba(128, 255, 32, 0.28);
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.55);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.35);
 }
 
 .xp-progress-bar::after {
@@ -4498,9 +4803,9 @@ select option {
   background-image: repeating-linear-gradient(
     to right,
     transparent 0,
-    transparent calc(5.555% - 1px),
-    rgba(0, 0, 0, 0.42) calc(5.555% - 1px),
-    rgba(0, 0, 0, 0.42) 5.555%
+    transparent calc(10% - 1px),
+    rgba(255, 255, 255, 0.14) calc(10% - 1px),
+    rgba(255, 255, 255, 0.14) 10%
   );
   pointer-events: none;
   z-index: 2;
@@ -4508,9 +4813,15 @@ select option {
 
 .xp-progress-fill {
   height: 100%;
-  background: linear-gradient(180deg, #a8ff45 0%, #6ce01e 55%, #46ad12 100%);
-  box-shadow: 0 0 8px rgba(128, 255, 32, 0.4);
+  border-radius: var(--radius-pill);
+  background: linear-gradient(90deg, #10b981 0%, #34d399 55%, #6ee7b7 100%);
+  box-shadow: 0 0 12px rgba(52, 211, 153, 0.48);
   transition: width 0.28s ease;
+}
+
+/* Demi-pilon orienté gauche -> droite pour correspondre aux boutons - et + */
+.mc-food-img.mc-food-half-ltr {
+  transform: scaleX(-1);
 }
 
 /* Player vitals layout — barres HUD Minecraft à gauche, skin 3D à droite */
@@ -4883,6 +5194,153 @@ select option {
   box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.5);
 }
 
+.player-toggle-switch:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+.control-row.control-row-disabled {
+  opacity: 0.46;
+  filter: grayscale(0.5);
+}
+
+.control-row.control-row-ban {
+  display: block;
+}
+
+.control-row-ban-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+}
+
+.detail-ban-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.btn-detail-ban-trigger {
+  background: rgba(239, 68, 68, 0.14);
+  border: 1px solid rgba(239, 68, 68, 0.36);
+  color: #fca5a5;
+  padding: 5px 12px;
+  border-radius: var(--radius-sm);
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.btn-detail-ban-trigger:hover {
+  background: rgba(239, 68, 68, 0.28);
+  border-color: #ef4444;
+  color: #ffffff;
+}
+
+.btn-detail-unban {
+  background: rgba(16, 185, 129, 0.14);
+  border: 1px solid rgba(16, 185, 129, 0.38);
+  color: #6ee7b7;
+  padding: 5px 12px;
+  border-radius: var(--radius-sm);
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  transition: all 0.15s ease;
+}
+
+.btn-detail-unban:hover {
+  background: rgba(16, 185, 129, 0.28);
+  border-color: #10b981;
+  color: #ffffff;
+}
+
+.btn-detail-unban.confirming-danger {
+  background: #10b981 !important;
+  border-color: #10b981 !important;
+  color: #ffffff !important;
+}
+
+.detail-ban-morph {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  animation: fadeIn 0.16s ease;
+}
+
+.detail-ban-reason-input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  background: rgba(15, 23, 42, 0.75);
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  border-radius: var(--radius-sm);
+  color: #f8fafc;
+  font-size: 0.78rem;
+  padding: 0 10px;
+  outline: none;
+  transition: border-color 0.15s ease;
+}
+
+.detail-ban-reason-input:focus {
+  border-color: #ef4444;
+}
+
+.btn-detail-ban-confirm {
+  height: 30px;
+  padding: 0 11px;
+  border-radius: var(--radius-sm);
+  background: rgba(239, 68, 68, 0.22);
+  border: 1px solid rgba(239, 68, 68, 0.48);
+  color: #fca5a5;
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: all 0.15s ease;
+}
+
+.btn-detail-ban-confirm:hover {
+  background: rgba(239, 68, 68, 0.36);
+  border-color: #ef4444;
+  color: #ffffff;
+}
+
+.btn-detail-ban-confirm.confirming-danger {
+  background: #ef4444 !important;
+  border-color: #ef4444 !important;
+  color: #ffffff !important;
+  animation: pulseConfirm 1.5s infinite;
+}
+
+.btn-detail-ban-cancel {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: all 0.15s ease;
+}
+
+.btn-detail-ban-cancel:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+}
+
 /* Minecraft Inventory View */
 .mc-inventory-view {
   display: grid;
@@ -4943,90 +5401,60 @@ select option {
   z-index: 4;
 }
 
-/* Objets enchantés (Animation Glint holographique Minecraft & bordure violette) */
-.mc-slot.has-enchanted {
-  border-color: #a855f7 !important;
-  background: radial-gradient(circle at center, rgba(168, 85, 247, 0.32) 0%, #2a3443 85%) !important;
-  box-shadow: inset 0 0 10px rgba(168, 85, 247, 0.5), 0 0 8px rgba(168, 85, 247, 0.45);
+/* Objets enchantés (2D) — fidèle à Minecraft en jeu : aucun contour néon ni étoile,
+   uniquement un reflet violet fluide masqué strictement sur les pixels de l'objet */
+.slot-item-wrap {
+  position: relative;
+  width: 76%;
+  height: 76%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
 }
 
-.mc-slot.has-enchanted.hotbar-selected {
-  border-color: rgba(255, 255, 255, 0.85) !important;
-  box-shadow: inset 0 0 10px rgba(168, 85, 247, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.55), 0 0 10px rgba(168, 85, 247, 0.55);
+.slot-item-wrap .slot-item-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  image-rendering: pixelated;
+  display: block;
 }
 
-.mc-slot.has-enchanted::after {
-  content: '';
+.slot-enchant-glint {
   position: absolute;
   inset: 0;
-  background: linear-gradient(135deg,
-      transparent 15%,
-      rgba(168, 85, 247, 0.4) 35%,
-      rgba(244, 114, 182, 0.75) 50%,
-      rgba(168, 85, 247, 0.4) 65%,
-      transparent 85%);
-  background-size: 250% 250%;
+  pointer-events: none;
+  background-image: repeating-linear-gradient(
+    125deg,
+    rgba(139, 92, 246, 0.14) 0%,
+    rgba(168, 85, 247, 0.42) 16%,
+    rgba(233, 213, 255, 0.62) 25%,
+    rgba(168, 85, 247, 0.42) 34%,
+    rgba(139, 92, 246, 0.14) 50%
+  );
+  background-size: 260% 260%;
   mix-blend-mode: screen;
-  pointer-events: none;
-  animation: mc-enchant-glint 1.8s ease-in-out infinite;
-  border-radius: 2px;
-  z-index: 6;
+  opacity: 0.72;
+  -webkit-mask-image: var(--item-mask);
+  mask-image: var(--item-mask);
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+  image-rendering: pixelated;
+  animation: mc-item-glint-scroll 2.8s linear infinite;
+  z-index: 3;
 }
 
-@keyframes mc-enchant-glint {
+@keyframes mc-item-glint-scroll {
   0% {
     background-position: 0% 0%;
-    opacity: 0.6;
   }
-
-  50% {
-    background-position: 100% 100%;
-    opacity: 1;
-  }
-
   100% {
-    background-position: 0% 0%;
-    opacity: 0.6;
-  }
-}
-
-.slot-item-img.enchanted {
-  filter: drop-shadow(0 0 5px #c084fc) drop-shadow(0 0 2px #a855f7);
-  animation: mc-item-pulse 1.8s ease-in-out infinite alternate;
-}
-
-@keyframes mc-item-pulse {
-  0% {
-    filter: drop-shadow(0 0 3px #a855f7) drop-shadow(0 0 1px #c084fc);
-  }
-
-  100% {
-    filter: drop-shadow(0 0 8px #e879f9) drop-shadow(0 0 3px #c084fc);
-  }
-}
-
-.mc-slot .enchant-sparkle {
-  position: absolute;
-  top: 1px;
-  left: 2px;
-  font-size: 0.75rem;
-  line-height: 1;
-  color: #f5d0fe;
-  text-shadow: 0 0 6px #a855f7, 0 0 2px #000;
-  pointer-events: none;
-  z-index: 8;
-  animation: pulse-sparkle 1.5s ease-in-out infinite alternate;
-}
-
-@keyframes pulse-sparkle {
-  0% {
-    transform: scale(0.9);
-    opacity: 0.75;
-  }
-
-  100% {
-    transform: scale(1.2);
-    opacity: 1;
+    background-position: 200% 200%;
   }
 }
 
@@ -8436,31 +8864,30 @@ button.btn-repair:disabled {
   box-sizing: border-box !important;
 }
 
-/* Mode corrompu : carte entièrement grisée avec un unique bouton pour ouvrir le dossier */
+/* Mode corrompu : carte visuellement grisée tout en conservant tous les outils (Dossier, Réparer, Paramètres, Gestion, Supprimer) */
 .world-card.corrupted {
-  opacity: 0.5 !important;
-  filter: grayscale(1) !important;
-  border-color: rgba(255, 255, 255, 0.05) !important;
-  transition: opacity 0.25s ease, filter 0.25s ease;
+  opacity: 0.72;
+  filter: saturate(0.28);
+  border-color: rgba(239, 68, 68, 0.22) !important;
+  transition: opacity 0.22s ease, filter 0.22s ease, border-color 0.22s ease;
   pointer-events: auto;
 }
 
 .world-card.corrupted:hover {
-  opacity: 0.7 !important;
-  filter: grayscale(0.7) !important;
+  opacity: 0.96;
+  filter: saturate(0.85);
+  border-color: rgba(239, 68, 68, 0.42) !important;
 }
 
-.world-card.corrupted .world-header-actions,
-.world-card.corrupted .world-actions .btn-card-action {
-  display: none !important;
+.world-card.corrupted .world-actions .btn-card-delete {
+  color: #fca5a5;
+  border-color: rgba(239, 68, 68, 0.3);
 }
 
-.world-card.corrupted .world-actions {
-  justify-content: stretch !important;
-}
-
-.world-card.corrupted .primary-action-container {
-  width: 100% !important;
+.world-card.corrupted .world-actions .btn-card-delete:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.22);
+  border-color: #ef4444;
+  color: #ffffff;
 }
 
 /* ==========================================================================
