@@ -285,6 +285,10 @@ function renderReleases(releases, container) {
   // S'il n'y a pas d'anciennes versions, pas besoin de bouton
   if (releases.length <= 1) return;
 
+  // Conteneur de portée pour le bouton sticky (sous la dernière version, jusqu'en bas des anciennes)
+  const olderScope = document.createElement("div");
+  olderScope.className = "changelog-older-scope";
+
   // Conteneur des anciennes versions (cachées par défaut)
   const olderContainer = document.createElement("div");
   olderContainer.className = "changelog-older-versions";
@@ -296,7 +300,7 @@ function renderReleases(releases, container) {
     olderContainer.appendChild(card);
   }
 
-  container.appendChild(olderContainer);
+  olderScope.appendChild(olderContainer);
 
   // Bouton pour afficher / masquer toutes les versions
   const toggleWrap = document.createElement("div");
@@ -319,6 +323,7 @@ function renderReleases(releases, container) {
     isExpanded = forceExpand !== null ? forceExpand : !isExpanded;
     olderContainer.hidden = !isExpanded;
     toggleBtn.classList.toggle("is-expanded", isExpanded);
+    toggleWrap.classList.toggle("is-expanded", isExpanded);
     const textSpan = toggleBtn.querySelector(".btn-toggle-text");
     if (textSpan) {
       textSpan.textContent = isExpanded ? "Masquer les anciennes versions" : "Montrer toutes les versions";
@@ -343,7 +348,8 @@ function renderReleases(releases, container) {
   });
 
   toggleWrap.appendChild(toggleBtn);
-  container.appendChild(toggleWrap);
+  olderScope.appendChild(toggleWrap);
+  container.appendChild(olderScope);
 
   // Clic sur le raccourci du footer "Toutes les versions" : déroule automatiquement
   document.querySelectorAll('a[href="#changelog"]').forEach((link) => {

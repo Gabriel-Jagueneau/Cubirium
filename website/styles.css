@@ -2094,10 +2094,33 @@ code {
   animation: fadeInCard 0.3s cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
+.changelog-older-scope {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}
+
 .changelog-toggle-wrap {
   display: flex;
   justify-content: center;
   padding-top: 12px;
+}
+
+.changelog-toggle-wrap.is-expanded {
+  position: sticky;
+  bottom: 24px;
+  z-index: 30;
+  padding: 4px 0;
+  pointer-events: none;
+}
+
+.changelog-toggle-wrap.is-expanded .btn--toggle-versions {
+  pointer-events: auto;
+  background: rgba(12, 14, 22, 0.78);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  border-color: rgba(255, 255, 255, 0.14);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
 }
 
 .btn--toggle-versions {
@@ -2111,16 +2134,15 @@ code {
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
 }
 
 .btn--toggle-versions:hover {
-  background: var(--bg-surface-hover);
+  background: rgba(24, 28, 42, 0.92);
   border-color: var(--border-strong);
   color: #ffffff;
-  transform: translateY(-1px);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
 }
 
 .btn--toggle-versions .icon-chevron {
