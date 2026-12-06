@@ -6462,12 +6462,11 @@ function renderPlayersList() {
                 </svg>
               </button>
             ` : ''}
-            <button type="button" class="btn-player-manage" onclick="openPlayerDetail('${safeNameJs}')">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <button type="button" class="btn-player-manage" title="Gérer le joueur" aria-label="Gérer le joueur" onclick="openPlayerDetail('${safeNameJs}')">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M12 20h9"></path>
                 <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
               </svg>
-              Gérer
             </button>
           </div>
         </div>
@@ -6496,12 +6495,11 @@ function renderPlayersList() {
                 <line x1="15" y1="9" x2="9" y2="15"></line>
               </svg>
             </button>
-            <button type="button" class="btn-player-manage" onclick="openPlayerDetail('${safeNameJs}')">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <button type="button" class="btn-player-manage" title="Gérer le joueur" aria-label="Gérer le joueur" onclick="openPlayerDetail('${safeNameJs}')">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M12 20h9"></path>
                 <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
               </svg>
-              Gérer
             </button>
           </div>
         </div>
@@ -6530,12 +6528,11 @@ function renderPlayersList() {
                 <line x1="23" y1="8" x2="18" y2="13"></line>
               </svg>
             </button>
-            <button type="button" class="btn-player-manage" onclick="openPlayerDetail('${safeNameJs}')">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <button type="button" class="btn-player-manage" title="Gérer le joueur" aria-label="Gérer le joueur" onclick="openPlayerDetail('${safeNameJs}')">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M12 20h9"></path>
                 <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
               </svg>
-              Gérer
             </button>
           </div>
         </div>
@@ -6564,12 +6561,11 @@ function renderPlayersList() {
                 <polyline points="17 11 19 13 23 9"></polyline>
               </svg>
             </button>
-            <button type="button" class="btn-player-manage" onclick="openPlayerDetail('${safeNameJs}')">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <button type="button" class="btn-player-manage" title="Gérer le joueur" aria-label="Gérer le joueur" onclick="openPlayerDetail('${safeNameJs}')">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M12 20h9"></path>
                 <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
               </svg>
-              Gérer
             </button>
           </div>
         </div>
