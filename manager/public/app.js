@@ -1693,13 +1693,37 @@ function buildTunnelContextMenu() {
 
 function closeTopVisibleModalFromContextMenu(modalBackdropEl) {
   if (!modalBackdropEl) return;
-  const closeBtn = modalBackdropEl.querySelector('.btn-close');
+  const closeBtn = modalBackdropEl.querySelector('.btn-close:not(.btn-refresh-modal)');
   if (closeBtn) {
     closeBtn.click();
   } else {
-    modalBackdropEl.style.display = 'none';
+    const cancelBtn = modalBackdropEl.querySelector('[id^="btnCancel"]');
+    if (cancelBtn) {
+      cancelBtn.click();
+    } else {
+      modalBackdropEl.style.display = 'none';
+    }
   }
 }
+
+let _modalBackdropMouseDownTarget = null;
+document.addEventListener('mousedown', (e) => {
+  _modalBackdropMouseDownTarget = e.target;
+});
+document.addEventListener('click', (e) => {
+  if (
+    e.target &&
+    e.target.classList &&
+    e.target.classList.contains('modal-backdrop') &&
+    _modalBackdropMouseDownTarget === e.target &&
+    e.target.id !== 'createProgressModal' &&
+    e.target.id !== 'welcomeModal' &&
+    e.target.style.display !== 'none'
+  ) {
+    closeTopVisibleModalFromContextMenu(e.target);
+  }
+  _modalBackdropMouseDownTarget = null;
+});
 
 function handleGlobalContextMenu(e) {
   const target = e.target;
