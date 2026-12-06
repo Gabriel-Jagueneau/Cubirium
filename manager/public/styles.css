@@ -2280,17 +2280,47 @@ body {
 /* Modal Dédié À propos & Cadre Légal — Identité visuelle cubirium.fr */
 .modal-card-about {
   position: relative;
-  max-width: 680px;
-  width: 92vw;
-  height: 440px;
-  max-height: 90vh;
+  width: 520px;
+  height: 520px;
+  max-width: 92vw;
+  max-height: 92vh;
   background: #090a0f;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: var(--radius-lg, 18px);
   box-shadow: 0 28px 80px rgba(0, 0, 0, 0.78), 0 0 48px -14px rgba(99, 102, 241, 0.22);
   display: flex;
   flex-direction: column;
   overflow: hidden;
+}
+
+body.about-standalone-window {
+  background: transparent !important;
+  overflow: hidden !important;
+}
+
+body.about-standalone-window > *:not(#aboutModal) {
+  display: none !important;
+}
+
+body.about-standalone-window #aboutModal {
+  display: flex !important;
+  position: fixed !important;
+  inset: 0 !important;
+  padding: 0 !important;
+  background: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  z-index: 9999 !important;
+}
+
+body.about-standalone-window .modal-card-about {
+  width: 100vw;
+  height: 100vh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border-radius: 18px;
+  box-shadow: none;
 }
 
 .about-close-floating {
@@ -2312,6 +2342,7 @@ body {
 }
 
 .about-modal-scroll {
+  position: relative;
   flex: 1;
   height: 100%;
   display: flex;
@@ -2322,9 +2353,10 @@ body {
 /* Hero immersif (scène Minecraft + lueur cosmique + dégradé signature) */
 .about-hero-stage {
   position: relative;
+  z-index: 1;
   flex: 1;
   min-height: 0;
-  padding: 36px 28px 24px;
+  padding: 36px 26px 14px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -2355,8 +2387,8 @@ body {
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(ellipse 56% 48% at 50% 45%, rgba(9, 10, 15, 0.34) 0%, rgba(9, 10, 15, 0.05) 62%, rgba(9, 10, 15, 0.16) 100%),
-    linear-gradient(to bottom, rgba(9, 10, 15, 0.04) 0%, rgba(9, 10, 15, 0.06) 74%, #090a0f 100%);
+    radial-gradient(ellipse 62% 52% at 50% 48%, rgba(9, 10, 15, 0.36) 0%, rgba(9, 10, 15, 0.08) 64%, rgba(9, 10, 15, 0.18) 100%),
+    linear-gradient(to bottom, rgba(9, 10, 15, 0.04) 0%, rgba(9, 10, 15, 0.14) 68%, rgba(9, 10, 15, 0.74) 100%);
 }
 
 .about-hero-bg-glow {
@@ -2526,13 +2558,15 @@ body {
 
 /* Liens légaux discrets vers le site web */
 .about-legal-links-bar {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-wrap: wrap;
   gap: 12px;
-  padding: 11px 20px 14px;
-  background: #090a0f;
+  padding: 10px 20px 18px;
+  background: transparent;
   flex-shrink: 0;
 }
 

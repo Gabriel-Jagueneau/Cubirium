@@ -571,7 +571,19 @@ const LEGAL_CONTENTS = {
   }
 };
 
-function openLegalModal(type) {
+const LEGAL_PATH_TO_TYPE = {
+  "/confidentialite": "privacy",
+  "/conditions": "terms",
+  "/mentions-legales": "notices"
+};
+
+const LEGAL_TYPE_TO_PATH = {
+  privacy: "/confidentialite",
+  terms: "/conditions",
+  notices: "/mentions-legales"
+};
+
+function openLegalModal(type, updateUrl = true) {
   const content = LEGAL_CONTENTS[type];
   if (!content) return;
   const overlay = document.getElementById("legalModalOverlay");
@@ -583,26 +595,40 @@ function openLegalModal(type) {
     overlay.style.display = "flex";
     document.body.style.overflow = "hidden";
   }
+  if (updateUrl && LEGAL_TYPE_TO_PATH[type] && window.location.pathname !== LEGAL_TYPE_TO_PATH[type]) {
+    window.history.pushState({ legal: type }, "", LEGAL_TYPE_TO_PATH[type]);
+  }
 }
 
-function closeLegalModal() {
+function closeLegalModal(updateUrl = true) {
   const overlay = document.getElementById("legalModalOverlay");
   if (overlay) {
     overlay.style.display = "none";
     document.body.style.overflow = "";
+  }
+  const cleanPath = window.location.pathname.replace(/\/+$/, "") || "/";
+  if (updateUrl && LEGAL_PATH_TO_TYPE[cleanPath]) {
+    window.history.pushState({}, "", "/");
   }
 }
 
 window.openLegalModal = openLegalModal;
 window.closeLegalModal = closeLegalModal;
 
-document.addEventListener("DOMContentLoaded", () => {
-  const params = new URLSearchParams(window.location.search);
-  const legal = params.get("legal");
-  if (legal && ["privacy", "terms", "notices"].includes(legal)) {
-    openLegalModal(legal);
+function syncLegalModalFromLocation() {
+  const cleanPath = window.location.pathname.replace(/\/+$/, "") || "/";
+  const legalFromPath = LEGAL_PATH_TO_TYPE[cleanPath];
+  const legalFromQuery = new URLSearchParams(window.location.search).get("legal");
+  const legalType = legalFromPath || (LEGAL_CONTENTS[legalFromQuery] ? legalFromQuery : null);
+  if (legalType) {
+    openLegalModal(legalType, false);
+  } else {
+    closeLegalModal(false);
   }
-});
+}
+
+document.addEventListener("DOMContentLoaded", syncLegalModalFromLocation);
+window.addEventListener("popstate", syncLegalModalFromLocation);
 
 // Fermeture avec la touche Escape
 document.addEventListener("keydown", (e) => {

@@ -1,9 +1,16 @@
 import Cocoa
 import WebKit
 
+class BorderlessAboutWindow: NSWindow {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { true }
+}
+
 class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMessageHandler, WKUIDelegate, WKNavigationDelegate {
     var window: NSWindow!
     var webView: WKWebView!
+    var aboutWindow: NSWindow?
+    var aboutWebView: WKWebView?
     var serverProcess: Process?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -48,6 +55,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMe
         config.userContentController.add(self, name: "chooseImportPath")
         config.userContentController.add(self, name: "chooseModsPath")
         config.userContentController.add(self, name: "openExternalUrl")
+        config.userContentController.add(self, name: "openAboutWindow")
+        config.userContentController.add(self, name: "closeAboutWindow")
         config.userContentController.add(self, name: "terminateApp")
         config.userContentController.add(self, name: "uninstallApp")
 
@@ -302,7 +311,57 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMe
     }
 
     @objc func openAbout() {
-        webView.evaluateJavaScript("window.openAboutModal && window.openAboutModal();", completionHandler: nil)
+        showAboutWindow()
+    }
+
+    func showAboutWindow() {
+        if let existing = aboutWindow {
+            existing.center()
+            existing.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            return
+        }
+
+        let size: CGFloat = 520
+        let rect = NSRect(x: 0, y: 0, width: size, height: size)
+        let win = BorderlessAboutWindow(
+            contentRect: rect,
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
+        win.isOpaque = false
+        win.backgroundColor = .clear
+        win.hasShadow = true
+        win.isMovableByWindowBackground = true
+        win.isReleasedWhenClosed = false
+        win.delegate = self
+        win.center()
+
+        let config = WKWebViewConfiguration()
+        config.userContentController.add(self, name: "openExternalUrl")
+        config.userContentController.add(self, name: "closeAboutWindow")
+
+        let wv = WKWebView(frame: win.contentView!.bounds, configuration: config)
+        wv.uiDelegate = self
+        wv.navigationDelegate = self
+        wv.autoresizingMask = [.width, .height]
+        wv.wantsLayer = true
+        wv.layer?.cornerRadius = 18
+        wv.layer?.masksToBounds = true
+        wv.setValue(false, forKey: "drawsBackground")
+        win.contentView?.addSubview(wv)
+
+        if let aboutUrl = URL(string: "http://localhost:4567/?view=about") {
+            wv.load(URLRequest(url: aboutUrl))
+        }
+
+        self.aboutWindow = win
+        self.aboutWebView = wv
+
+        win.makeKeyAndOrderFront(nil)
+        win.makeFirstResponder(wv)
+        NSApp.activate(ignoringOtherApps: true)
     }
 
     @objc func openSettings() {
@@ -366,6 +425,14 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMe
         } else if message.name == "openExternalUrl", let urlString = message.body as? String {
             if let url = URL(string: urlString) {
                 NSWorkspace.shared.open(url)
+            }
+        } else if message.name == "openAboutWindow" {
+            DispatchQueue.main.async {
+                self.showAboutWindow()
+            }
+        } else if message.name == "closeAboutWindow" {
+            DispatchQueue.main.async {
+                self.aboutWindow?.orderOut(nil)
             }
         } else if message.name == "terminateApp" {
             serverProcess?.terminate()
@@ -548,6 +615,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMe
     }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
+        if sender == aboutWindow {
+            sender.orderOut(nil)
+            return false
+        }
         serverProcess?.terminate()
         NSApp.terminate(nil)
         return true

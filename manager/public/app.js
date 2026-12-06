@@ -9945,18 +9945,32 @@ window.addEventListener('keydown', (e) => {
 });
 
 function openAboutModal() {
+  if (!window.location.search.includes('view=about') && window.webkit?.messageHandlers?.openAboutWindow) {
+    window.webkit.messageHandlers.openAboutWindow.postMessage(true);
+    return;
+  }
   const modal = document.getElementById('aboutModal');
   if (modal) {
     modal.style.display = 'flex';
-    requestAnimationFrame(() => {
-      switchLegalTab('privacy');
-    });
   }
 }
 
 function closeAboutModal() {
+  if (window.location.search.includes('view=about') && window.webkit?.messageHandlers?.closeAboutWindow) {
+    window.webkit.messageHandlers.closeAboutWindow.postMessage(true);
+    return;
+  }
   const modal = document.getElementById('aboutModal');
   if (modal) modal.style.display = 'none';
+}
+
+if (new URLSearchParams(window.location.search).get('view') === 'about') {
+  document.body.classList.add('about-standalone-window');
+  const aboutModalEl = document.getElementById('aboutModal');
+  if (aboutModalEl) aboutModalEl.style.display = 'flex';
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeAboutModal();
+  });
 }
 
 window.openAboutModal = openAboutModal;
