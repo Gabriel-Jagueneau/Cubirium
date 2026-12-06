@@ -6099,7 +6099,7 @@ function renderPlayerStatusBadges(name, item = {}, { isSearch = false, showOpLev
     tags.push(`<span class="${cls} offline">Hors ligne</span>`);
   }
   if (isOp) {
-    const opLabel = (showOpLevel && opLevel) ? `OP • N${opLevel}` : 'OP';
+    const opLabel = (showOpLevel && opLevel) ? `OP N${opLevel}` : 'OP';
     tags.push(`<span class="${cls} op">${opLabel}</span>`);
   }
   if (isBanned) {

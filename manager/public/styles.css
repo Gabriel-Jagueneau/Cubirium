@@ -3845,7 +3845,13 @@ select option {
 .players-modal {
   width: 800px;
   max-width: 95vw;
+  min-height: 540px;
   max-height: 85vh;
+  overflow: visible !important;
+}
+
+.players-modal .modal-header {
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
 }
 
 .players-tabs {
@@ -4082,7 +4088,8 @@ select option {
   flex-direction: column;
   gap: 16px;
   flex: 1;
-  overflow: hidden;
+  min-height: 0;
+  overflow: visible !important;
   scrollbar-gutter: auto;
 }
 
