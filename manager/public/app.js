@@ -7200,6 +7200,54 @@ const _armorTextureCache = new Map();
 const _item3dTextureCache = new Map();
 let _enchant3dAnimEntries = [];
 let _enchant3dAnimTimer = null;
+let _mcEnchantGlintTile = null;
+
+// Génère une tuile 64x64 mathématiquement 100% périodique (sans aucune coupure en X/Y)
+// reproduisant fidèlement la texture enchanted_glint_item.png / enchanted_glint_entity.png de Minecraft
+function getMinecraftEnchantGlintTile() {
+  if (_mcEnchantGlintTile) return _mcEnchantGlintTile;
+  const size = 64;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const imgData = ctx.createImageData(size, size);
+  const d = imgData.data;
+  const TAU = Math.PI * 2;
+
+  for (let y = 0; y < size; y++) {
+    const ny = y / size;
+    for (let x = 0; x < size; x++) {
+      const nx = x / size;
+      // Superposition d'ondes diagonales périodiques façon Minecraft (filaments violets croisés)
+      const w1 = Math.sin(TAU * (nx * 1 + ny * 1) + Math.sin(TAU * (nx * 2 - ny * 1)) * 0.65);
+      const w2 = Math.sin(TAU * (nx * 2 + ny * 1) + 1.3 + Math.cos(TAU * (nx * 1 + ny * 2)) * 0.5);
+      const w3 = Math.cos(TAU * (nx * 1 - ny * 2) + 0.7);
+      const combined = (w1 * 0.52 + w2 * 0.33 + w3 * 0.15 + 1) * 0.5; // 0..1
+      const ridge = Math.pow(Math.max(0, Math.min(1, combined)), 1.65);
+
+      const idx = (y * size + x) * 4;
+      // Palette violet-améthyste fidèle à Minecraft (jamais blanc délavé)
+      d[idx] = Math.round(92 + ridge * 116);      // R : 92..208
+      d[idx + 1] = Math.round(24 + ridge * 68);   // G : 24..92
+      d[idx + 2] = Math.round(168 + ridge * 87);  // B : 168..255
+      d[idx + 3] = Math.round(52 + ridge * 175);  // A : 52..227
+    }
+  }
+  ctx.putImageData(imgData, 0, 0);
+  _mcEnchantGlintTile = canvas;
+
+  // Exposer aussi la tuile en variable CSS pour l'inventaire 2D (100% cohérent 2D + 3D)
+  try {
+    document.documentElement.style.setProperty('--mc-enchant-glint-tex', `url("${canvas.toDataURL('image/png')}")`);
+  } catch (_) { }
+  return canvas;
+}
+
+// Pré-initialiser la texture d'enchantement pour le CSS 2D dès le chargement
+if (typeof document !== 'undefined') {
+  getMinecraftEnchantGlintTile();
+}
 
 function stop3DEnchantGlintLoop() {
   if (_enchant3dAnimTimer) {
@@ -7214,25 +7262,43 @@ function stop3DEnchantGlintLoop() {
   _enchant3dAnimEntries = [];
 }
 
-function drawEnchantedCanvasFrame(ctx, baseCanvas, w, h, phase) {
+function drawEnchantedCanvasFrame(ctx, baseCanvas, w, h, elapsedSec) {
   ctx.globalCompositeOperation = 'source-over';
   ctx.clearRect(0, 0, w, h);
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(baseCanvas, 0, 0, w, h);
 
-  // Masquage strict sur les pixels opaques de l'équipement (comme Minecraft en jeu)
+  // Masquage strict sur les pixels opaques avec double couche périodique infinie (zéro coupure)
+  const tile = getMinecraftEnchantGlintTile();
+  const pat = ctx.createPattern(tile, 'repeat');
+  if (!pat) return;
+
+  const tileSize = tile.width;
+  // Couche 1 : défilement diagonal principal continu
+  const off1X = ((elapsedSec * 14) % tileSize + tileSize) % tileSize;
+  const off1Y = ((elapsedSec * 14) % tileSize + tileSize) % tileSize;
+  // Couche 2 : contre-défilement légèrement décalé (fidèle aux 2 passes Minecraft)
+  const off2X = ((-elapsedSec * 9) % tileSize + tileSize) % tileSize;
+  const off2Y = ((elapsedSec * 11) % tileSize + tileSize) % tileSize;
+
   ctx.save();
   ctx.globalCompositeOperation = 'source-atop';
-  const span = Math.max(w, h) * 1.4;
-  const shift = (phase % 1) * span * 2 - span;
-  const grad = ctx.createLinearGradient(shift, 0, shift + span, span);
-  grad.addColorStop(0.0, 'rgba(139, 92, 246, 0.14)');
-  grad.addColorStop(0.32, 'rgba(168, 85, 247, 0.44)');
-  grad.addColorStop(0.50, 'rgba(233, 213, 255, 0.68)');
-  grad.addColorStop(0.68, 'rgba(168, 85, 247, 0.44)');
-  grad.addColorStop(1.0, 'rgba(139, 92, 246, 0.14)');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, w, h);
+  ctx.imageSmoothingEnabled = true;
+
+  ctx.save();
+  ctx.globalAlpha = 0.62;
+  ctx.translate(off1X, off1Y);
+  ctx.fillStyle = pat;
+  ctx.fillRect(-tileSize, -tileSize, w + tileSize * 2, h + tileSize * 2);
+  ctx.restore();
+
+  ctx.save();
+  ctx.globalAlpha = 0.36;
+  ctx.translate(off2X, off2Y);
+  ctx.fillStyle = pat;
+  ctx.fillRect(-tileSize, -tileSize, w + tileSize * 2, h + tileSize * 2);
+  ctx.restore();
+
   ctx.restore();
 }
 
@@ -7271,16 +7337,15 @@ function createAnimatedEnchantTexture(baseTexture, materialRef = null) {
         return;
       }
       const now = performance.now() / 1000;
-      const phase = (now * 0.42) % 1;
-      const pulse = 0.24 + 0.14 * Math.sin(now * 2.8);
+      const pulse = 0.24 + 0.1 * Math.sin(now * 2.1);
       for (const entry of _enchant3dAnimEntries) {
-        drawEnchantedCanvasFrame(entry.ctx, entry.baseCanvas, entry.w, entry.h, phase);
+        drawEnchantedCanvasFrame(entry.ctx, entry.baseCanvas, entry.w, entry.h, now);
         entry.glintTex.needsUpdate = true;
         if (entry.materialRef && entry.materialRef.emissive) {
           entry.materialRef.emissiveIntensity = pulse;
         }
       }
-    }, 65);
+    }, 55);
   }
 
   return glintTex;
