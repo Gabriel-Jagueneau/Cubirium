@@ -6439,22 +6439,28 @@ function renderPlayersList() {
           </div>
           <div class="player-actions">
             ${isOp ? `
-              <button type="button" class="btn-player-action btn-player-op is-op danger" title="Retirer les droits Opérateur (double-clic)" onclick="requireDoubleClickConfirm(this, 'Confirmer ?', () => quickPlayerCommand('deop', '${safeNameJs}'))">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <button type="button" class="btn-player-action btn-player-icon btn-player-op is-op danger" title="Retirer les droits Opérateur (double-clic)" aria-label="Retirer OP" onclick="requireDoubleClickConfirm(this, 'Confirmer ?', () => quickPlayerCommand('deop', '${safeNameJs}'))">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                  <line x1="9" y1="9" x2="15" y2="15"></line>
+                  <line x1="15" y1="9" x2="9" y2="15"></line>
                 </svg>
-                <span>Retirer OP</span>
               </button>
             ` : `
-              <button type="button" class="btn-player-action btn-player-op" title="Nommer Opérateur" onclick="quickPlayerCommand('op', '${safeNameJs}')">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <button type="button" class="btn-player-action btn-player-icon btn-player-op" title="Nommer Opérateur" aria-label="Nommer Opérateur" onclick="quickPlayerCommand('op', '${safeNameJs}')">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
                 </svg>
-                <span>Opérateur</span>
               </button>
             `}
             ${isOnline ? `
-              <button type="button" class="btn-player-action danger" title="Expulser du serveur (double-clic)" onclick="requireDoubleClickConfirm(this, 'Confirmer ?', () => quickKickAction('${safeNameJs}'))">Kick</button>
+              <button type="button" class="btn-player-action btn-player-icon danger" title="Expulser du serveur (double-clic)" aria-label="Expulser" onclick="requireDoubleClickConfirm(this, 'Confirmer ?', () => quickKickAction('${safeNameJs}'))">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+                  <polyline points="16 17 21 12 16 7"></polyline>
+                  <line x1="21" y1="12" x2="9" y2="12"></line>
+                </svg>
+              </button>
             ` : ''}
             <button type="button" class="btn-player-manage" onclick="openPlayerDetail('${safeNameJs}')">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -6490,13 +6496,12 @@ function renderPlayersList() {
               </svg>
               Gérer
             </button>
-            <button type="button" class="btn-player-action danger" title="Retirer des opérateurs (double-clic)" onclick="requireDoubleClickConfirm(this, 'Confirmer ?', () => removePlayerAction('ops', '${safeNameJs}'))">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <button type="button" class="btn-player-action btn-player-icon danger" title="Retirer des opérateurs (double-clic)" aria-label="Retirer OP" onclick="requireDoubleClickConfirm(this, 'Confirmer ?', () => removePlayerAction('ops', '${safeNameJs}'))">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
                 <line x1="9" y1="9" x2="15" y2="15"></line>
                 <line x1="15" y1="9" x2="9" y2="15"></line>
               </svg>
-              <span>Retirer OP</span>
             </button>
           </div>
         </div>
@@ -6524,14 +6529,13 @@ function renderPlayersList() {
               </svg>
               Gérer
             </button>
-            <button type="button" class="btn-player-action danger" title="Retirer de la liste blanche (double-clic)" onclick="requireDoubleClickConfirm(this, 'Confirmer ?', () => removePlayerAction('whitelist', '${safeNameJs}'))">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <button type="button" class="btn-player-action btn-player-icon danger" title="Retirer de la liste blanche (double-clic)" aria-label="Retirer de la liste blanche" onclick="requireDoubleClickConfirm(this, 'Confirmer ?', () => removePlayerAction('whitelist', '${safeNameJs}'))">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
                 <circle cx="8.5" cy="7" r="4"></circle>
                 <line x1="18" y1="8" x2="23" y2="13"></line>
                 <line x1="23" y1="8" x2="18" y2="13"></line>
               </svg>
-              <span>Retirer</span>
             </button>
           </div>
         </div>
@@ -6560,8 +6564,12 @@ function renderPlayersList() {
               </svg>
               Gérer
             </button>
-            <button type="button" class="btn-player-action btn-pardon-action" title="Pardonner ce joueur (double-clic)" onclick="requireDoubleClickConfirm(this, 'Confirmer ?', () => removePlayerAction('bannedPlayers', '${safeNameJs}'))">
-              Pardonner
+            <button type="button" class="btn-player-action btn-player-icon btn-pardon-action" title="Pardonner ce joueur (double-clic)" aria-label="Pardonner" onclick="requireDoubleClickConfirm(this, 'Confirmer ?', () => removePlayerAction('bannedPlayers', '${safeNameJs}'))">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                <circle cx="8.5" cy="7" r="4"></circle>
+                <polyline points="17 11 19 13 23 9"></polyline>
+              </svg>
             </button>
           </div>
         </div>

@@ -4267,6 +4267,18 @@ select option {
   transition: all 0.15s;
 }
 
+.btn-player-icon {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  justify-content: center;
+}
+
+.btn-player-icon.confirming-danger {
+  width: auto;
+  padding: 0 10px;
+}
+
 .btn-player-action:hover {
   background: rgba(255, 255, 255, 0.06);
   color: var(--text-main);
