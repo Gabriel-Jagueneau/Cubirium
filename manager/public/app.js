@@ -2627,10 +2627,44 @@ async function selectTerminalWorld(worldId) {
   }
 }
 
+function updateTunnelSharePillUI() {
+  const tunnelSharePill = document.getElementById('tunnelSharePill');
+  const tunnelShareIp = document.getElementById('tunnelShareIp');
+  const btnCopyTunnel = document.getElementById('btnCopyTunnel');
+
+  if (!tunnelSharePill || !tunnelShareIp) return;
+
+  if (tunnelAddress) {
+    tunnelSharePill.style.display = 'inline-flex';
+    const st = currentTunnelState ? currentTunnelState.status : 'STOPPED';
+
+    if (st === 'RUNNING') {
+      tunnelShareIp.textContent = tunnelAddress;
+      tunnelShareIp.title = `Adresse de connexion : ${tunnelAddress}`;
+    } else if (st === 'RECONNECTING' || st === 'STARTING') {
+      tunnelShareIp.textContent = `${tunnelAddress} (reconnexion...)`;
+      const relayName = (currentTunnelState && currentTunnelState.relay) || 'tunnel';
+      tunnelShareIp.title = `Reconnexion automatique au relais ${relayName} en cours...`;
+    } else if (st === 'ERROR') {
+      tunnelShareIp.textContent = tunnelAddress;
+      tunnelShareIp.title = `Adresse de connexion : ${tunnelAddress} (tunnel hors ligne)`;
+    } else {
+      tunnelShareIp.textContent = tunnelAddress;
+      tunnelShareIp.title = `Votre adresse serveur : ${tunnelAddress}`;
+    }
+    if (btnCopyTunnel) btnCopyTunnel.style.display = 'inline-flex';
+  } else {
+    tunnelSharePill.style.display = 'none';
+  }
+}
+
 function updateTerminalHeader() {
   if (terminalStatusTag) terminalStatusTag.style.display = 'none';
   if (playersOnlineBadge) playersOnlineBadge.style.display = 'none';
   const terminalTitlePill = document.getElementById('terminalTitlePill') || (activeWorldTitle && activeWorldTitle.closest('.hud-pill-title'));
+
+  // Toujours afficher la pilule d'IP dès le lancement de l'application (même avant de sélectionner un monde)
+  updateTunnelSharePillUI();
 
   if (!selectedTerminalWorldId) {
     if (terminalTitlePill) terminalTitlePill.style.display = 'none';
@@ -2713,44 +2747,6 @@ function updateTerminalHeader() {
       cmdInput.placeholder = `Le monde '${activeWorld}' tourne actuellement. '${selectedTerminalWorldId}' est éteint.`;
     } else {
       cmdInput.placeholder = `Ce monde est à l'arrêt. Cliquez sur 'Lancer ce monde' pour démarrer.`;
-    }
-  }
-
-  // Adresse IP de partage (accès réseau public)
-  const tunnelSharePill = document.getElementById('tunnelSharePill');
-  const tunnelShareIp = document.getElementById('tunnelShareIp');
-  const tunnelPulseDot = document.getElementById('tunnelPulseDot');
-  const btnCopyTunnel = document.getElementById('btnCopyTunnel');
-
-  if (tunnelSharePill && tunnelShareIp) {
-    if (tunnelAddress) {
-      tunnelSharePill.style.display = 'inline-flex';
-      const st = currentTunnelState ? currentTunnelState.status : 'STOPPED';
-
-      if (st === 'RUNNING') {
-        tunnelShareIp.textContent = tunnelAddress;
-        tunnelShareIp.title = `Adresse de connexion : ${tunnelAddress}`;
-        if (tunnelPulseDot) tunnelPulseDot.className = 'tunnel-pulse-dot';
-        if (btnCopyTunnel) btnCopyTunnel.style.display = 'inline-flex';
-      } else if (st === 'RECONNECTING' || st === 'STARTING') {
-        tunnelShareIp.textContent = `${tunnelAddress} (reconnexion...)`;
-        const relayName = (currentTunnelState && currentTunnelState.relay) || 'tunnel';
-        tunnelShareIp.title = `Reconnexion automatique au relais ${relayName} en cours...`;
-        if (tunnelPulseDot) tunnelPulseDot.className = 'tunnel-pulse-dot reconnecting';
-        if (btnCopyTunnel) btnCopyTunnel.style.display = 'inline-flex';
-      } else if (st === 'ERROR') {
-        tunnelShareIp.textContent = tunnelAddress;
-        tunnelShareIp.title = `Adresse de connexion : ${tunnelAddress} (tunnel hors ligne)`;
-        if (tunnelPulseDot) tunnelPulseDot.className = 'tunnel-pulse-dot error';
-        if (btnCopyTunnel) btnCopyTunnel.style.display = 'inline-flex';
-      } else {
-        tunnelShareIp.textContent = tunnelAddress;
-        tunnelShareIp.title = `Votre adresse serveur : ${tunnelAddress}`;
-        if (tunnelPulseDot) tunnelPulseDot.className = 'tunnel-pulse-dot offline';
-        if (btnCopyTunnel) btnCopyTunnel.style.display = 'inline-flex';
-      }
-    } else {
-      tunnelSharePill.style.display = 'none';
     }
   }
 }
