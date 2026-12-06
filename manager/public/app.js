@@ -9967,7 +9967,10 @@ function closeAboutModal() {
 if (new URLSearchParams(window.location.search).get('view') === 'about') {
   document.body.classList.add('about-standalone-window');
   const aboutModalEl = document.getElementById('aboutModal');
-  if (aboutModalEl) aboutModalEl.style.display = 'flex';
+  if (aboutModalEl) {
+    document.body.appendChild(aboutModalEl);
+    aboutModalEl.style.display = 'flex';
+  }
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') closeAboutModal();
   });
