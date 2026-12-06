@@ -596,6 +596,14 @@ function closeLegalModal() {
 window.openLegalModal = openLegalModal;
 window.closeLegalModal = closeLegalModal;
 
+document.addEventListener("DOMContentLoaded", () => {
+  const params = new URLSearchParams(window.location.search);
+  const legal = params.get("legal");
+  if (legal && ["privacy", "terms", "notices"].includes(legal)) {
+    openLegalModal(legal);
+  }
+});
+
 // Fermeture avec la touche Escape
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {

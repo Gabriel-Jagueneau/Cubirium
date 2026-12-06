@@ -2280,9 +2280,10 @@ body {
 /* Modal Dédié À propos & Cadre Légal — Identité visuelle cubirium.fr */
 .modal-card-about {
   position: relative;
-  max-width: 720px;
+  max-width: 680px;
   width: 92vw;
-  max-height: 92vh;
+  height: 440px;
+  max-height: 90vh;
   background: #090a0f;
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: var(--radius-lg, 18px);
@@ -2311,6 +2312,8 @@ body {
 }
 
 .about-modal-scroll {
+  flex: 1;
+  height: 100%;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -2319,8 +2322,9 @@ body {
 /* Hero immersif (scène Minecraft + lueur cosmique + dégradé signature) */
 .about-hero-stage {
   position: relative;
-  min-height: 355px;
-  padding: 44px 32px 34px;
+  flex: 1;
+  min-height: 0;
+  padding: 36px 28px 24px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -2476,19 +2480,19 @@ body {
   align-items: center;
   justify-content: center;
   flex-wrap: wrap;
-  gap: 11px;
-  margin-top: 24px;
+  gap: 8px;
+  margin-top: 20px;
 }
 
 .about-cta-btn {
-  height: 40px;
-  padding: 0 20px;
-  border-radius: 12px;
+  height: 31px;
+  padding: 0 13px;
+  border-radius: 9px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  font-size: 0.85rem;
+  gap: 6px;
+  font-size: 0.77rem;
   font-weight: 600;
   cursor: pointer;
   transition: background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, filter 0.18s ease;
@@ -2520,95 +2524,40 @@ body {
   border-color: rgba(255, 255, 255, 0.26);
 }
 
-/* Section Légale discrète sous le Hero */
-.about-body-section {
-  padding: 2px 24px 18px;
+/* Liens légaux discrets vers le site web */
+.about-legal-links-bar {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 8px;
-}
-
-.about-tabs-bar {
-  display: flex;
   justify-content: center;
-  width: 100%;
-}
-
-.about-legal-panes-wrapper {
-  width: 100%;
-  background: rgba(255, 255, 255, 0.018);
-  border: 1px solid rgba(255, 255, 255, 0.055);
-  border-radius: 12px;
-  padding: 11px 14px;
-}
-
-.legal-pane-heading {
-  color: rgba(241, 245, 249, 0.84);
-  font-size: 0.75rem;
-  margin: 0 0 2px 0;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-}
-
-.legal-pane-intro {
-  margin: 0 0 7px 0;
-  font-size: 0.71rem;
-  line-height: 1.42;
-  color: var(--text-dim);
-}
-
-.about-policy-grid {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.about-policy-item {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 4px 0;
-  border-top: 1px solid rgba(255, 255, 255, 0.04);
-}
-
-.about-policy-item:first-child {
-  border-top: none;
-  padding-top: 1px;
-}
-
-.about-policy-icon-minimal {
-  color: var(--text-dim);
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 11px 20px 14px;
+  background: #090a0f;
   flex-shrink: 0;
-  margin-top: 2px;
-  opacity: 0.75;
 }
 
-.about-policy-text {
-  font-size: 0.71rem;
-  line-height: 1.4;
-  color: rgba(148, 163, 184, 0.76);
-}
-
-.about-policy-text strong {
-  color: rgba(226, 232, 240, 0.86);
-  font-weight: 600;
-}
-
-.about-inline-link {
+.about-legal-link {
   background: none;
   border: none;
-  padding: 0;
-  color: #818cf8;
-  font-size: inherit;
-  font-weight: 600;
+  padding: 2px 4px;
+  color: var(--text-dim);
+  font-size: 0.74rem;
+  font-weight: 500;
   cursor: pointer;
-  text-decoration: underline;
-  text-underline-offset: 2px;
+  transition: color 0.15s ease;
 }
 
-.about-inline-link:hover {
-  color: #a5b4fc;
+.about-legal-link:hover {
+  color: #f8fafc;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.about-legal-sep {
+  width: 1px;
+  height: 10px;
+  background: rgba(255, 255, 255, 0.14);
+  flex-shrink: 0;
 }
 
 .settings-about-row {
