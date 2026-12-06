@@ -331,20 +331,16 @@ function renderReleases(releases, container) {
   };
 
   toggleBtn.addEventListener("click", () => {
-    if (isExpanded) {
-      // Si on replie et que l'utilisateur est descendu dans les versions, remonter doucement
-      const changelogSection = document.getElementById("changelog");
-      if (changelogSection) {
-        const nav = document.querySelector(".navbar");
-        const navHeight = nav ? nav.offsetHeight : 64;
-        const currentY = window.scrollY || window.pageYOffset || 0;
-        const targetPos = Math.max(0, changelogSection.getBoundingClientRect().top + currentY - navHeight - 16);
-        if (currentY > targetPos + 200) {
-          smoothScrollTo(targetPos);
-        }
+    const wasExpanded = isExpanded;
+    toggleOlderVersions();
+    if (wasExpanded) {
+      // Après fermeture, ajuste juste assez le scroll pour garder le bouton en bas de l'écran
+      const rect = toggleWrap.getBoundingClientRect();
+      const targetY = Math.max(0, window.scrollY + rect.bottom - window.innerHeight + 24);
+      if (window.scrollY > targetY) {
+        window.scrollTo({ top: targetY, behavior: "smooth" });
       }
     }
-    toggleOlderVersions();
   });
 
   toggleWrap.appendChild(toggleBtn);

@@ -2116,11 +2116,7 @@ code {
 
 .changelog-toggle-wrap.is-expanded .btn--toggle-versions {
   pointer-events: auto;
-  background: rgba(12, 14, 22, 0.78);
-  backdrop-filter: blur(18px) saturate(160%);
-  -webkit-backdrop-filter: blur(18px) saturate(160%);
-  border-color: rgba(255, 255, 255, 0.14);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.45);
 }
 
 .btn--toggle-versions {
