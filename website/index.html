@@ -85,16 +85,22 @@
   </header>
 
   <main>
-    <!-- Hero Section (Sans pill AI-generated) -->
+    <!-- Hero Section Plein Écran (100vh) avec paysage Minecraft -->
     <section class="hero" id="telecharger">
+      <div class="hero__bg" aria-hidden="true">
+        <img src="./hero-minecraft-bg.jpg" alt="" class="hero__bg-img">
+        <div class="hero__bg-overlay"></div>
+      </div>
+
       <div class="container hero__container">
+        <img src="./app-icon.png" alt="Cubirium" class="hero__emblem">
+
         <h1 class="hero__title">
-          L'hébergement de serveurs Minecraft <span class="gradient-text">simplifié</span>.
+          Vos serveurs Minecraft, <span class="gradient-text">en un clic</span>.
         </h1>
 
         <p class="hero__description">
-          Lancez vos mondes Vanilla, Crossplay, Fabric, Forge et NeoForge en quelques secondes.
-          Sous-domaine public dédié sans configuration réseau, gestion automatique de Java 8 à 25, migration de version et diagnostic méthodique des crashs.
+          Vanilla, Crossplay &amp; Moddé · Sous-domaine dédié · Sans configuration.
         </p>
 
         <!-- Boutons de téléchargement intelligents -->
@@ -110,7 +116,7 @@
               </div>
               <div class="download-btn__content">
                 <span class="download-btn__action">Télécharger pour macOS</span>
-                <span class="download-btn__sub">mac-Cubirium.pkg · Apple Silicon & Intel</span>
+                <span class="download-btn__sub">Apple Silicon &amp; Intel · .pkg</span>
               </div>
             </a>
 
@@ -124,22 +130,33 @@
               </div>
               <div class="download-btn__content">
                 <span class="download-btn__action">Télécharger pour Windows</span>
-                <span class="download-btn__sub">win-Cubirium.exe · Windows 10 & 11 (64-bit)</span>
+                <span class="download-btn__sub">Windows 10 &amp; 11 · .exe</span>
               </div>
             </a>
           </div>
 
           <div class="hero__meta">
-            <span>Version actuelle : <strong id="hero-version-text">v1.6.0</strong></span>
+            <span><strong id="hero-version-text">v1.6.0</strong></span>
             <span class="meta-separator">•</span>
             <span>Gratuit &amp; Open Source</span>
             <span class="meta-separator">•</span>
-            <span>Minecraft 1.2.5 → 26.3 &amp; Snapshots</span>
+            <span>1.2.5 → 26.3</span>
           </div>
         </div>
+      </div>
 
-        <!-- VRAIE INTERFACE DE L'APPLICATION CUBIRIUM (Reproduction 1:1 fidèle au DOM réel) -->
-        <div class="hero__preview" id="apercu">
+      <a href="#apercu" class="hero__scroll-cue" aria-label="Voir l'aperçu de l'interface">
+        <span>Aperçu</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="6 9 12 15 18 9"></polyline>
+        </svg>
+      </a>
+    </section>
+
+    <!-- Section Aperçu de l'application (Reproduction 1:1 fidèle au DOM réel) -->
+    <section class="section section--preview" id="apercu">
+      <div class="container preview__container">
+        <div class="hero__preview">
           <div class="real-app-window">
             <!-- Barre de fenêtre native macOS sombre -->
             <div class="real-app-titlebar">
