@@ -8766,26 +8766,84 @@ if (toggleOp) {
   });
 }
 
+const detailOptionsDropdown = document.getElementById('detailOptionsDropdown');
+const detailOptionsTrigger = document.getElementById('detailOptionsTrigger');
+const detailOptionsMenu = document.getElementById('detailOptionsMenu');
 const btnDetailDeleteData = document.getElementById('btnDetailDeleteData');
+const btnDetailDeleteDataLabel = document.getElementById('btnDetailDeleteDataLabel');
 let _detailDeleteTimeout = null;
 
+function closeDetailOptionsMenu() {
+  if (!detailOptionsDropdown) return;
+  detailOptionsDropdown.classList.remove('open');
+  if (detailOptionsTrigger) detailOptionsTrigger.setAttribute('aria-expanded', 'false');
+  if (detailOptionsMenu) detailOptionsMenu.setAttribute('aria-hidden', 'true');
+}
+
+if (detailOptionsTrigger && detailOptionsDropdown) {
+  detailOptionsTrigger.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const isOpen = detailOptionsDropdown.classList.contains('open');
+    if (isOpen) {
+      closeDetailOptionsMenu();
+      if (btnDetailDeleteData && typeof btnDetailDeleteData._cancelConfirm === 'function') {
+        btnDetailDeleteData._cancelConfirm();
+      }
+    } else {
+      detailOptionsDropdown.classList.add('open');
+      detailOptionsTrigger.setAttribute('aria-expanded', 'true');
+      if (detailOptionsMenu) detailOptionsMenu.setAttribute('aria-hidden', 'false');
+    }
+  });
+}
+
+document.addEventListener('click', (e) => {
+  if (detailOptionsDropdown && detailOptionsDropdown.classList.contains('open') && !detailOptionsDropdown.contains(e.target)) {
+    closeDetailOptionsMenu();
+  }
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && detailOptionsDropdown && detailOptionsDropdown.classList.contains('open')) {
+    e.preventDefault();
+    e.stopPropagation();
+    closeDetailOptionsMenu();
+    if (btnDetailDeleteData && typeof btnDetailDeleteData._cancelConfirm === 'function') {
+      btnDetailDeleteData._cancelConfirm();
+    }
+  }
+}, true);
+
 if (btnDetailDeleteData) {
-  btnDetailDeleteData.addEventListener('click', () => {
+  btnDetailDeleteData.addEventListener('click', (e) => {
+    e.stopPropagation();
     if (!currentPlayerDetailName) return;
 
     if (btnDetailDeleteData.getAttribute('data-confirming') === 'true') {
+      if (typeof btnDetailDeleteData._cancelConfirm === 'function') {
+        btnDetailDeleteData._cancelConfirm();
+      }
+      closeDetailOptionsMenu();
       executeDeletePlayerData(currentPlayerDetailName);
       return;
     }
 
     btnDetailDeleteData.setAttribute('data-confirming', 'true');
     btnDetailDeleteData.classList.add('confirming-danger');
-    btnDetailDeleteData.textContent = 'Confirmer suppression ?';
+    if (btnDetailDeleteDataLabel) {
+      btnDetailDeleteDataLabel.textContent = 'Confirmer suppression ?';
+    } else {
+      btnDetailDeleteData.textContent = 'Confirmer suppression ?';
+    }
     btnDetailDeleteData._cancelConfirm = () => {
       clearTimeout(_detailDeleteTimeout);
       btnDetailDeleteData.removeAttribute('data-confirming');
       btnDetailDeleteData.classList.remove('confirming-danger');
-      btnDetailDeleteData.textContent = 'Supprimer les données';
+      if (btnDetailDeleteDataLabel) {
+        btnDetailDeleteDataLabel.textContent = 'Supprimer les données';
+      } else {
+        btnDetailDeleteData.textContent = 'Supprimer les données';
+      }
     };
     showToast(`Cliquez à nouveau pour confirmer la suppression définitive des données de ${currentPlayerDetailName}.`, 'warning');
 

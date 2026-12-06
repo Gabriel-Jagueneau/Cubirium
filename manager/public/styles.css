@@ -4401,25 +4401,89 @@ select option {
   animation: pulseConfirm 1.5s infinite;
 }
 
-.btn-detail-delete-data {
-  background: rgba(239, 68, 68, 0.15);
-  border: 1px solid rgba(239, 68, 68, 0.35);
-  color: #fca5a5;
-  padding: 6px 12px;
+.detail-options-dropdown {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.detail-options-trigger {
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: var(--radius-sm);
-  font-size: 0.76rem;
-  font-weight: 600;
+  color: var(--text-muted);
   cursor: pointer;
   transition: all 0.15s ease;
 }
 
-.btn-detail-delete-data:hover {
-  background: rgba(239, 68, 68, 0.28);
-  border-color: #ef4444;
+.detail-options-trigger:hover,
+.detail-options-dropdown.open .detail-options-trigger {
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.18);
+}
+
+.detail-options-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 205px;
+  padding: 5px;
+  border-radius: 10px;
+  background: rgba(16, 21, 34, 0.96);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.6);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 2600;
+  opacity: 0;
+  transform: translateY(-4px) scale(0.97);
+  pointer-events: none;
+  visibility: hidden;
+  transition: opacity 0.12s ease, transform 0.12s ease, visibility 0.12s ease;
+}
+
+.detail-options-dropdown.open .detail-options-menu {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
+  visibility: visible;
+}
+
+.detail-options-item.btn-detail-delete-data {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: transparent;
+  border: 1px solid transparent;
+  color: #fca5a5;
+  padding: 8px 10px;
+  border-radius: 7px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+
+.detail-options-item.btn-detail-delete-data:hover {
+  background: rgba(239, 68, 68, 0.16);
+  border-color: rgba(239, 68, 68, 0.35);
   color: #ffffff;
 }
 
-.btn-detail-delete-data.confirming-danger {
+.detail-options-item.btn-detail-delete-data.confirming-danger {
   background: #ef4444 !important;
   color: #ffffff !important;
   border-color: #ef4444 !important;
@@ -5255,23 +5319,35 @@ select option {
   filter: grayscale(0.5);
 }
 
-#controlRowOp {
+#controlRowGameMode {
   order: 1;
+  height: 44px;
+  min-height: 44px;
+  padding: 0 14px;
+  box-sizing: border-box;
 }
 
-#controlRowWhitelist {
+#controlRowGameMode .gamemode-dropdown-trigger {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 0.78rem;
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+#controlRowOp {
   order: 2;
 }
 
-#controlRowBan {
+#controlRowWhitelist {
   order: 3;
 }
 
-#controlRowWhitelist.control-row-disabled {
+#controlRowBan {
   order: 4;
 }
 
-.control-row.danger-row {
+#controlRowWhitelist.control-row-disabled {
   order: 5;
 }
 

@@ -1123,81 +1123,27 @@
             </div>
           </div>
           <div class="player-detail-header-actions">
-            <div class="gamemode-dropdown" id="detailGameModeDropdown" title="Changer le Mode de Jeu">
-              <button type="button" class="gamemode-dropdown-trigger" id="detailGameModeTrigger" aria-haspopup="listbox"
-                aria-expanded="false">
-                <svg class="gamemode-trigger-icon" width="15" height="15" viewBox="0 0 24 24" fill="none"
-                  stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <rect x="2" y="6" width="20" height="12" rx="4"></rect>
-                  <path d="M6 12h4m-2-2v4m10-2h.01m-3 0h.01"></path>
-                </svg>
-                <span class="gamemode-trigger-label" id="detailGameModeLabel">Survie</span>
-                <svg class="gamemode-trigger-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none"
-                  stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                  <polyline points="6 9 12 15 18 9"></polyline>
+            <div class="detail-options-dropdown" id="detailOptionsDropdown">
+              <button type="button" class="detail-options-trigger" id="detailOptionsTrigger"
+                title="Options du joueur" aria-haspopup="menu" aria-expanded="false">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                  stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="5" r="1.5" fill="currentColor"></circle>
+                  <circle cx="12" cy="12" r="1.5" fill="currentColor"></circle>
+                  <circle cx="12" cy="19" r="1.5" fill="currentColor"></circle>
                 </svg>
               </button>
-              <div class="gamemode-dropdown-menu" id="detailGameModeMenu" role="listbox" aria-hidden="true">
-                <button type="button" class="gamemode-dropdown-option" role="option" data-value="survival">
+              <div class="detail-options-menu" id="detailOptionsMenu" role="menu" aria-hidden="true">
+                <button type="button" class="detail-options-item danger btn-detail-delete-data" id="btnDetailDeleteData"
+                  role="menuitem" title="Effacer l'inventaire, coffres, progrès et position du joueur">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                     stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M14.5 17.5L3 6V3h3l11.5 11.5"></path>
-                    <path d="M13 19l6-6"></path>
-                    <path d="M16 16l4 4"></path>
-                    <path d="M19 21l2-2"></path>
+                    <polyline points="3 6 5 6 21 6"></polyline>
+                    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
                   </svg>
-                  <span>Survie</span>
-                  <svg class="gamemode-option-check" width="13" height="13" viewBox="0 0 24 24" fill="none"
-                    stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="20 6 9 17 4 12"></polyline>
-                  </svg>
-                </button>
-                <button type="button" class="gamemode-dropdown-option" role="option" data-value="creative">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                    stroke-linecap="round" stroke-linejoin="round">
-                    <path
-                      d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z">
-                    </path>
-                    <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
-                    <line x1="12" y1="22.08" x2="12" y2="12"></line>
-                  </svg>
-                  <span>Créatif</span>
-                  <svg class="gamemode-option-check" width="13" height="13" viewBox="0 0 24 24" fill="none"
-                    stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="20 6 9 17 4 12"></polyline>
-                  </svg>
-                </button>
-                <button type="button" class="gamemode-dropdown-option" role="option" data-value="adventure">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                    stroke-linecap="round" stroke-linejoin="round">
-                    <circle cx="12" cy="12" r="10"></circle>
-                    <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon>
-                  </svg>
-                  <span>Aventure</span>
-                  <svg class="gamemode-option-check" width="13" height="13" viewBox="0 0 24 24" fill="none"
-                    stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="20 6 9 17 4 12"></polyline>
-                  </svg>
-                </button>
-                <button type="button" class="gamemode-dropdown-option" role="option" data-value="spectator">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                    stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-                    <circle cx="12" cy="12" r="3"></circle>
-                  </svg>
-                  <span>Spectateur</span>
-                  <svg class="gamemode-option-check" width="13" height="13" viewBox="0 0 24 24" fill="none"
-                    stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="20 6 9 17 4 12"></polyline>
-                  </svg>
+                  <span id="btnDetailDeleteDataLabel">Supprimer les données</span>
                 </button>
               </div>
-              <select id="detailGameModeSelect" class="gamemode-select-hidden" tabindex="-1" aria-hidden="true">
-                <option value="survival">Survie</option>
-                <option value="creative">Créatif</option>
-                <option value="adventure">Aventure</option>
-                <option value="spectator">Spectateur</option>
-              </select>
             </div>
             <button class="btn-close" id="btnClosePlayerDetailModal" title="Fermer"><svg width="16" height="16"
                 viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
@@ -1340,6 +1286,88 @@
             <div class="detail-box">
               <div class="detail-box-title">Contrôle</div>
               <div class="control-rows">
+                <div class="control-row control-row-gamemode" id="controlRowGameMode">
+                  <div class="control-label">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                      stroke-linecap="round" stroke-linejoin="round">
+                      <rect x="2" y="6" width="20" height="12" rx="4"></rect>
+                      <path d="M6 12h4m-2-2v4m10-2h.01m-3 0h.01"></path>
+                    </svg>
+                    <span>Mode de jeu</span>
+                  </div>
+                  <div class="gamemode-dropdown" id="detailGameModeDropdown" title="Changer le Mode de Jeu">
+                    <button type="button" class="gamemode-dropdown-trigger" id="detailGameModeTrigger"
+                      aria-haspopup="listbox" aria-expanded="false">
+                      <span class="gamemode-trigger-label" id="detailGameModeLabel">Survie</span>
+                      <svg class="gamemode-trigger-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none"
+                        stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="6 9 12 15 18 9"></polyline>
+                      </svg>
+                    </button>
+                    <div class="gamemode-dropdown-menu" id="detailGameModeMenu" role="listbox" aria-hidden="true">
+                      <button type="button" class="gamemode-dropdown-option" role="option" data-value="survival">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                          stroke-linecap="round" stroke-linejoin="round">
+                          <path d="M14.5 17.5L3 6V3h3l11.5 11.5"></path>
+                          <path d="M13 19l6-6"></path>
+                          <path d="M16 16l4 4"></path>
+                          <path d="M19 21l2-2"></path>
+                        </svg>
+                        <span>Survie</span>
+                        <svg class="gamemode-option-check" width="13" height="13" viewBox="0 0 24 24" fill="none"
+                          stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                          <polyline points="20 6 9 17 4 12"></polyline>
+                        </svg>
+                      </button>
+                      <button type="button" class="gamemode-dropdown-option" role="option" data-value="creative">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                          stroke-linecap="round" stroke-linejoin="round">
+                          <path
+                            d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z">
+                          </path>
+                          <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
+                          <line x1="12" y1="22.08" x2="12" y2="12"></line>
+                        </svg>
+                        <span>Créatif</span>
+                        <svg class="gamemode-option-check" width="13" height="13" viewBox="0 0 24 24" fill="none"
+                          stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                          <polyline points="20 6 9 17 4 12"></polyline>
+                        </svg>
+                      </button>
+                      <button type="button" class="gamemode-dropdown-option" role="option" data-value="adventure">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                          stroke-linecap="round" stroke-linejoin="round">
+                          <circle cx="12" cy="12" r="10"></circle>
+                          <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon>
+                        </svg>
+                        <span>Aventure</span>
+                        <svg class="gamemode-option-check" width="13" height="13" viewBox="0 0 24 24" fill="none"
+                          stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                          <polyline points="20 6 9 17 4 12"></polyline>
+                        </svg>
+                      </button>
+                      <button type="button" class="gamemode-dropdown-option" role="option" data-value="spectator">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                          stroke-linecap="round" stroke-linejoin="round">
+                          <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                          <circle cx="12" cy="12" r="3"></circle>
+                        </svg>
+                        <span>Spectateur</span>
+                        <svg class="gamemode-option-check" width="13" height="13" viewBox="0 0 24 24" fill="none"
+                          stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                          <polyline points="20 6 9 17 4 12"></polyline>
+                        </svg>
+                      </button>
+                    </div>
+                    <select id="detailGameModeSelect" class="gamemode-select-hidden" tabindex="-1" aria-hidden="true">
+                      <option value="survival">Survie</option>
+                      <option value="creative">Créatif</option>
+                      <option value="adventure">Aventure</option>
+                      <option value="spectator">Spectateur</option>
+                    </select>
+                  </div>
+                </div>
+
                 <div class="control-row" id="controlRowOp">
                   <div class="control-label">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -1390,21 +1418,6 @@
                       placeholder="Raison du bannissement (optionnel)..." autocomplete="off" />
                     <button type="button" class="btn-detail-ban-confirm" id="btnDetailBanConfirm">Bannir</button>
                   </div>
-                </div>
-
-                <div class="control-row danger-row"
-                  style="margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, 0.08);">
-                  <div class="control-label">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="2">
-                      <polyline points="3 6 5 6 21 6"></polyline>
-                      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
-                    </svg>
-                    <span style="color: #fca5a5; font-size: 0.8rem; font-weight: 600;">Données du joueur</span>
-                  </div>
-                  <button type="button" class="btn-detail-delete-data" id="btnDetailDeleteData"
-                    title="Effacer l'inventaire, coffres, progrès et position du joueur">
-                    Supprimer les données
-                  </button>
                 </div>
               </div>
             </div>
