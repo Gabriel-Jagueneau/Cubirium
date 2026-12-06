@@ -9618,15 +9618,19 @@ function switchLegalTab(tab, btn) {
 window.switchLegalTab = switchLegalTab;
 
 function showCurrentUpdateNotes() {
-  const version = (typeof APP_VERSION !== 'undefined' ? APP_VERSION : '1.7.0');
+  const version = (typeof APP_VERSION !== 'undefined' ? APP_VERSION : '1.7.1');
   const summary = {
     version: version,
     releaseName: `Cubirium v${version}`,
-    releaseNotes: `### Notes de version v${version}
-- **Inspecteur de Joueurs Complet & Vue 3D** : Fiche joueur unifiée avec skin 3D temps réel, armure et objets équipés, effet d'enchantement animé 2D/3D, gestion du mode de jeu, vie/faim/XP, inventaire et coordonnées.
-- **Administration & Recherche Mojang** : Recherche en direct de joueurs locaux et comptes Mojang, icônes d'actions rapides, gestion unifiée Opérateur / Liste blanche / Bannissement avec raison personnalisée et menu Options dédié.
-- **Tri Intelligent des Mods & Mondes Corrompus** : Analyse et filtrage client/serveur plus fiables (NeoForge, Forge, Fabric, Quilt) et diagnostic/réparation améliorés des mondes corrompus.
-- **Nouvelle Fenêtre « À propos » & Interface Affinée** : Fenêtre dédiée sans bordure avec illustration nocturne voxel, liens directs vers \`cubirium.fr/confidentialite\`, \`/conditions\` et \`/mentions-legales\`, fermeture des modaux au clic extérieur et annulation des confirmations hors bouton.`
+    releaseNotes: `### Nouveautés et Améliorations (v${version})
+
+- **Sécurité Locale & Isolation Réseau** :
+  - Écoute restreinte à \`127.0.0.1:4567\`, protection stricte anti-CSRF et anti-DNS Rebinding, et suppression des appels shell sur l'ouverture de liens ou dossiers.
+- **Relais Oracle & Capacité Multi-Joueurs** :
+  - Pages publiques minimales sur les sous-domaines \`*.cubirium.fr\` (statut en direct, dernière activité, page \`404\` dédiée et protection anti-scan \`429\`) sans aucune fuite d'IP.
+  - Plafonds ajustés pour supporter sereinement 20+ joueurs simultanés (Java & Bedrock Crossplay) et limite \`max-players\` bornée de \`1\` à \`100\` dans l'application.
+- **Harmonisation de l'Interface** :
+  - Alignement des menus déroulants de \`server.properties\` sur les champs numériques et rayon de bordure unifié sur le renommage de monde.`
   };
   showUpdateSummaryModal(summary);
   const title = document.getElementById('updateSummaryTitle');
