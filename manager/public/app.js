@@ -9604,15 +9604,15 @@ function switchLegalTab(tab, btn) {
 window.switchLegalTab = switchLegalTab;
 
 function showCurrentUpdateNotes() {
-  const version = (typeof APP_VERSION !== 'undefined' ? APP_VERSION : '1.6.0');
+  const version = (typeof APP_VERSION !== 'undefined' ? APP_VERSION : '1.7.0');
   const summary = {
     version: version,
     releaseName: `Cubirium v${version}`,
     releaseNotes: `### Notes de version v${version}
-- **Sous-domaine dédié \`.cubirium.fr\` & Relais Unifié** : Réservation permanente d'une adresse personnalisée \`<nom>.cubirium.fr\` dès le premier lancement avec protection contre les conflits, renommage atomique dans les Paramètres et support natif Java (TCP 25565) + Bedrock Crossplay (UDP 25565).
-- **Migration de Version & Sauvegarde en 1 Clic** : Assistant de migration de version avec sauvegarde préventive automatique (\`world-backups/\`), restauration instantanée en cas d'échec et réinitialisation corrigée des dimensions (Nether / End).
-- **Catalogue Complet Minecraft & Runtimes Java 8 à 25** : Prise en charge de toutes les versions de la 1.2.5 à la 26.3 ainsi que des 30 dernières snapshots, avec sélection automatique du runtime Java adapté (8, 17, 21 ou 25).
-- **Console, HUD & Fiabilité Réseau** : Pilule d'IP permanente en haut du terminal, historique configurable (100 à 10 000 lignes, 1 000 par défaut) et correction du blocage « Pinging... » à la première connexion.`
+- **Inspecteur de Joueurs Complet & Vue 3D** : Fiche joueur unifiée avec skin 3D temps réel, armure et objets équipés, effet d'enchantement animé 2D/3D, gestion du mode de jeu, vie/faim/XP, inventaire et coordonnées.
+- **Administration & Recherche Mojang** : Recherche en direct de joueurs locaux et comptes Mojang, icônes d'actions rapides, gestion unifiée Opérateur / Liste blanche / Bannissement avec raison personnalisée et menu Options dédié.
+- **Tri Intelligent des Mods & Mondes Corrompus** : Analyse et filtrage client/serveur plus fiables (NeoForge, Forge, Fabric, Quilt) et diagnostic/réparation améliorés des mondes corrompus.
+- **Nouvelle Fenêtre « À propos » & Interface Affinée** : Fenêtre dédiée sans bordure avec illustration nocturne voxel, liens directs vers \`cubirium.fr/confidentialite\`, \`/conditions\` et \`/mentions-legales\`, fermeture des modaux au clic extérieur et annulation des confirmations hors bouton.`
   };
   showUpdateSummaryModal(summary);
   const title = document.getElementById('updateSummaryTitle');
