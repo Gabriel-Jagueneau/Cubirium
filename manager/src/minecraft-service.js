@@ -1885,16 +1885,41 @@ if not defined JAVA_EXEC set "JAVA_EXEC=java"`;
 
     // 1. Détecter le port du serveur Minecraft et démarrer le tunnel public
     let serverPort = 25565;
+    const publicWorldInfo = {
+      worldName: String(worldId || '').trim(),
+      mcVersion: '',
+      loader: 'Vanilla',
+      gameMode: '',
+      maxPlayers: 20
+    };
     try {
       const propPath = path.join(worldPath, 'server.properties');
       if (fs.existsSync(propPath)) {
         const props = fs.readFileSync(propPath, 'utf8');
         const match = props.match(/^server-port=(\d+)/m);
         if (match) serverPort = parseInt(match[1], 10);
+        const maxPMatch = props.match(/^max-players=(\d+)/m);
+        if (maxPMatch) publicWorldInfo.maxPlayers = parseInt(maxPMatch[1], 10) || 20;
+        const gmMatch = props.match(/^gamemode=([^\r\n]+)/m);
+        if (gmMatch) publicWorldInfo.gameMode = gmMatch[1].trim();
+      }
+      const verFile = path.join(worldPath, 'version.txt');
+      if (fs.existsSync(verFile)) {
+        publicWorldInfo.mcVersion = fs.readFileSync(verFile, 'utf8').trim();
+      }
+      const typeFile = path.join(worldPath, 'type.txt');
+      if (fs.existsSync(typeFile)) {
+        const rawType = fs.readFileSync(typeFile, 'utf8').trim().toLowerCase();
+        if (rawType === 'crossplay') publicWorldInfo.loader = 'Crossplay';
+        else if (rawType === 'neoforge') publicWorldInfo.loader = 'NeoForge';
+        else if (rawType === 'forge') publicWorldInfo.loader = 'Forge';
+        else if (rawType === 'fabric') publicWorldInfo.loader = 'Fabric';
+        else if (rawType === 'quilt') publicWorldInfo.loader = 'Quilt';
+        else if (rawType === 'modded') publicWorldInfo.loader = 'Moddé';
       }
     } catch (_) {}
 
-    tunnelService.start(serverPort).then((tunnelState) => {
+    tunnelService.start(serverPort, publicWorldInfo).then((tunnelState) => {
       this.broadcast('tunnel', tunnelState);
       if (tunnelState.publicAddress) {
         this.appendLog(`[Tunnel] En ligne : ${tunnelState.publicAddress}`, worldId);

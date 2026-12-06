@@ -24,6 +24,7 @@ class TunnelService {
     this.domainClaimed = false;
     this.tunnelClientId = '';
     this.tunnelOwnerToken = '';
+    this.publicWorldInfo = null;
     this.bedrockActive = false;
     this.bedrockPort = null;
     this.localBedrockPort = 19132;
@@ -280,9 +281,25 @@ class TunnelService {
   /**
    * Démarre le tunnel public vers le port Minecraft local
    */
-  async start(localPort) {
+  setPublicWorldInfo(info) {
+    if (!info || typeof info !== 'object') return;
+    const clean = (val, maxLen) => String(val || '').replace(/[\x00-\x1f\x7f<>]/g, '').trim().slice(0, maxLen);
+    const maxP = parseInt(info.maxPlayers, 10);
+    this.publicWorldInfo = {
+      worldName: clean(info.worldName, 48),
+      mcVersion: clean(info.mcVersion, 24),
+      loader: clean(info.loader, 20),
+      gameMode: clean(info.gameMode, 16),
+      maxPlayers: Number.isFinite(maxP) && maxP > 0 && maxP <= 500 ? maxP : 20
+    };
+  }
+
+  async start(localPort, worldInfo = null) {
     if (localPort) {
       this.localPort = parseInt(localPort, 10) || this.localPort || 25565;
+    }
+    if (worldInfo) {
+      this.setPublicWorldInfo(worldInfo);
     }
     this.reloadConfig();
     this.shouldRun = true;
@@ -424,7 +441,8 @@ class TunnelService {
               subdomain: this.customDomainPrefix,
               clientId: this.tunnelClientId,
               ownerToken: this.tunnelOwnerToken,
-              bedrock: true
+              bedrock: true,
+              worldInfo: this.publicWorldInfo || undefined
             }) + '\0');
           } else {
             const helloPayload = { Hello: this.preferredPort || 0 };
