@@ -1931,7 +1931,7 @@ function buildWorldCardHtml(w, opts) {
             <span>Téléchargement</span>
           </button>`
         : isCardStarting
-          ? `<button class="btn-starting-world" onclick="stopActiveWorld()" title="Serveur en cours de lancement — Cliquer pour annuler">
+          ? `<button class="btn-starting-world" disabled title="Serveur en cours de lancement...">
               <svg class="spinner-icon-inline" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
                 <circle cx="12" cy="12" r="10" stroke-dasharray="32" stroke-dashoffset="12"/>
               </svg>
@@ -2500,7 +2500,7 @@ function updateWorldCardsLive() {
           expectedBtnHtml = `<button class="btn-downloading-java" disabled title="${escapeHtml(javaDownloadStep || 'Téléchargement de Java en cours...')}"><svg class="spinner-icon-inline" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10" stroke-dasharray="32" stroke-dashoffset="12"/></svg><span>Téléchargement</span></button>`;
         } else if (isCardStarting) {
           expectedType = 'starting';
-          expectedBtnHtml = `<button class="btn-starting-world" onclick="stopActiveWorld()" title="Serveur en cours de lancement — Cliquer pour annuler"><svg class="spinner-icon-inline" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10" stroke-dasharray="32" stroke-dashoffset="12"/></svg><span>Lancement...</span></button>`;
+          expectedBtnHtml = `<button class="btn-starting-world" disabled title="Serveur en cours de lancement..."><svg class="spinner-icon-inline" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10" stroke-dasharray="32" stroke-dashoffset="12"/></svg><span>Lancement...</span></button>`;
         } else if (isCardStopping) {
           expectedType = 'stopping';
           expectedBtnHtml = `<button class="btn-stopping-world" disabled title="Arrêt du serveur en cours..."><svg class="spinner-icon-inline" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10" stroke-dasharray="32" stroke-dashoffset="12"/></svg><span>Arrêt...</span></button>`;
@@ -2535,12 +2535,31 @@ function updateWorldCardsLive() {
         }
       }
 
+      const isTransitional = (serverStatus === 'STARTING' || serverStatus === 'STOPPING');
       const actionBtns = actionsDiv.querySelectorAll('.btn-card-action:not(.btn-card-players):not(.btn-card-delete)');
       const isActionDisabled = isServerRunning;
       actionBtns.forEach(b => {
         if (b.disabled !== isActionDisabled) b.disabled = isActionDisabled;
         b.classList.toggle('disabled', isActionDisabled);
       });
+
+      const playersBtn = actionsDiv.querySelector('.btn-card-players');
+      if (playersBtn) {
+        if (playersBtn.disabled !== isTransitional) playersBtn.disabled = isTransitional;
+        playersBtn.classList.toggle('disabled', isTransitional);
+      }
+
+      const corruptedBtn = actionsDiv.querySelector('.btn-corrupted');
+      if (corruptedBtn) {
+        if (corruptedBtn.disabled !== isTransitional) corruptedBtn.disabled = isTransitional;
+        corruptedBtn.classList.toggle('disabled', isTransitional);
+      }
+
+      const corruptedRepairBtn = actionsDiv.querySelector('.btn-corrupted-repair');
+      if (corruptedRepairBtn) {
+        if (corruptedRepairBtn.disabled !== isActionDisabled) corruptedRepairBtn.disabled = isActionDisabled;
+        corruptedRepairBtn.classList.toggle('disabled', isActionDisabled);
+      }
 
       const deleteBtn = actionsDiv.querySelector('.btn-card-delete');
       if (deleteBtn) {
@@ -2698,6 +2717,8 @@ function updateTerminalHeader() {
     if (terminalTitlePill) terminalTitlePill.style.display = 'none';
     activeWorldTitle.textContent = 'Aucun terminal actif';
     serverPulseDot.className = 'pulse-dot';
+    btnStopActiveServer.className = 'btn-danger';
+    btnStopActiveServer.disabled = false;
     btnStopActiveServer.style.display = 'none';
     btnLaunchViewedWorld.style.display = 'none';
     if (btnClearConsole) btnClearConsole.style.display = 'none';
@@ -2742,10 +2763,10 @@ function updateTerminalHeader() {
     cmdInput.placeholder = `Commande pour ${selectedTerminalWorldId} (ex: op Gabriel, tp, say...)`;
   } else if (isViewedStarting) {
     btnStopActiveServer.style.display = 'inline-flex';
-    btnStopActiveServer.disabled = false;
+    btnStopActiveServer.disabled = true;
     btnStopActiveServer.className = 'btn-danger btn-starting-header';
     btnStopActiveServer.innerHTML = `<svg class="spinner-icon-inline" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10" stroke-dasharray="32" stroke-dashoffset="12"/></svg><span>Lancement...</span>`;
-    btnStopActiveServer.title = 'Lancement en cours — Cliquer pour annuler';
+    btnStopActiveServer.title = 'Lancement du serveur en cours';
     btnLaunchViewedWorld.style.display = 'none';
     cmdInput.disabled = true;
     btnSendCmd.disabled = true;
@@ -2763,10 +2784,14 @@ function updateTerminalHeader() {
     cmdInput.placeholder = `Le monde ${selectedTerminalWorldId} s'arrête...`;
   } else {
     serverPulseDot.className = 'pulse-dot';
+    btnStopActiveServer.className = 'btn-danger';
+    btnStopActiveServer.disabled = false;
     btnStopActiveServer.style.display = 'none';
     if (serverStatus === 'STOPPED') {
+      btnLaunchViewedWorld.disabled = false;
       btnLaunchViewedWorld.style.display = 'inline-flex';
     } else {
+      btnLaunchViewedWorld.disabled = true;
       btnLaunchViewedWorld.style.display = 'none';
     }
     cmdInput.disabled = true;
