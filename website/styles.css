@@ -493,6 +493,11 @@ code {
   text-shadow: 0 6px 32px rgba(0, 0, 0, 0.65);
 }
 
+.hero__title--brand {
+  font-size: clamp(3.4rem, 8.2vw, 6.2rem);
+  letter-spacing: -0.04em;
+}
+
 .hero__title .gradient-text {
   white-space: nowrap;
 }
