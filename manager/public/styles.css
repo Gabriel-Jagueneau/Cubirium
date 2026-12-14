@@ -2427,13 +2427,15 @@ body.about-standalone-window .modal-card-about {
   text-shadow: none;
 }
 
-.about-hero-title--wordmark {
+.about-hero-wordmark-wrap {
+  margin: 0 0 6px;
+  padding: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: none;
-  -webkit-text-fill-color: initial;
-  margin-bottom: 6px;
+  background: transparent;
+  border: none;
+  box-shadow: none;
 }
 
 .about-hero-wordmark {
@@ -2442,7 +2444,9 @@ body.about-standalone-window .modal-card-about {
   max-width: 84%;
   height: auto;
   object-fit: contain;
-  filter: drop-shadow(0 10px 26px rgba(0, 0, 0, 0.55));
+  background: transparent;
+  border: none;
+  box-shadow: none;
 }
 
 .about-hero-title-dot {

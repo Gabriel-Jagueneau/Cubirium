@@ -2075,7 +2075,7 @@ function showNoWorldSelectedTerminal() {
     terminalOutput.innerHTML = `
       <div class="terminal-empty-state">
         <div class="terminal-empty-icon">
-          <img src="/assets/logo.png?v=5" alt="Cubirium" class="terminal-empty-logo" />
+          <img src="/assets/logo.png?v=6" alt="Cubirium" class="terminal-empty-logo" />
         </div>
         <p class="terminal-empty-text">Veuillez sélectionner un monde</p>
       </div>`;
