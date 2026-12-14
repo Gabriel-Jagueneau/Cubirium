@@ -497,6 +497,16 @@ code {
   font-size: clamp(3.4rem, 8.2vw, 6.2rem);
   letter-spacing: -0.04em;
   text-shadow: none;
+  margin-bottom: 22px;
+}
+
+.hero__wordmark {
+  display: block;
+  width: clamp(270px, 44vw, 520px);
+  max-width: 90vw;
+  height: auto;
+  margin: 0 auto;
+  filter: drop-shadow(0 10px 30px rgba(0, 0, 0, 0.45));
 }
 
 .hero__title .gradient-text {
