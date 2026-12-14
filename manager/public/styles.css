@@ -2460,35 +2460,36 @@ body.about-standalone-window .modal-card-about {
   justify-content: center;
   flex-wrap: nowrap;
   white-space: nowrap;
-  gap: 7px;
-  margin-top: 56px;
-  padding: 4px 11px;
-  border-radius: var(--radius-pill);
-  background: rgba(9, 10, 15, 0.58);
-  border: 1px solid rgba(255, 255, 255, 0.11);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  font-size: 0.68rem;
-  color: rgba(226, 232, 240, 0.84);
+  gap: 10px;
+  margin-top: 38px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  font-size: 0.72rem;
+  color: rgba(203, 213, 225, 0.78);
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.75);
 }
 
 .about-version-tag {
   font-family: 'JetBrains Mono', ui-monospace, monospace;
-  font-size: 0.7rem;
+  font-size: 0.69rem;
   font-weight: 700;
-  color: #ffffff;
+  color: #e2e8f0;
 }
 
 .about-version-btn {
-  background: none;
-  border: none;
-  padding: 0;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 6px;
+  padding: 2px 7px;
   cursor: pointer;
-  transition: color 0.15s ease;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
 .about-version-btn:hover {
-  color: #a5b4fc;
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(165, 180, 252, 0.45);
+  color: #ffffff;
 }
 
 .about-meta-item strong {
@@ -2497,9 +2498,10 @@ body.about-standalone-window .modal-card-about {
 }
 
 .about-meta-sep {
-  width: 1px;
-  height: 11px;
-  background: rgba(255, 255, 255, 0.18);
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.28);
   flex-shrink: 0;
 }
 
