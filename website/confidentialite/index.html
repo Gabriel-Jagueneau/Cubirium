@@ -4,18 +4,18 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <base href="/">
+  <base href="../">
   <title>Cubirium</title>
   <meta name="description"
-    content="Application desktop pour la gestion, l'hébergement et l'administration de serveurs Minecraft locaux avec sous-domaine personnalisé instantané, auto-réparation et runtimes Java 8 à 25 gérés automatiquement.">
+    content="Application desktop pour héberger et gérer des serveurs Minecraft en local avec sous-domaine dédié, réparation de monde et gestion de Java 8 à 25.">
   <link rel="icon" type="image/png" href="./favicon.png">
   <link rel="apple-touch-icon" href="./app-icon.png">
 
   <!-- Open Graph -->
   <meta property="og:type" content="website">
-  <meta property="og:title" content="Cubirium · Hébergez vos serveurs Minecraft en toute simplicité">
+  <meta property="og:title" content="Cubirium - Hébergez vos serveurs Minecraft en local">
   <meta property="og:description"
-    content="Lancez vos mondes Vanilla, Crossplay et Moddés en quelques secondes. Sous-domaine dédié instantané sans configuration réseau complexe, auto-réparation et Java géré automatiquement.">
+    content="Hébergez vos mondes Vanilla, Crossplay ou Moddés depuis votre ordinateur avec un sous-domaine dédié et Java géré directement par l'application.">
   <meta property="og:url" content="https://cubirium.fr">
   <meta property="og:image" content="https://cubirium.fr/app-icon.png">
   <meta name="theme-color" content="#0a0b0e">
@@ -104,7 +104,7 @@
           Et si vous pouviez utiliser votre ordinateur pour héberger un serveur et jouer a Minecraft, gratuitement ?
         </p>
 
-        <!-- Boutons de téléchargement intelligents -->
+        <!-- Boutons de téléchargement -->
         <div class="hero__download-zone">
           <div class="hero__download-buttons" id="download-buttons-group">
             <a href="https://github.com/Gabriel-Jagueneau/Cubirium/releases/latest/download/mac-Cubirium.pkg"
@@ -117,7 +117,7 @@
               </div>
               <div class="download-btn__content">
                 <span class="download-btn__action">Télécharger pour macOS</span>
-                <span class="download-btn__sub">Apple Silicon &amp; Intel · .pkg</span>
+                <span class="download-btn__sub">Apple Silicon et Intel (.pkg)</span>
               </div>
             </a>
 
@@ -131,16 +131,16 @@
               </div>
               <div class="download-btn__content">
                 <span class="download-btn__action">Télécharger pour Windows</span>
-                <span class="download-btn__sub">Windows 10 &amp; 11 · .exe</span>
+                <span class="download-btn__sub">Windows 10 et 11 (.exe)</span>
               </div>
             </a>
           </div>
 
           <div class="hero__meta">
             <span><strong id="hero-version-text">v1.7.1</strong></span>
-            <span class="meta-separator">•</span>
-            <span>Gratuit &amp; Open Source</span>
-            <span class="meta-separator">•</span>
+            <span class="meta-separator">/</span>
+            <span>Gratuit et Open Source</span>
+            <span class="meta-separator">/</span>
             <span>1.2.5 → 26.3</span>
           </div>
         </div>
@@ -545,19 +545,18 @@
       </div>
     </section>
 
-    <!-- Section Fonctionnalités (Bento Grid épurée) -->
+    <!-- Section Fonctionnalités -->
     <section class="section" id="fonctionnalites">
       <div class="container">
         <div class="section__header">
-          <h2 class="section__title">Tout ce dont votre serveur a besoin.</h2>
+          <h2 class="section__title">Fonctionnalités</h2>
           <p class="section__description">
-            Conçu pour que vous passiez plus de temps à jouer avec vos amis et moins de temps à régler des problèmes techniques.
+            Créez, lancez et administrez vos mondes Minecraft depuis votre ordinateur, sans ouvrir de ports sur votre box.
           </p>
         </div>
 
         <div class="bento-grid">
-          <!-- Ligne 1 : Grand à gauche (Tunnel) / Petit à droite (Java) -->
-          <!-- Carte 1 : Sous-domaine dédié & Tunnel public sécurisé -->
+          <!-- Carte 1 : Sous-domaine dédié et tunnel public -->
           <div class="bento-card bento-card--large">
             <div class="bento-card__content">
               <div class="bento-card__icon-wrapper">
@@ -567,18 +566,17 @@
                   <path d="M2 12h20M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 014-10z" />
                 </svg>
               </div>
-              <h3 class="bento-card__title">Sous-domaine dédié &amp; Tunnel public sécurisé</h3>
+              <h3 class="bento-card__title">Sous-domaine dédié et tunnel public</h3>
               <p class="bento-card__text">
-                Réservez votre adresse permanente en <code>.cubirium.fr</code> dès le premier lancement. Vos amis rejoignent votre monde à distance sans ouverture de ports sur votre box ni logiciel tiers.
+                Choisissez votre adresse permanente en <code>.cubirium.fr</code> au premier lancement. Vos amis se connectent directement sans réglage sur votre box ni logiciel externe.
               </p>
             </div>
-            <!-- Visuel réel de l'application : Widget de Tunnel actif -->
             <div class="bento-visual">
               <div class="bento-mockup-tunnel">
                 <div class="bento-mockup-tunnel__header">
                   <div class="bento-mockup-tunnel__status-wrap">
                     <span class="real-pulse-dot real-pulse-dot--running"></span>
-                    <span class="bento-mockup-tunnel__status">Sous-domaine réservé &amp; actif</span>
+                    <span class="bento-mockup-tunnel__status">Sous-domaine actif</span>
                   </div>
                   <span class="bento-mockup-tunnel__ping">16 ms</span>
                 </div>
@@ -589,15 +587,15 @@
                     <span class="real-tunnel-pill__btn">Copier l'IP</span>
                   </div>
                   <div class="bento-tunnel-protocols">
-                    <span class="bento-proto-chip">Java · TCP 25565</span>
-                    <span class="bento-proto-chip">Bedrock · UDP 25565</span>
+                    <span class="bento-proto-chip">Java (TCP 25565)</span>
+                    <span class="bento-proto-chip">Bedrock (UDP 25565)</span>
                   </div>
                 </div>
               </div>
             </div>
           </div>
 
-          <!-- Carte 2 : Runtimes Java 8 à 25 intégrés sans installation -->
+          <!-- Carte 2 : Java 8 à 25 géré par l'app -->
           <div class="bento-card">
             <div class="bento-card__content">
               <div class="bento-card__icon-wrapper">
@@ -609,9 +607,9 @@
                   <line x1="16" y1="17" x2="8" y2="17" />
                 </svg>
               </div>
-              <h3 class="bento-card__title">Runtimes Java 8 à 25 automatiques</h3>
+              <h3 class="bento-card__title">Java 8 à 25 intégré</h3>
               <p class="bento-card__text">
-                Sélection et déploiement automatiques de la machine virtuelle exacte requise par chaque version de Minecraft, dans une sandbox locale isolée.
+                Cubirium télécharge et utilise la version de Java requise par chaque serveur Minecraft, dans un dossier séparé qui ne modifie pas votre système.
               </p>
             </div>
             <!-- Visuel réel de l'application : Runtime déployé -->
@@ -658,12 +656,11 @@
                   <line x1="12" y1="22.08" x2="12" y2="12" />
                 </svg>
               </div>
-              <h3 class="bento-card__title">Filtrage automatique de modpacks</h3>
+              <h3 class="bento-card__title">Tri des modpacks</h3>
               <p class="bento-card__text">
-                Glissez-déposez n'importe quel modpack CurseForge ou Modrinth. Cubirium isole les mods serveur et exclut automatiquement les mods client non compatibles (shaders, interface).
+                Glissez-déposez un modpack CurseForge ou Modrinth : Cubirium garde les mods serveur et met de côté les mods client incompatibles (shaders, interface).
               </p>
             </div>
-            <!-- Visuel réel de l'application : Panneau de tri des mods -->
             <div class="bento-visual">
               <div class="bento-mockup-mods">
                 <div class="analysis-summary-demo">
@@ -686,7 +683,7 @@
             </div>
           </div>
 
-          <!-- Carte 3 : Diagnostic & Réparation méthodique en 5 étapes -->
+          <!-- Carte 3 : Diagnostic et réparation -->
           <div class="bento-card bento-card--large">
             <div class="bento-card__content">
               <div class="bento-card__icon-wrapper">
@@ -696,43 +693,42 @@
                     d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" />
                 </svg>
               </div>
-              <h3 class="bento-card__title">Diagnostic &amp; Réparation méthodique en 5 étapes</h3>
+              <h3 class="bento-card__title">Diagnostic et réparation en 5 étapes</h3>
               <p class="bento-card__text">
-                Protocole d'investigation calqué sur les standards de diagnostic de serveurs. Sauvegarde de sécurité préalable, analyse chirurgicale des journaux et restauration progressive sans risque pour vos données.
+                Si un serveur refuse de démarrer, Cubirium crée une sauvegarde complète, lit les logs de crash, ferme les processus bloqués et répare les fichiers endommagés.
               </p>
             </div>
-            <!-- Visuel réel de l'application : Timeline de Réparation en 5 étapes -->
             <div class="bento-visual">
               <div class="bento-mockup-repair">
                 <div class="bento-repair-timeline">
                   <div class="bento-repair-step is-complete">
                     <span class="bento-step-num">1</span>
                     <div class="bento-step-info">
-                      <span class="bento-step-title">Journaux &amp; Crash Reports</span>
-                      <span class="bento-step-sub">Inspection latest.log et détection des exceptions JVM</span>
+                      <span class="bento-step-title">Journaux et crash reports</span>
+                      <span class="bento-step-sub">Lecture de latest.log et des erreurs JVM</span>
                     </div>
                     <span class="bento-step-badge">OK</span>
                   </div>
                   <div class="bento-repair-step is-active">
                     <span class="bento-step-num">2</span>
                     <div class="bento-step-info">
-                      <span class="bento-step-title">Réseau &amp; Processus Système</span>
-                      <span class="bento-step-sub">Détection et arrêt d'instances orphelines</span>
+                      <span class="bento-step-title">Réseau et processus</span>
+                      <span class="bento-step-sub">Arrêt des instances Java bloquées</span>
                     </div>
                     <span class="bento-step-badge is-progress">Vérifié</span>
                   </div>
                   <div class="bento-repair-step">
                     <span class="bento-step-num">3</span>
                     <div class="bento-step-info">
-                      <span class="bento-step-title">Environnement &amp; Cohérence Java</span>
-                      <span class="bento-step-sub">Validation des révisions JRE requises</span>
+                      <span class="bento-step-title">Version de Java</span>
+                      <span class="bento-step-sub">Vérification du JRE requis</span>
                     </div>
                   </div>
                   <div class="bento-repair-step">
                     <span class="bento-step-num">4</span>
                     <div class="bento-step-info">
-                      <span class="bento-step-title">Intégrité du Monde &amp; Données NBT</span>
-                      <span class="bento-step-sub">Restauration level.dat et scan des régions</span>
+                      <span class="bento-step-title">Fichiers du monde et NBT</span>
+                      <span class="bento-step-sub">Restauration de level.dat et vérification des régions</span>
                     </div>
                   </div>
                   <div class="bento-repair-step">
@@ -760,12 +756,11 @@
                   <path d="M16 3.13a4 4 0 0 1 0 7.75" />
                 </svg>
               </div>
-              <h3 class="bento-card__title">Gestionnaire des joueurs &amp; Permissions</h3>
+              <h3 class="bento-card__title">Joueurs et permissions</h3>
               <p class="bento-card__text">
-                Gérez la liste blanche (whitelist), attribuez les privilèges opérateurs (OP) et contrôlez les accès indésirables directement depuis l'interface visuelle.
+                Gérez la liste blanche, les opérateurs (OP) et les bannissements directement depuis l'interface, avec vue 3D du skin et de l'inventaire.
               </p>
             </div>
-            <!-- Visuel réel de l'application : Modal Joueurs -->
             <div class="bento-visual">
               <div class="bento-mockup-players">
                 <div class="bento-players-tabs">
@@ -782,7 +777,7 @@
                       <span class="bento-player-tag online">En ligne</span>
                       <span class="bento-player-tag op">OP Lvl 4</span>
                     </div>
-                    <span class="bento-player-sub">Connecté via orion42.cubirium.fr · Survie</span>
+                    <span class="bento-player-sub">Connecté sur orion42.cubirium.fr (Survie)</span>
                   </div>
                 </div>
                 <div class="bento-player-row">
@@ -800,7 +795,7 @@
             </div>
           </div>
 
-          <!-- Carte 6 : Prise en charge multi-moteurs -->
+          <!-- Carte 6 : Moteurs supportés -->
           <div class="bento-card">
             <div class="bento-card__content">
               <div class="bento-card__icon-wrapper">
@@ -811,9 +806,9 @@
                   <polyline points="2 12 12 17 22 12" />
                 </svg>
               </div>
-              <h3 class="bento-card__title">Prise en charge multi-moteurs</h3>
+              <h3 class="bento-card__title">Plusieurs moteurs disponibles</h3>
               <p class="bento-card__text">
-                Créez vos mondes selon votre écosystème préféré. Déploiement automatisé des serveurs officiels, modloaders et passerelle Crossplay.
+                Créez vos serveurs en Vanilla, Crossplay (Java + Bedrock) ou avec les principaux modloaders (Forge, Fabric, NeoForge, Quilt).
               </p>
             </div>
             <!-- Visuel réel de l'application : Moteurs supportés -->
@@ -877,18 +872,17 @@
                   <polyline points="7 3 7 8 15 8" />
                 </svg>
               </div>
-              <h3 class="bento-card__title">Migration de version, Sauvegarde &amp; Export en 1 clic</h3>
+              <h3 class="bento-card__title">Changement de version, sauvegardes et export</h3>
               <p class="bento-card__text">
-                Faites évoluer vos mondes vers une nouvelle version de Minecraft avec sauvegarde préventive automatique et restauration en un clic, ou exportez une archive ZIP complète prête à être transférée.
+                Migrez un monde vers une autre version de Minecraft avec sauvegarde préalable et restauration rapide, ou exportez-le dans une archive ZIP complète.
               </p>
             </div>
-            <!-- Visuel réel de l'application : Boîte d'export -->
             <div class="bento-visual">
               <div class="bento-mockup-export">
                 <div class="bento-export-box">
                   <div class="bento-export-desc">
-                    <strong>Exportation de l'archive autonome monde-survie.zip</strong>
-                    <p>Compression des régions Overworld / Nether / End, configurations et inventaires joueurs.</p>
+                    <strong>Exportation de l'archive monde-survie.zip</strong>
+                    <p>Compression des dimensions Overworld, Nether et End, configurations et inventaires joueurs.</p>
                   </div>
                   <div class="bento-export-progress-wrap">
                     <div class="bento-export-progress-bar" style="width: 84%;"></div>
@@ -905,13 +899,13 @@
       </div>
     </section>
 
-    <!-- Section Compatibilité & Spécifications (Flat icons sans emoji) -->
+    <!-- Section Compatibilité et spécifications -->
     <section class="section section--alt" id="compatibilite">
       <div class="container">
         <div class="section__header">
-          <h2 class="section__title">Compatibilité & Spécifications</h2>
+          <h2 class="section__title">Compatibilité et spécifications</h2>
           <p class="section__description">
-            Une application optimisée pour tirer le meilleur de votre machine, que vous soyez sur Mac ou PC.
+            Compatible macOS et Windows, pour les versions de Minecraft de la 1.2.5 aux dernières sorties.
           </p>
         </div>
 
@@ -927,7 +921,7 @@
               </div>
               <div class="spec-card__title-group">
                 <h3 class="spec-card__title">macOS</h3>
-                <span class="spec-card__subtitle">Apple Silicon & Intel</span>
+                <span class="spec-card__subtitle">Apple Silicon et Intel</span>
               </div>
             </div>
 
@@ -1000,7 +994,7 @@
                 </svg>
               </div>
               <div class="spec-card__title-group">
-                <h3 class="spec-card__title">Minecraft & Moteurs</h3>
+                <h3 class="spec-card__title">Minecraft et moteurs</h3>
                 <span class="spec-card__subtitle">Vanilla, Moddé & Runtimes</span>
               </div>
             </div>
@@ -1028,17 +1022,16 @@
       </div>
     </section>
 
-    <!-- Section Changelog & Versions Dynamique (Sans pill AI) -->
+    <!-- Historique des versions -->
     <section class="section" id="changelog">
       <div class="container">
         <div class="section__header">
-          <h2 class="section__title">Historique des versions & Changelog</h2>
+          <h2 class="section__title">Historique des versions</h2>
           <p class="section__description">
-            Toutes les mises à jour publiées depuis la toute première version de Cubirium.
+            Toutes les mises à jour publiées depuis la première version de Cubirium.
           </p>
         </div>
 
-        <!-- Timeline dynamique injectée par app.js -->
         <div class="changelog-timeline" id="changelog-container">
           <div class="changelog-loading">
             <div class="spinner"></div>
@@ -1048,7 +1041,7 @@
       </div>
     </section>
 
-    <!-- FAQ Section -->
+    <!-- FAQ -->
     <section class="section section--alt" id="faq">
       <div class="container container--narrow">
         <div class="section__header">
@@ -1060,45 +1053,42 @@
             <summary class="faq-item__question">Mes amis doivent-ils aussi installer Cubirium pour me rejoindre ?
             </summary>
             <div class="faq-item__answer">
-              Non. Seul l'hôte installe Cubirium. Vos amis lancent simplement leur jeu Minecraft officiel normal et se
-              connectent à votre sous-domaine permanent réservé dans Cubirium (ex: <code>orion42.cubirium.fr</code>).
+              Non, seul l'hôte a besoin de Cubirium. Vos amis lancent simplement Minecraft et entrent votre adresse en <code>.cubirium.fr</code> (par exemple <code>orion42.cubirium.fr</code>).
             </div>
           </details>
 
           <details class="faq-item">
             <summary class="faq-item__question">Dois-je configurer mon routeur ou ma box internet ?</summary>
             <div class="faq-item__answer">
-              Non, aucun réglage n'est requis sur votre box internet. Cubirium utilise un tunnel sortant sécurisé qui
-              permet à vos amis de se connecter directement sans aucune configuration de box ou de routeur.
+              Non. Cubirium ouvre un tunnel sortant vers le relais, donc vous n'avez aucun port à ouvrir sur votre box.
             </div>
           </details>
 
           <details class="faq-item">
-            <summary class="faq-item__question">Comment fonctionne le diagnostic et la réparation méthodique des serveurs ?</summary>
+            <summary class="faq-item__question">Comment fonctionne la réparation d'un serveur qui plante ?</summary>
             <div class="faq-item__answer">
-              Avant toute tentative de réparation, Cubirium réalise automatiquement une sauvegarde complète de votre monde vers un dossier d'archive sécurisé (<code>world_repair_backup</code>). Le système applique ensuite une démarche d'investigation méthodique en 5 étapes : inspection des crash-reports et logs récents, détection et fermeture des instances Java orphelines bloquantes, calibrage dynamique de la mémoire JVM (<code>-Xms2G -Xmx6G</code>), restauration des en-têtes NBT corrompus (<code>level.dat</code> / <code>level.dat_old</code>), reconstruction du cache des chunks via les outils Mojang (<code>--forceUpgrade --eraseCache</code>) et isolation des mods incompatibles.
+              Avant toute modification, Cubirium copie votre monde dans <code>world_repair_backup</code>. L'outil vérifie ensuite les crash-reports, ferme les processus Java restés bloqués, ajuste la RAM allouée, tente de restaurer <code>level.dat</code> si besoin et repère les mods qui empêchent le démarrage.
             </div>
           </details>
 
           <details class="faq-item">
             <summary class="faq-item__question">Comment fonctionne l'autocomplétion des commandes dans la console ?</summary>
             <div class="faq-item__answer">
-              Dès que vous saisissez un slash (<code>/</code>) dans le champ de commande du terminal, Cubirium affiche un menu déroulant flottant avec les commandes disponibles, leurs arguments et leur description. Vous pouvez naviguer à l'aide des flèches haut/bas, compléter automatiquement avec la touche Tab et valider avec Entrée. Les messages automatiques périodiques du jeu (comme les sauvegardes) sont filtrés pour préserver la lisibilité de vos commandes et du chat.
+              En tapant <code>/</code> dans la console, une liste des commandes et de leurs arguments s'affiche. Utilisez les flèches pour choisir, Tab pour compléter et Entrée pour envoyer.
             </div>
           </details>
 
           <details class="faq-item">
             <summary class="faq-item__question">Dois-je installer Java moi-même ?</summary>
             <div class="faq-item__answer">
-              Non. Cubirium détecte vos runtimes existants et sélectionne automatiquement la révision exacte requise par votre version de Minecraft (Java 8, 17, 21 LTS ou 25). Si aucun JRE compatible n'est présent, le runtime portable adapté à votre architecture est téléchargé et isolé sans modifier vos variables d'environnement PATH.
+              Non. Cubirium télécharge la version de Java adaptée à votre serveur (Java 8, 17, 21 ou 25) dans un dossier isolé, sans toucher à votre installation existante.
             </div>
           </details>
 
           <details class="faq-item">
             <summary class="faq-item__question">Est-ce gratuit et sans publicité ?</summary>
             <div class="faq-item__answer">
-              Oui, Cubirium est un projet open-source sous licence MIT développé par Gabriel Jagueneau. Il n'y a aucun
-              abonnement, aucune publicité et aucune revente de données.
+              Oui, Cubirium est gratuit et open-source sous licence MIT, sans abonnement ni publicité.
             </div>
           </details>
         </div>
@@ -1106,7 +1096,7 @@
     </section>
     </main>
 
-  <!-- Pied de page avec ancre #legal pour la navigation -->
+  <!-- Pied de page -->
   <footer class="footer" id="legal">
     <div class="container footer__container">
       <div class="footer__col footer__col--brand">
@@ -1115,7 +1105,7 @@
           <span class="footer__brand-name">Cubirium</span>
         </div>
         <p class="footer__brand-text">
-          Gestionnaire et hébergement de serveurs Minecraft locaux avec tunnel instantané.
+          Hébergez vos serveurs Minecraft en local avec une adresse dédiée.
         </p>
         <div class="footer__copyright">
           © 2026 Gabriel Jagueneau. Distribué sous licence MIT.

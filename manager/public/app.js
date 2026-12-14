@@ -174,7 +174,7 @@ function populateVersionSelectGrouped(selectEl, versions, options = {}) {
       groupsOrder.push(grp);
     }
     const baseLabel = (typeof v === 'object' && v.label) ? v.label : `Minecraft ${id}`;
-    const label = (currentVersion && id === currentVersion) ? `${baseLabel} — actuelle` : baseLabel;
+    const label = (currentVersion && id === currentVersion) ? `${baseLabel} (actuelle)` : baseLabel;
     const loaderVersion = (typeof v === 'object' && v.loaderVersion) ? v.loaderVersion : '';
     groupsMap.get(grp).push({ id, label, loaderVersion });
   }
@@ -481,7 +481,7 @@ function triggerWorldRepair(worldId) {
   const title = document.getElementById('repairReportTitle');
   if (title) title.textContent = `Diagnostic & Réparation : ${worldId}`;
   const sub = document.getElementById('repairReportSub');
-  if (sub) sub.textContent = "Analyse méthodique et rétablissement du serveur";
+  if (sub) sub.textContent = "Diagnostic et réparation du serveur";
 
   // Réinitialiser les écrans du modal
   const stepIntro = document.getElementById('repairStepIntro');
@@ -629,7 +629,7 @@ async function startInteractiveWorldRepair() {
 
   try {
     // Étape 1 : Analyse des Journaux & Crash Reports
-    setTimelineStep(1, 'active', "Analyse méthodique de latest.log et crash-reports/, repérage des exceptions [ERROR]/[FATAL]...");
+    setTimelineStep(1, 'active', "Lecture de latest.log et crash-reports/, recherche des erreurs [ERROR]/[FATAL]...");
     if (pEta) pEta.textContent = "Estimation : ~10s";
     await new Promise(r => setTimeout(r, 1400));
 
@@ -1960,7 +1960,7 @@ function buildWorldCardHtml(w, opts) {
              </button>
            </div>`
         : w.needsRepair
-          ? `<button class="btn-repair" ${isServerRunning ? 'disabled' : ''} onclick="triggerWorldRepair('${w.id}')" title="Incident détecté. Cliquez pour lancer la réparation méthodique.">
+          ? `<button class="btn-repair" ${isServerRunning ? 'disabled' : ''} onclick="triggerWorldRepair('${w.id}')" title="Incident détecté. Cliquez pour lancer la réparation.">
                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                  <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path>
                </svg>
@@ -2352,7 +2352,7 @@ function renderWorlds(worlds) {
             expectedBtnHtml = `<button class="btn-downloading-java" disabled title="${escapeHtml(javaDownloadStep || 'Téléchargement de Java en cours...')}"><svg class="spinner-icon-inline" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10" stroke-dasharray="32" stroke-dashoffset="12"/></svg><span>Téléchargement</span></button>`;
           } else if (isCardStarting) {
             expectedType = 'starting';
-            expectedBtnHtml = `<button class="btn-starting-world" onclick="stopActiveWorld()" title="Serveur en cours de lancement — Cliquer pour annuler"><svg class="spinner-icon-inline" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10" stroke-dasharray="32" stroke-dashoffset="12"/></svg><span>Lancement...</span></button>`;
+            expectedBtnHtml = `<button class="btn-starting-world" onclick="stopActiveWorld()" title="Serveur en cours de lancement (cliquer pour annuler)"><svg class="spinner-icon-inline" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10" stroke-dasharray="32" stroke-dashoffset="12"/></svg><span>Lancement...</span></button>`;
           } else if (isCardStopping) {
             expectedType = 'stopping';
             expectedBtnHtml = `<button class="btn-stopping-world" disabled title="Arrêt du serveur en cours..."><svg class="spinner-icon-inline" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10" stroke-dasharray="32" stroke-dashoffset="12"/></svg><span>Arrêt...</span></button>`;
@@ -2365,7 +2365,7 @@ function renderWorlds(worlds) {
           expectedBtnHtml = `<div class="btn-group-corrupted"><button class="btn-corrupted" onclick="openWorldFolder('${w.id}')" title="Ouvrir le dossier du monde pour inspecter ou corriger les fichiers"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg><span>Dossier</span></button><button class="btn-corrupted-repair" ${isServerRunning ? 'disabled' : ''} onclick="triggerWorldRepair('${w.id}')" title="Tenter une réparation automatique ou restaurer une sauvegarde"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path></svg></button></div>`;
         } else if (w.needsRepair) {
           expectedType = 'repair';
-          expectedBtnHtml = `<button class="btn-repair" ${isServerRunning ? 'disabled' : ''} onclick="triggerWorldRepair('${w.id}')" title="Incident détecté. Cliquez pour lancer la réparation méthodique."><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path></svg><span>Réparer</span></button>`;
+          expectedBtnHtml = `<button class="btn-repair" ${isServerRunning ? 'disabled' : ''} onclick="triggerWorldRepair('${w.id}')" title="Incident détecté. Cliquez pour lancer la réparation."><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path></svg><span>Réparer</span></button>`;
         } else {
           expectedType = 'launch';
           expectedBtnHtml = `<button class="btn-launch" ${isServerRunning ? 'disabled' : ''} onclick="startWorld('${w.id}')" title="Lancer le serveur"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>Lancer</button>`;
@@ -4253,7 +4253,7 @@ function showModLoadingProgress(title, subtitle, detail) {
   modAnalysisProgressCard.classList.remove('is-done');
   if (modProgressTitle) modProgressTitle.textContent = title || 'Chargement et tri des mods...';
   if (modProgressSubtitle) modProgressSubtitle.textContent = subtitle || 'Préparation du transfert';
-  if (modProgressDetail) modProgressDetail.textContent = detail || 'Tri intelligent des mods serveur et exclusion des mods client';
+  if (modProgressDetail) modProgressDetail.textContent = detail || 'Tri des mods serveur et exclusion des mods client';
   if (modProgressCount) modProgressCount.textContent = '';
   if (modProgressBar) modProgressBar.style.width = '0%';
   if (modProgressPct) modProgressPct.textContent = '0%';
@@ -4308,7 +4308,7 @@ async function uploadAndAnalyzeFiles(files) {
   showModLoadingProgress(
     `Chargement et tri de ${count} mod(s)...`,
     `Envoi des fichiers vers le serveur (0 / ${totalMb} Mo)...`,
-    `Séparation intelligente : mods serveur vs visuels client`
+    `Séparation des mods serveur et client`
   );
 
   const formData = new FormData();
@@ -4388,7 +4388,7 @@ async function analyzeLocalPath(sourcePath) {
   showModLoadingProgress(
     `Analyse du dossier local...`,
     `Inspection de ${sourcePath.trim()}...`,
-    `Tri intelligent en temps réel`
+    `Tri des mods en cours`
   );
 
   try {
@@ -4458,7 +4458,7 @@ window.toggleKeepAllMods = function () {
       btn.textContent = 'Conserver tous les mods';
       btn.classList.remove('is-active');
     }
-    showToast('Filtrage intelligent recommandé réactivé.', 'info');
+    showToast('Filtrage des mods client réactivé.', 'info');
   }
   renderModsInteractiveLists();
 };
@@ -4651,7 +4651,7 @@ window.onModsPathsChosen = function (paths) {
   showModLoadingProgress(
     `Chargement et tri des mods...`,
     `Lecture de ${count} élément(s)...`,
-    `Séparation intelligente : mods serveur vs visuels client`
+    `Séparation des mods serveur et client`
   );
 
   fetch('/api/mods/analyze-local', {
@@ -5465,7 +5465,7 @@ async function openEditProps(worldId) {
   }
 
   editingWorldId = worldId;
-  editPropsTitle.textContent = `${worldId} — Options`;
+  editPropsTitle.textContent = `${worldId} : Options`;
   editPropsSubtitle.textContent = `Configuration du serveur (server.properties)`;
 
   // Mettre à jour la tuile de chemin d'accès
@@ -5534,7 +5534,7 @@ async function openMigrateVersionModal() {
 
   if (step1) step1.style.display = 'flex';
   if (step2) step2.style.display = 'none';
-  if (sub) sub.textContent = 'Étape 1 / 2 — Sauvegarde & version cible';
+  if (sub) sub.textContent = 'Étape 1 / 2 : Sauvegarde et version cible';
   if (autoBackupCheck) autoBackupCheck.checked = true;
   if (backupStatusEl) {
     backupStatusEl.style.display = 'none';
@@ -5651,7 +5651,7 @@ async function startWorldVersionMigration() {
 
   if (step1) step1.style.display = 'none';
   if (step2) step2.style.display = 'flex';
-  if (sub) sub.textContent = `Étape 2 / 2 — Migration vers Minecraft ${targetVer}`;
+  if (sub) sub.textContent = `Étape 2 / 2 : Migration vers Minecraft ${targetVer}`;
   if (titleEl) titleEl.textContent = 'Migration en cours...';
   if (bar) bar.style.width = '5%';
   if (pctEl) pctEl.textContent = '5%';
@@ -5928,7 +5928,7 @@ async function openPlayersManager(worldId, tab = 'players') {
     return;
   }
 
-  playersModalTitle.textContent = `${currentPlayersWorldId} — Joueurs`;
+  playersModalTitle.textContent = `${currentPlayersWorldId} : Joueurs`;
   playersModalSubtitle.textContent = `Gestion des droits, liste blanche et actions de jeu`;
   playersModal.style.display = 'flex';
 
@@ -6672,7 +6672,7 @@ function renderPlayersList() {
     }
 
     if (currentPlayersTab === 'bannedPlayers') {
-      const reason = item.reason ? ` • Raison: ${item.reason}` : '';
+      const reason = item.reason ? ` (${item.reason})` : '';
       return `
         <div class="player-row">
           <div class="player-main" onclick="openPlayerDetail('${safeNameJs}')" style="cursor: pointer;" title="Cliquer pour gérer le joueur">
@@ -7243,7 +7243,7 @@ function renderPlayerDetailView(data) {
   const spawn = data.spawnPosition || data.spawn;
   if (detailSpawnCoords) {
     if (spawn) {
-      detailSpawnCoords.textContent = `X: ${spawn.x} Y: ${spawn.y} Z: ${spawn.z} • ${spawn.dimension || 'overworld'}`;
+      detailSpawnCoords.textContent = `X: ${spawn.x} Y: ${spawn.y} Z: ${spawn.z} (${spawn.dimension || 'overworld'})`;
       if (btnCopySpawnCoords) {
         btnCopySpawnCoords.style.display = 'inline-flex';
         btnCopySpawnCoords.dataset.coords = `${spawn.x} ${spawn.y} ${spawn.z}`;
@@ -7257,7 +7257,7 @@ function renderPlayerDetailView(data) {
   const lastDeath = data.lastDeathPosition || data.lastDeath;
   if (detailDeathCoords) {
     if (lastDeath) {
-      detailDeathCoords.textContent = `X: ${lastDeath.x} Y: ${lastDeath.y} Z: ${lastDeath.z} • ${lastDeath.dimension || 'overworld'}`;
+      detailDeathCoords.textContent = `X: ${lastDeath.x} Y: ${lastDeath.y} Z: ${lastDeath.z} (${lastDeath.dimension || 'overworld'})`;
       if (btnCopyDeathCoords) {
         btnCopyDeathCoords.style.display = 'inline-flex';
         btnCopyDeathCoords.dataset.coords = `${lastDeath.x} ${lastDeath.y} ${lastDeath.z}`;
@@ -9034,7 +9034,7 @@ function renderManageDimensions(worldId) {
         <div class="dimension-info">
           <div class="dimension-name-wrap">
             <span class="dimension-name">${escapeHtml(d.name)}</span>
-            <span class="dimension-badge-loaded">Généré • <span class="dimension-size-text">${escapeHtml(d.size || '0 Mo')}</span></span>
+            <span class="dimension-badge-loaded">Généré (<span class="dimension-size-text">${escapeHtml(d.size || '0 Mo')}</span>)</span>
           </div>
           <div class="dimension-meta">
             <span>Dossier: ${escapeHtml(d.folder || d.id)}</span>
@@ -9263,7 +9263,7 @@ function openRenameWorld(worldId) {
         if (exportProgressBar) exportProgressBar.style.width = '100%';
         if (exportProgressPct) exportProgressPct.textContent = '100%';
         if (exportProgressText) exportProgressText.textContent = 'Sauvegarde créée avec succès !';
-        if (exportProgressSub) exportProgressSub.textContent = `Archive : ${data.fileName} • ${data.size}`;
+        if (exportProgressSub) exportProgressSub.textContent = `Archive : ${data.fileName} (${data.size})`;
         if (exportProgressContainer) exportProgressContainer.classList.add('done');
 
         if (exportStatusBox) {
@@ -9272,8 +9272,8 @@ function openRenameWorld(worldId) {
           exportStatusBox.innerHTML = `
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
             <div>
-              Sauvegarde terminée : <strong>${escapeHtml(data.fileName)}</strong> • ${escapeHtml(data.size)}<br>
-              <small style="color: #94a3b8;">Enregistrée dans <em>${escapeHtml(data.destDir)}</em> • Révélée dans le Finder</small>
+              Sauvegarde terminée : <strong>${escapeHtml(data.fileName)}</strong> (${escapeHtml(data.size)})<br>
+              <small style="color: #94a3b8;">Enregistrée dans <em>${escapeHtml(data.destDir)}</em> et affichée dans le Finder</small>
             </div>
           `;
         }
@@ -10617,11 +10617,11 @@ function renderBenchmarkCards(prefix, data) {
   if (data.network) {
     if (netVal) {
       if (data.network.pingMs !== null && data.network.pingMs < 35) {
-        netVal.textContent = 'Excellente • Très rapide';
+        netVal.textContent = 'Excellente (très rapide)';
       } else if (data.network.pingMs !== null && data.network.pingMs < 80) {
-        netVal.textContent = 'Très bonne • Fluide';
+        netVal.textContent = 'Très bonne (fluide)';
       } else if (data.network.online) {
-        netVal.textContent = 'Standard • Modérée';
+        netVal.textContent = 'Standard (modérée)';
       } else {
         netVal.textContent = 'Local uniquement';
       }
@@ -10744,7 +10744,7 @@ async function runSettingsBenchmark() {
       statusBadge.style.color = data.badgeColor === 'success' ? '#4ade80' : (data.badgeColor === 'warning' ? '#facc15' : '#f87171');
     }
     if (summaryDesc) {
-      summaryDesc.textContent = `${data.verdictTitle} — ${data.totalRamGb} Go RAM, ${data.cpuCores} Cœurs`;
+      summaryDesc.textContent = `${data.verdictTitle} (${data.totalRamGb} Go RAM, ${data.cpuCores} cœurs)`;
     }
 
     if (loader) loader.style.display = 'none';

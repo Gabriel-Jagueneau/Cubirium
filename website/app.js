@@ -1,6 +1,5 @@
 /**
- * Cubirium Website · Logiciel & Changelog dynamique
- * Récupération temps réel des releases GitHub en direct
+ * Site Cubirium : téléchargements et changelog GitHub
  */
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -53,7 +52,7 @@ function initCleanScrollNavigation() {
 }
 
 /**
- * Détection intelligente de l'OS pour mettre en avant le bon installeur
+ * Détection de l'OS pour mettre en avant le bon installeur
  */
 function initOsDetection() {
   const ua = navigator.userAgent || "";
@@ -566,7 +565,7 @@ const LEGAL_CONTENTS = {
       <ul>
         <li><strong>Propriété intellectuelle &amp; Licence :</strong> Code source distribué sous licence MIT sur <a href="https://github.com/Gabriel-Jagueneau/Cubirium" target="_blank" rel="noopener noreferrer">GitHub</a>. L'identité visuelle et l'interface Cubirium restent protégées.</li>
         <li><strong>Services &amp; Marques tierces :</strong> Minecraft est une marque déposée de Mojang Synergies AB / Microsoft Corporation. Les recherches de profils et skins utilisent les API publiques Mojang. Cubirium est indépendant et non affilié à Mojang Studios.</li>
-        <li><strong>Éditeur &amp; Contact :</strong> Gabriel Jagueneau — <a href="https://gjagueneau.fr" target="_blank" rel="noopener noreferrer">gjagueneau.fr</a> · Site officiel : <a href="https://cubirium.fr" target="_blank" rel="noopener noreferrer">cubirium.fr</a>.</li>
+        <li><strong>Éditeur et contact :</strong> Gabriel Jagueneau (<a href="https://gjagueneau.fr" target="_blank" rel="noopener noreferrer">gjagueneau.fr</a>), site officiel : <a href="https://cubirium.fr" target="_blank" rel="noopener noreferrer">cubirium.fr</a>.</li>
       </ul>
     `
   }
@@ -584,6 +583,9 @@ const LEGAL_TYPE_TO_PATH = {
   notices: "/mentions-legales"
 };
 
+const INITIAL_LEGAL_BASE_PATH = window.location.pathname;
+const IS_SUBPATH_PREVIEW = /^\/.+\/website(\/|$)/.test(INITIAL_LEGAL_BASE_PATH);
+
 function openLegalModal(type, updateUrl = true) {
   const content = LEGAL_CONTENTS[type];
   if (!content) return;
@@ -596,7 +598,7 @@ function openLegalModal(type, updateUrl = true) {
     overlay.style.display = "flex";
     document.body.style.overflow = "hidden";
   }
-  if (updateUrl && LEGAL_TYPE_TO_PATH[type] && window.location.pathname !== LEGAL_TYPE_TO_PATH[type]) {
+  if (updateUrl && !IS_SUBPATH_PREVIEW && LEGAL_TYPE_TO_PATH[type] && window.location.pathname !== LEGAL_TYPE_TO_PATH[type]) {
     window.history.pushState({ legal: type }, "", LEGAL_TYPE_TO_PATH[type]);
   }
 }
@@ -608,7 +610,7 @@ function closeLegalModal(updateUrl = true) {
     document.body.style.overflow = "";
   }
   const cleanPath = window.location.pathname.replace(/\/+$/, "") || "/";
-  if (updateUrl && LEGAL_PATH_TO_TYPE[cleanPath]) {
+  if (updateUrl && !IS_SUBPATH_PREVIEW && LEGAL_PATH_TO_TYPE[cleanPath]) {
     window.history.pushState({}, "", "/");
   }
 }
