@@ -2418,10 +2418,13 @@ body.about-standalone-window .modal-card-about {
   margin: 0;
   font-size: 3.67rem;
   font-weight: 800;
-  line-height: 1;
-  letter-spacing: -0.05em;
-  color: #ffffff;
-  text-shadow: 0 8px 36px rgba(0, 0, 0, 0.82);
+  line-height: 1.05;
+  letter-spacing: -0.045em;
+  background: linear-gradient(135deg, #34d399 0%, #6366f1 55%, #a855f7 100%);
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  text-shadow: none;
 }
 
 .about-hero-title-dot {
@@ -2429,13 +2432,19 @@ body.about-standalone-window .modal-card-about {
 }
 
 .about-hero-tagline {
-  margin: 8px 0 0;
-  font-size: 1.73rem;
-  font-weight: 800;
-  letter-spacing: -0.025em;
-  line-height: 1.18;
-  color: #f8fafc;
-  text-shadow: 0 4px 24px rgba(0, 0, 0, 0.75);
+  margin: 12px 0 0;
+  max-width: 360px;
+  font-size: 0.98rem;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  line-height: 1.45;
+  color: rgba(241, 245, 249, 0.88);
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.75);
+}
+
+.about-hero-tagline strong {
+  color: #ffffff;
+  font-weight: 700;
 }
 
 .about-gradient-text {

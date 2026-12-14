@@ -307,7 +307,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMe
     }
 
     @objc func reloadApp() {
-        webView.reload()
+        webView.reloadFromOrigin()
+        aboutWebView?.reloadFromOrigin()
     }
 
     @objc func openAbout() {
