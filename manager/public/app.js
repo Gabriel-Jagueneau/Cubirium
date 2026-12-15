@@ -384,21 +384,38 @@ async function fetchVanillaVersions() {
   }
 }
 
-async function startWorld(worldId, force = false) {
+let _isStartingWorld = false;
+
+async function startWorld(worldId, force = false, triggerEl = null) {
+  let targetId = worldId;
+  if (triggerEl && typeof triggerEl.closest === 'function') {
+    const cardEl = triggerEl.closest('.world-card');
+    const domId = cardEl ? cardEl.getAttribute('data-id') : null;
+    if (domId) targetId = domId;
+  }
+  if (!targetId || _isStartingWorld) return;
+  _isStartingWorld = true;
+
   try {
-    selectTerminalWorld(worldId);
-    showToast(force ? `Démarrage forcé de ${worldId}...` : `Démarrage de ${worldId}...`, 'info');
+    if (document.activeElement && document.activeElement !== triggerEl && typeof document.activeElement.blur === 'function') {
+      document.activeElement.blur();
+    }
+    markWorldInteracted(targetId);
+    selectTerminalWorld(targetId);
+    showToast(force ? `Démarrage forcé de ${targetId}...` : `Démarrage de ${targetId}...`, 'info');
     const res = await fetch('/api/worlds/start', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ worldId, force: !!force })
+      body: JSON.stringify({ worldId: targetId, force: !!force })
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Erreur lors du démarrage');
-    showToast(force ? `Monde ${worldId} démarré de force !` : `Monde ${worldId} lancé avec succès !`, 'success');
-    fetchWorlds();
+    showToast(force ? `Monde ${targetId} démarré de force !` : `Monde ${targetId} lancé avec succès !`, 'success');
+    await fetchWorlds();
   } catch (err) {
     showToast(err.message, 'error');
+  } finally {
+    _isStartingWorld = false;
   }
 }
 
@@ -473,6 +490,10 @@ let pendingRepairLaunchWorldId = null;
 let _isRepairInProgress = false;
 
 function triggerWorldRepair(worldId) {
+  if (worldId) {
+    markWorldInteracted(worldId);
+    selectTerminalWorld(worldId);
+  }
   currentRepairWorldId = worldId;
   pendingRepairLaunchWorldId = worldId;
   const modal = document.getElementById('repairReportModal');
@@ -890,11 +911,9 @@ function togglePinWorld(worldId) {
     pinned.push(worldId);
   }
   savePinnedWorldIds(pinned);
+  markWorldInteracted(worldId);
+  selectTerminalWorld(worldId);
   renderWorlds(worldsListCache);
-  if (wasPinned) {
-    selectTerminalWorld(worldId);
-    scrollWorldCardIntoView(worldId);
-  }
 }
 
 function movePinnedWorld(worldId, delta) {
@@ -907,6 +926,7 @@ function movePinnedWorld(worldId, delta) {
   pinned[idx] = pinned[targetIdx];
   pinned[targetIdx] = temp;
   savePinnedWorldIds(pinned);
+  markWorldInteracted(worldId);
   renderWorlds(worldsListCache);
 }
 
@@ -1996,7 +2016,7 @@ function buildWorldCardHtml(w, opts) {
                </svg>
                <span>Réparer</span>
              </button>`
-          : `<button class="btn-launch" ${isServerRunning ? 'disabled' : ''} onclick="startWorld('${w.id}')" title="Lancer le serveur">
+          : `<button type="button" class="btn-launch" ${isServerRunning ? 'disabled' : ''} onclick="startWorld('${w.id}', false, this)" title="Lancer le serveur">
                <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
                  <polygon points="5 3 19 12 5 21 5 3"></polygon>
                </svg>
@@ -2063,6 +2083,15 @@ function buildWorldCardHtml(w, opts) {
 let suppressAutoSelectWorld = false;
 let pendingCreatedWorldId = null;
 let lastCreatedWorldIdToScroll = null;
+let prevWorldOrderIndexMap = new Map();
+let pendingScrollIfReorderedWorldId = null;
+let pendingScrollIfReorderedAt = 0;
+
+function markWorldInteracted(worldId) {
+  if (!worldId) return;
+  pendingScrollIfReorderedWorldId = worldId;
+  pendingScrollIfReorderedAt = Date.now();
+}
 
 function scrollWorldCardIntoView(worldId) {
   if (!worldId || !worldsList) return;
@@ -2075,9 +2104,15 @@ function scrollWorldCardIntoView(worldId) {
         break;
       }
     }
-    if (targetCard && typeof targetCard.scrollIntoView === 'function') {
-      targetCard.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
-    }
+    if (!targetCard) return;
+    const listRect = worldsList.getBoundingClientRect();
+    const cardRect = targetCard.getBoundingClientRect();
+    const currentScrollTop = worldsList.scrollTop;
+    const cardTopInList = (cardRect.top - listRect.top) + currentScrollTop;
+    const targetScrollTop = cardTopInList - (worldsList.clientHeight / 2) + (cardRect.height / 2);
+    const maxScroll = Math.max(0, worldsList.scrollHeight - worldsList.clientHeight);
+    const clamped = Math.max(0, Math.min(maxScroll, targetScrollTop));
+    worldsList.scrollTo({ top: clamped, behavior: 'smooth' });
   };
   if (typeof requestAnimationFrame === 'function') {
     requestAnimationFrame(() => requestAnimationFrame(doScroll));
@@ -2178,6 +2213,28 @@ function renderWorlds(worlds) {
   // 3. Mondes compactés toujours en bas de la liste
   const sortedWorlds = [...pinnedWorlds, ...unpinnedWorlds, ...compactedWorlds];
 
+  const newOrderIndexMap = new Map();
+  sortedWorlds.forEach((w, idx) => newOrderIndexMap.set(w.id, idx));
+  let worldIdToCenter = null;
+  if (pendingScrollIfReorderedWorldId && (Date.now() - pendingScrollIfReorderedAt) < 15000) {
+    const prevIdx = prevWorldOrderIndexMap.has(pendingScrollIfReorderedWorldId)
+      ? prevWorldOrderIndexMap.get(pendingScrollIfReorderedWorldId)
+      : -1;
+    const nextIdx = newOrderIndexMap.has(pendingScrollIfReorderedWorldId)
+      ? newOrderIndexMap.get(pendingScrollIfReorderedWorldId)
+      : -1;
+    if (nextIdx !== -1 && prevIdx !== -1 && prevIdx !== nextIdx) {
+      worldIdToCenter = pendingScrollIfReorderedWorldId;
+      pendingScrollIfReorderedWorldId = null;
+    }
+  } else if (activeWorld && (serverStatus === 'STARTING' || serverStatus === 'RUNNING')) {
+    const prevIdx = prevWorldOrderIndexMap.has(activeWorld) ? prevWorldOrderIndexMap.get(activeWorld) : -1;
+    const nextIdx = newOrderIndexMap.has(activeWorld) ? newOrderIndexMap.get(activeWorld) : -1;
+    if (nextIdx !== -1 && prevIdx !== -1 && prevIdx !== nextIdx) {
+      worldIdToCenter = activeWorld;
+    }
+  }
+
   const stateSignature = JSON.stringify({
     worlds: sortedWorlds.map(w => {
       const isRunning = w.isRunning || (w.id === activeWorld && serverStatus === 'RUNNING');
@@ -2252,7 +2309,7 @@ function renderWorlds(worlds) {
       existingCardsMap.delete(w.id);
       card = null;
     }
-    const isRunning = w.isRunning || (w.id === activeWorld && (serverStatus === 'RUNNING' || serverStatus === 'STARTING'));
+    const isRunning = w.isRunning || (w.id === activeWorld && (serverStatus === 'RUNNING' || serverStatus === 'STARTING' || serverStatus === 'STOPPING'));
     const typeClass = w.type === 'Moddé' ? 'modded' : (w.type === 'Crossplay' ? 'crossplay' : 'vanilla');
     const isSelected = (w.id === selectedTerminalWorldId);
     const isServerRunning = (serverStatus !== 'STOPPED');
@@ -2366,6 +2423,13 @@ function renderWorlds(worlds) {
       const chevron = card.querySelector('.chevron-icon');
       if (chevron) chevron.classList.toggle('collapsed', isCollapsed);
 
+      const launcherEl = card.querySelector('.meta-launcher strong');
+      const expectedLauncher = w.launcherVersion || w.type;
+      if (launcherEl) {
+        if (launcherEl.textContent !== expectedLauncher) launcherEl.textContent = expectedLauncher;
+        if (launcherEl.title !== expectedLauncher) launcherEl.title = expectedLauncher;
+      }
+
       const runtimeEl = card.querySelector('.runtime-val');
       if (runtimeEl) {
         const prevSecs = parseInt(runtimeEl.getAttribute('data-current-runtime') || '0', 10);
@@ -2409,7 +2473,7 @@ function renderWorlds(worlds) {
           expectedBtnHtml = `<button class="btn-repair" ${isServerRunning ? 'disabled' : ''} onclick="triggerWorldRepair('${w.id}')" title="Incident détecté. Cliquez pour lancer la réparation."><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path></svg><span>Réparer</span></button>`;
         } else {
           expectedType = 'launch';
-          expectedBtnHtml = `<button class="btn-launch" ${isServerRunning ? 'disabled' : ''} onclick="startWorld('${w.id}')" title="Lancer le serveur"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>Lancer</button>`;
+          expectedBtnHtml = `<button type="button" class="btn-launch" ${isServerRunning ? 'disabled' : ''} onclick="startWorld('${w.id}', false, this)" title="Lancer le serveur"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>Lancer</button>`;
         }
 
         if (primaryWrap) {
@@ -2457,6 +2521,8 @@ function renderWorlds(worlds) {
     worldsList.appendChild(card);
   });
 
+  prevWorldOrderIndexMap = newOrderIndexMap;
+
   if (pendingCreatedWorldId) {
     const createdMatch = sortedWorlds.find(w => w.id === pendingCreatedWorldId) ||
       sortedWorlds.find(w => w.id.toLowerCase() === pendingCreatedWorldId.toLowerCase());
@@ -2466,6 +2532,10 @@ function renderWorlds(worlds) {
       scrollWorldCardIntoView(createdMatch.id);
       return;
     }
+  }
+
+  if (worldIdToCenter) {
+    scrollWorldCardIntoView(worldIdToCenter);
   }
 
   if (selectedTerminalWorldId && !sortedWorlds.some(w => w.id === selectedTerminalWorldId)) {
@@ -2690,19 +2760,27 @@ async function selectTerminalWorld(worldId) {
     </div>`;
 
   try {
+    const beforeCount = (terminalBuffers[worldId] || []).length;
     const res = await fetch(`/api/logs?worldId=${encodeURIComponent(worldId)}`);
     const data = await res.json();
     if (selectedTerminalWorldId === worldId) {
-      terminalBuffers[worldId] = (data.logs || []).slice(-maxTerminalLogLines);
-      if (terminalBuffers[worldId].length > 0) {
-        renderTerminalLogs(terminalBuffers[worldId]);
+      const apiLogs = Array.isArray(data.logs) ? data.logs : [];
+      const currentLive = terminalBuffers[worldId] || [];
+      if (currentLive.length > beforeCount && apiLogs.length <= currentLive.length) {
+        // Des logs temps réel SSE sont déjà arrivés pendant le fetch : ne pas les écraser
+        renderTerminalLogs(currentLive);
       } else {
-        terminalOutput.innerHTML = `
-          <div class="terminal-welcome">
-            <p>Terminal du monde <strong>${escapeHtml(worldId)}</strong>.</p>
-            <p>Aucun log enregistré pour le moment pour ce monde.</p>
-            <p style="font-size:0.75rem; margin-top:6px; opacity:0.8;">Lancez ce monde pour afficher sa console en direct.</p>
-          </div>`;
+        terminalBuffers[worldId] = apiLogs.slice(-maxTerminalLogLines);
+        if (terminalBuffers[worldId].length > 0) {
+          renderTerminalLogs(terminalBuffers[worldId]);
+        } else {
+          terminalOutput.innerHTML = `
+            <div class="terminal-welcome">
+              <p>Terminal du monde <strong>${escapeHtml(worldId)}</strong>.</p>
+              <p>Aucun log enregistré pour le moment pour ce monde.</p>
+              <p style="font-size:0.75rem; margin-top:6px; opacity:0.8;">Lancez ce monde pour afficher sa console en direct.</p>
+            </div>`;
+        }
       }
     }
   } catch (err) {
@@ -5568,6 +5646,10 @@ function syncVisualToRaw() {
 }
 
 async function openEditProps(worldId) {
+  if (worldId) {
+    markWorldInteracted(worldId);
+    selectTerminalWorld(worldId);
+  }
   if (serverStatus !== 'STOPPED' && (worldId === activeWorld || serverStatus === 'RUNNING')) {
     showToast('Arrêtez le serveur pour modifier ses paramètres en toute sécurité.', 'warning');
     return;
@@ -5807,13 +5889,15 @@ async function startWorldVersionMigration() {
           btnRestore.style.display = 'inline-flex';
         }
         if (btnDone) btnDone.style.display = 'inline-flex';
+        markWorldInteracted(wid);
+        lastRenderedWorldsSignature = null;
+        await fetchWorlds();
         const verEl = document.getElementById('manageWorldVersionDisplay');
         const foundW = (worldsListCache || []).find(w => w.id === wid);
         const typeLbl = (foundW && foundW.type) ? foundW.type : 'Vanilla';
-        if (verEl) verEl.textContent = `Version actuelle : ${targetVer} (${typeLbl})`;
-        lastRenderedWorldsSignature = null;
-        await fetchWorlds();
-        showToast(`Migration vers ${targetVer} réussie !`, 'success');
+        const actualVer = (foundW && foundW.version) ? foundW.version : targetVer;
+        if (verEl) verEl.textContent = `Version actuelle : ${actualVer} (${typeLbl})`;
+        showToast(`Migration vers ${actualVer} réussie !`, 'success');
         break;
       }
 
@@ -6042,6 +6126,10 @@ async function openPlayersManager(worldId, tab = 'players') {
   if (!currentPlayersWorldId) {
     showToast('Sélectionnez un monde pour gérer les joueurs.', 'error');
     return;
+  }
+  if (worldId) {
+    markWorldInteracted(worldId);
+    selectTerminalWorld(worldId);
   }
 
   playersModalTitle.textContent = `${currentPlayersWorldId} : Joueurs`;
@@ -9262,6 +9350,10 @@ async function executeDimensionReset(worldId, dimensionId, dimName) {
 window.executeDimensionReset = executeDimensionReset;
 
 function openRenameWorld(worldId) {
+  if (worldId) {
+    markWorldInteracted(worldId);
+    selectTerminalWorld(worldId);
+  }
   if (serverStatus !== 'STOPPED' && (worldId === activeWorld || serverStatus === 'RUNNING')) {
     showToast('Arrêtez d\'abord le serveur pour gérer ou modifier ce monde.', 'warning');
     return;
@@ -9486,6 +9578,10 @@ formRenameWorld.addEventListener('submit', async (e) => {
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Erreur lors du renommage');
     showToast(`Monde renommé avec succès en '${data.newId}' !`, 'success');
+    if (data.newId) {
+      pendingCreatedWorldId = data.newId;
+      markWorldInteracted(data.newId);
+    }
     fetchWorlds();
   } catch (err) {
     showToast(err.message, 'error');
@@ -11355,6 +11451,7 @@ async function compactCurrentManageWorld() {
       selectedTerminalWorldId = null;
       showNoWorldSelectedTerminal();
     }
+    markWorldInteracted(worldId);
     closeRenameWorld();
     await fetchWorlds();
     showToast(`Monde compacté : ${data.compactedSize} (-${data.savedPercent}%)`, 'success');
@@ -11384,7 +11481,9 @@ async function uncompactWorld(worldId, btnEl) {
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Échec du décompactage');
+    markWorldInteracted(worldId);
     await fetchWorlds();
+    selectTerminalWorld(worldId);
     showToast(`${worldId} décompacté et prêt à être lancé.`, 'success');
   } catch (err) {
     showToast(err.message, 'error');

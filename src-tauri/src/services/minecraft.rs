@@ -266,25 +266,49 @@ impl MinecraftService {
         map
     }
 
-    fn read_level_dat_runtime_secs(level_dat_path: &Path) -> i64 {
+    fn read_level_dat_parsed(level_dat_path: &Path) -> Option<(i64, Option<String>)> {
+        let raw_gz = fs::read(level_dat_path).ok()?;
+        Self::read_level_dat_parsed_bytes(&raw_gz)
+    }
+
+    fn read_level_dat_parsed_bytes(raw_gz: &[u8]) -> Option<(i64, Option<String>)> {
         use std::io::Read;
-        let Ok(file) = File::open(level_dat_path) else {
-            return 0;
-        };
-        let mut decoder = flate2::read::GzDecoder::new(file);
-        let mut raw = Vec::new();
-        if decoder.read_to_end(&mut raw).is_err() {
-            return 0;
+        #[derive(serde::Deserialize)]
+        struct LevelDatVersion {
+            #[serde(rename = "Name")]
+            name: Option<String>,
         }
-        let Ok(nbt) = fastnbt::from_bytes::<Value>(&raw) else {
-            return 0;
-        };
-        let ticks = nbt
-            .get("Data")
-            .and_then(|d| d.get("Time"))
-            .and_then(|t| t.as_i64())
-            .unwrap_or(0);
-        (ticks / 20).max(0)
+        #[derive(serde::Deserialize)]
+        struct LevelDatData {
+            #[serde(rename = "Time")]
+            time: Option<i64>,
+            #[serde(rename = "Version")]
+            version: Option<LevelDatVersion>,
+        }
+        #[derive(serde::Deserialize)]
+        struct LevelDatRoot {
+            #[serde(rename = "Data")]
+            data: Option<LevelDatData>,
+        }
+
+        let mut decoder = flate2::read::GzDecoder::new(raw_gz);
+        let mut raw = Vec::new();
+        decoder.read_to_end(&mut raw).ok()?;
+        let parsed: LevelDatRoot = fastnbt::from_bytes(&raw).ok()?;
+        let data = parsed.data?;
+        let secs = (data.time.unwrap_or(0) / 20).max(0);
+        let ver = data
+            .version
+            .and_then(|v| v.name)
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+        Some((secs, ver))
+    }
+
+    fn read_level_dat_runtime_secs(level_dat_path: &Path) -> i64 {
+        Self::read_level_dat_parsed(level_dat_path)
+            .map(|(secs, _)| secs)
+            .unwrap_or(0)
     }
 
     fn read_world_runtime(&self, world_path: &Path) -> (i64, i64) {
@@ -319,24 +343,72 @@ impl MinecraftService {
     }
 
     fn read_level_dat_version_bytes(raw_gz: &[u8]) -> Option<String> {
-        use std::io::Read;
-        let mut decoder = flate2::read::GzDecoder::new(raw_gz);
-        let mut raw = Vec::new();
-        decoder.read_to_end(&mut raw).ok()?;
-        let nbt = fastnbt::from_bytes::<Value>(&raw).ok()?;
-        let v = nbt
-            .get("Data")
-            .and_then(|d| d.get("Version"))
-            .and_then(|ver| ver.get("Name"))
-            .and_then(|n| n.as_str())
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty());
-        v
+        Self::read_level_dat_parsed_bytes(raw_gz).and_then(|(_, ver)| ver)
     }
 
     fn read_level_dat_version(level_dat_path: &Path) -> Option<String> {
-        let raw_gz = fs::read(level_dat_path).ok()?;
-        Self::read_level_dat_version_bytes(&raw_gz)
+        Self::read_level_dat_parsed(level_dat_path).and_then(|(_, ver)| ver)
+    }
+
+    fn read_server_jar_version(world_path: &Path) -> Option<String> {
+        use std::io::Read;
+        let jar_path = world_path.join("server.jar");
+        let file = File::open(&jar_path).ok()?;
+        let mut archive = zip::ZipArchive::new(file).ok()?;
+        let mut entry = archive.by_name("version.json").ok()?;
+        let mut content = String::new();
+        entry.read_to_string(&mut content).ok()?;
+        let v: Value = serde_json::from_str(&content).ok()?;
+        v["id"]
+            .as_str()
+            .or_else(|| v["name"].as_str())
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+    }
+
+    fn detect_loader_and_version_from_libraries(world_path: &Path) -> (Option<String>, Option<String>) {
+        // Forge: libraries/net/minecraftforge/forge/<mc>-<forgeVer> or fmlloader/<mc>-<forgeVer>
+        for sub in [
+            "libraries/net/minecraftforge/forge",
+            "libraries/net/minecraftforge/fmlloader",
+        ] {
+            let dir = world_path.join(sub);
+            if let Ok(entries) = fs::read_dir(&dir) {
+                for e in entries.flatten() {
+                    if e.file_type().map(|t| t.is_dir()).unwrap_or(false) {
+                        let name = e.file_name().to_string_lossy().to_string();
+                        if let Some((mc, fv)) = name.split_once('-') {
+                            if !mc.is_empty() && mc.chars().next().map(|c| c.is_ascii_digit()).unwrap_or(false) {
+                                return (Some(format!("Forge {}", fv)), Some(mc.to_string()));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // NeoForge: libraries/net/neoforged/neoforge/<ver>
+        let neo_dir = world_path.join("libraries/net/neoforged/neoforge");
+        if let Ok(entries) = fs::read_dir(&neo_dir) {
+            for e in entries.flatten() {
+                if e.file_type().map(|t| t.is_dir()).unwrap_or(false) {
+                    let neo = e.file_name().to_string_lossy().to_string();
+                    let parts: Vec<&str> = neo.split('.').collect();
+                    if parts.len() >= 2 {
+                        if let (Ok(maj), Ok(min)) = (parts[0].parse::<u32>(), parts[1].parse::<u32>()) {
+                            let mc = if maj >= 25 {
+                                format!("{}.{}", maj, min)
+                            } else if min == 0 {
+                                format!("1.{}", maj)
+                            } else {
+                                format!("1.{}.{}", maj, min)
+                            };
+                            return (Some(format!("NeoForge {}", neo)), Some(mc));
+                        }
+                    }
+                }
+            }
+        }
+        (None, None)
     }
 
     pub fn get_world_version(&self, world_path: &Path) -> String {
@@ -345,6 +417,9 @@ impl MinecraftService {
             if !v.is_empty() {
                 return v.to_string();
             }
+        }
+        if let Some(v) = Self::read_server_jar_version(world_path) {
+            return v;
         }
         let props = self.read_world_properties_map(world_path);
         let lvl_name = props
@@ -359,6 +434,9 @@ impl MinecraftService {
             if let Some(v) = Self::read_level_dat_version(&cand) {
                 return v;
             }
+        }
+        if let (_, Some(v)) = Self::detect_loader_and_version_from_libraries(world_path) {
+            return v;
         }
         "1.21.1".to_string()
     }
@@ -532,20 +610,29 @@ impl MinecraftService {
             let raw_loader = fs::read_to_string(path.join("loader.txt"))
                 .ok()
                 .map(|s| s.trim().to_string())
-                .filter(|s| !s.is_empty());
+                .filter(|s| !s.is_empty())
+                .or_else(|| Self::detect_loader_and_version_from_libraries(&path).0);
             let launcher_ver = match raw_loader {
                 Some(l) => {
-                    let pretty = match l.to_lowercase().as_str() {
+                    let mut parts = l.split_whitespace();
+                    let head = parts.next().unwrap_or("");
+                    let rest: Vec<&str> = parts.collect();
+                    let pretty_head = match head.to_lowercase().as_str() {
                         "neoforge" => "NeoForge".to_string(),
                         "forge" => "Forge".to_string(),
                         "fabric" => "Fabric".to_string(),
                         "quilt" => "Quilt".to_string(),
-                        _ => l,
+                        _ => head.to_string(),
+                    };
+                    let pretty = if rest.is_empty() {
+                        pretty_head
+                    } else {
+                        format!("{} {}", pretty_head, rest.join(" "))
                     };
                     if pretty.contains(&version) {
                         pretty
                     } else {
-                        format!("{} {}", pretty, version)
+                        format!("{} ({})", pretty, version)
                     }
                 }
                 None => format!("{} {}", wtype, version),
@@ -2621,6 +2708,21 @@ impl MinecraftService {
         target_version: String,
         create_backup: bool,
     ) {
+        // Réinitialiser immédiatement le statut de migration avant le spawn pour éviter tout poll d'un ancien statut DONE/ERROR
+        {
+            self.inner.write().await.migration_status.insert(
+                world_id.clone(),
+                json!({
+                    "status": "RUNNING",
+                    "progress": 2,
+                    "message": "Préparation de la migration...",
+                    "worldId": world_id,
+                    "targetVersion": target_version,
+                    "hasBackup": false,
+                }),
+            );
+        }
+
         let mc = Arc::clone(self);
         tokio::spawn(async move {
             let set_status = |status: &str, progress: u32, msg: &str, has_backup: bool| {
@@ -2678,6 +2780,7 @@ impl MinecraftService {
 
             set_status("RUNNING", 50, &format!("Installation de {}...", target_version), has_backup).await;
             let opts = InstallOptions::default();
+            let mut detected_loader = String::new();
             let res = if wtype == "Crossplay" {
                 mc.installers
                     .install_crossplay_server(&world_id, &wp, &target_version, None, &opts, true)
@@ -2686,7 +2789,27 @@ impl MinecraftService {
                 let loader = fs::read_to_string(wp.join("loader.txt"))
                     .ok()
                     .and_then(|s| s.split_whitespace().next().map(|l| l.to_lowercase()))
+                    .or_else(|| {
+                        Self::detect_loader_and_version_from_libraries(&wp)
+                            .0
+                            .and_then(|s| s.split_whitespace().next().map(|l| l.to_lowercase()))
+                    })
                     .unwrap_or_else(|| "fabric".to_string());
+                detected_loader = loader.clone();
+                // Nettoyer les anciens args Forge/NeoForge pour éviter que le démarrage relance l'ancienne version
+                if loader == "forge" {
+                    let _ = fs::remove_dir_all(wp.join("libraries/net/minecraftforge/forge"));
+                } else if loader == "neoforge" {
+                    let _ = fs::remove_dir_all(wp.join("libraries/net/neoforged/neoforge"));
+                }
+                if let Ok(entries) = fs::read_dir(&wp) {
+                    for e in entries.flatten() {
+                        let name = e.file_name().to_string_lossy().to_string();
+                        if name.starts_with("forge-") && name.ends_with("-shim.jar") {
+                            let _ = fs::remove_file(e.path());
+                        }
+                    }
+                }
                 mc.installers
                     .install_modloader_server(&target_version, &loader, None, &java_info.exec_file, &wp, None)
                     .await
@@ -2697,11 +2820,21 @@ impl MinecraftService {
             };
 
             match res {
-                Ok(_) => {
-                    let _ = fs::write(wp.join("version.txt"), format!("{}\n", target_version));
-                    set_status("DONE", 100, &format!("Migration vers {} terminée.", target_version), has_backup).await;
+                Ok(install_val) => {
+                    if let Err(e) = fs::write(wp.join("version.txt"), format!("{}\n", target_version)) {
+                        set_status("ERROR", 0, &format!("Impossible d'écrire version.txt: {}", e), has_backup).await;
+                        return;
+                    }
+                    if wtype == "Moddé" && !detected_loader.is_empty() {
+                        if let Some(lv) = install_val["loaderVersion"].as_str().filter(|s| !s.trim().is_empty()) {
+                            let _ = fs::write(wp.join("loader.txt"), format!("{} {}\n", detected_loader, lv.trim()));
+                        } else {
+                            let _ = fs::write(wp.join("loader.txt"), format!("{}\n", detected_loader));
+                        }
+                    }
                     let worlds = mc.list_worlds().await;
                     mc.broadcast("worlds", json!(worlds));
+                    set_status("DONE", 100, &format!("Migration vers {} terminée.", target_version), has_backup).await;
                 }
                 Err(e) => {
                     set_status("ERROR", 0, &e, has_backup).await;
