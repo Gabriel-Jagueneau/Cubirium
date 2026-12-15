@@ -2704,38 +2704,81 @@ code {
 }
 
 .real-app-titlebar {
-  height: 28px !important;
-  padding: 0 12px !important;
-  background: #1c1f26 !important;
-  border-bottom: 1px solid rgba(0, 0, 0, 0.5) !important;
+  height: 34px !important;
+  padding: 0 14px !important;
+  background: #0b0e14 !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05) !important;
   display: flex !important;
   align-items: center !important;
-  justify-content: flex-start !important;
+  justify-content: space-between !important;
+  position: relative !important;
   gap: 10px !important;
+}
+
+.real-app-titlebar-left {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 18px !important;
 }
 
 .real-app-traffic-lights {
   display: flex !important;
   align-items: center !important;
-  gap: 7px !important;
+  gap: 8px !important;
 }
 
 .real-app-traffic-lights .dot {
-  width: 11px !important;
-  height: 11px !important;
+  width: 12px !important;
+  height: 12px !important;
   border-radius: 50% !important;
   background: #494d57 !important;
 }
 
-.real-app-titlebar-title {
-  font-family: -apple-system, BlinkMacSystemFont, 'Plus Jakarta Sans', sans-serif !important;
-  font-size: 0.77rem !important;
+.real-app-traffic-lights .dot--close {
+  background: #ff5f57 !important;
+}
+
+.real-app-traffic-lights .dot--min {
+  background: #febc2e !important;
+}
+
+.real-app-traffic-lights .dot--max {
+  background: #28c840 !important;
+}
+
+.real-app-titlebar-brand {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  font-size: 0.75rem !important;
   font-weight: 600 !important;
-  color: #858b98 !important;
-  letter-spacing: -0.01em !important;
-  margin: 0 !important;
-  position: static !important;
-  transform: none !important;
+  color: #94a3b8 !important;
+  letter-spacing: 0.01em !important;
+}
+
+.real-app-titlebar-logo {
+  width: 15px !important;
+  height: 15px !important;
+  object-fit: contain !important;
+  flex-shrink: 0 !important;
+}
+
+.real-app-titlebar-center {
+  position: absolute !important;
+  left: 50% !important;
+  top: 50% !important;
+  transform: translate(-50%, -50%) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  pointer-events: none !important;
+}
+
+.real-app-titlebar-world {
+  font-family: 'JetBrains Mono', ui-monospace, monospace !important;
+  font-size: 0.8rem !important;
+  font-weight: 600 !important;
+  color: #e2e8f0 !important;
 }
 
 .real-app-layout {
@@ -2925,7 +2968,7 @@ code {
 .real-world-card--active {
   border: 1px solid #6366f1 !important;
   background: #151c2e !important;
-  box-shadow: 0 0 16px rgba(99, 102, 241, 0.22) !important;
+  box-shadow: 0 0 0 1px rgba(99, 102, 241, 0.25) !important;
 }
 
 .real-world-card__top {
@@ -3153,7 +3196,7 @@ code {
   right: 14px !important;
   display: flex !important;
   align-items: center !important;
-  justify-content: space-between !important;
+  justify-content: flex-end !important;
   gap: 8px !important;
   z-index: 10 !important;
 }

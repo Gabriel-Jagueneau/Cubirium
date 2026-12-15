@@ -2106,13 +2106,14 @@ function buildWorldCardHtml(w, opts) {
               </svg>
               <span>Dossier</span>
             </button>
-            <button type="button" ${lockDeleteAttr} title="Supprimer définitivement ce monde" onclick="openDeleteWorld('${w.id}')">
+            <button type="button" ${lockDeleteAttr} title="Supprimer définitivement ce monde" onclick="openDeleteWorld('${w.id}', this)">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <polyline points="3 6 5 6 21 6"></polyline>
                 <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
                 <line x1="10" y1="11" x2="10" y2="17"></line>
                 <line x1="14" y1="11" x2="14" y2="17"></line>
               </svg>
+              <span class="btn-delete-morph-label">Supprimer ?</span>
             </button>
           </div>
         </div>
@@ -2248,13 +2249,14 @@ function buildWorldCardHtml(w, opts) {
             <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
           </svg>
         </button>
-        <button ${lockDeleteAttr} title="Supprimer définitivement ce monde" onclick="openDeleteWorld('${w.id}')">
+        <button ${lockDeleteAttr} title="Supprimer définitivement ce monde" onclick="openDeleteWorld('${w.id}', this)">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <polyline points="3 6 5 6 21 6"></polyline>
             <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
             <line x1="10" y1="11" x2="10" y2="17"></line>
             <line x1="14" y1="11" x2="14" y2="17"></line>
           </svg>
+          <span class="btn-delete-morph-label">Supprimer ?</span>
         </button>
       </div>
 
@@ -9744,86 +9746,116 @@ formRenameWorld.addEventListener('submit', async (e) => {
   }
 });
 
-// Delete World Modal
-let deletingWorldId = null;
-const deleteWorldModal = document.getElementById('deleteWorldModal');
-const deleteWorldNameTarget = document.getElementById('deleteWorldNameTarget');
-const btnCloseDeleteModal = document.getElementById('btnCloseDeleteModal');
-const btnCancelDelete = document.getElementById('btnCancelDelete');
-const btnConfirmDelete = document.getElementById('btnConfirmDelete');
+// Delete World — Morphing in-place confirmation button + 8s undoable deferred deletion
+let activeMorphDeleteBtn = null;
+let activeMorphDeleteTimer = null;
 
-function openDeleteWorld(worldId) {
+function resetMorphDeleteButton(btn = activeMorphDeleteBtn) {
+  if (!btn) return;
+  if (activeMorphDeleteTimer) {
+    clearTimeout(activeMorphDeleteTimer);
+    activeMorphDeleteTimer = null;
+  }
+  btn.classList.remove('is-confirming');
+  delete btn.dataset.confirmDelete;
+  const parent = btn.closest('.world-actions, .world-header-actions');
+  if (parent) parent.classList.remove('is-delete-confirming');
+  if (activeMorphDeleteBtn === btn) activeMorphDeleteBtn = null;
+}
+
+document.addEventListener('click', (e) => {
+  if (activeMorphDeleteBtn && !activeMorphDeleteBtn.contains(e.target)) {
+    resetMorphDeleteButton(activeMorphDeleteBtn);
+  }
+});
+
+function executeDeferredDeleteWorld(target) {
+  if (!target) return;
+  const wasSelected = (selectedTerminalWorldId === target);
+  const savedLogs = terminalBuffers[target] ? terminalBuffers[target].slice() : null;
+  const savedUnread = terminalUnread[target] || 0;
+
+  // Masquer immédiatement le monde dans la liste (suppression réelle différée)
+  pendingDeletedWorlds.add(target);
+  if (wasSelected) {
+    suppressAutoSelectWorld = true;
+    showNoWorldSelectedTerminal();
+  }
+  lastRenderedWorldsSignature = null;
+  renderWorlds(worldsListRawCache);
+
+  showToast(`Monde '${target}' supprimé`, 'undo', {
+    duration: 8000,
+    onUndo: () => {
+      pendingDeletedWorlds.delete(target);
+      if (savedLogs) terminalBuffers[target] = savedLogs;
+      terminalUnread[target] = savedUnread;
+      lastRenderedWorldsSignature = null;
+      renderWorlds(worldsListRawCache);
+      if (wasSelected) {
+        selectTerminalWorld(target);
+      }
+      showToast(`Suppression de '${target}' annulée.`, 'info');
+    },
+    onCommit: async () => {
+      try {
+        const res = await fetch('/api/worlds/delete', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ worldId: target }),
+          keepalive: true
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Erreur lors de la suppression');
+        delete terminalBuffers[target];
+        delete terminalUnread[target];
+      } catch (err) {
+        showToast(err.message, 'error');
+      } finally {
+        pendingDeletedWorlds.delete(target);
+        lastRenderedWorldsSignature = null;
+        fetchWorlds();
+      }
+    }
+  });
+}
+
+function openDeleteWorld(worldId, btnEl = null) {
   if (serverStatus !== 'STOPPED' && (activeWorld === worldId || serverStatus === 'RUNNING')) {
     showToast('Arrêtez d\'abord le serveur pour pouvoir supprimer ce monde.', 'error');
     return;
   }
-  deletingWorldId = worldId;
-  if (deleteWorldNameTarget) deleteWorldNameTarget.textContent = worldId;
-  if (deleteWorldModal) deleteWorldModal.style.display = 'flex';
-}
 
-function closeDeleteWorld() {
-  if (deleteWorldModal) deleteWorldModal.style.display = 'none';
-  deletingWorldId = null;
-}
-
-if (btnCancelDelete) btnCancelDelete.addEventListener('click', closeDeleteWorld);
-if (btnCloseDeleteModal) btnCloseDeleteModal.addEventListener('click', closeDeleteWorld);
-
-if (btnConfirmDelete) {
-  btnConfirmDelete.addEventListener('click', () => {
-    if (!deletingWorldId) return;
-    const target = deletingWorldId;
-    closeDeleteWorld();
-
-    const wasSelected = (selectedTerminalWorldId === target);
-    const savedLogs = terminalBuffers[target] ? terminalBuffers[target].slice() : null;
-    const savedUnread = terminalUnread[target] || 0;
-
-    // Masquer immédiatement le monde dans la liste (suppression réelle différée)
-    pendingDeletedWorlds.add(target);
-    if (wasSelected) {
-      suppressAutoSelectWorld = true;
-      showNoWorldSelectedTerminal();
+  let targetBtn = btnEl;
+  if (!targetBtn) {
+    const card = document.querySelector(`.world-card[data-id="${CSS.escape(worldId)}"]`);
+    if (card && !card.classList.contains('collapsed')) {
+      targetBtn = card.querySelector('.btn-card-delete');
     }
-    lastRenderedWorldsSignature = null;
-    renderWorlds(worldsListRawCache);
+  }
 
-    showToast(`Monde '${target}' supprimé`, 'undo', {
-      duration: 8000,
-      onUndo: () => {
-        pendingDeletedWorlds.delete(target);
-        if (savedLogs) terminalBuffers[target] = savedLogs;
-        terminalUnread[target] = savedUnread;
-        lastRenderedWorldsSignature = null;
-        renderWorlds(worldsListRawCache);
-        if (wasSelected) {
-          selectTerminalWorld(target);
-        }
-        showToast(`Suppression de '${target}' annulée.`, 'info');
-      },
-      onCommit: async () => {
-        try {
-          const res = await fetch('/api/worlds/delete', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ worldId: target }),
-            keepalive: true
-          });
-          const data = await res.json();
-          if (!res.ok) throw new Error(data.error || 'Erreur lors de la suppression');
-          delete terminalBuffers[target];
-          delete terminalUnread[target];
-        } catch (err) {
-          showToast(err.message, 'error');
-        } finally {
-          pendingDeletedWorlds.delete(target);
-          lastRenderedWorldsSignature = null;
-          fetchWorlds();
-        }
-      }
-    });
-  });
+  if (targetBtn) {
+    if (targetBtn.dataset.confirmDelete === '1') {
+      resetMorphDeleteButton(targetBtn);
+      executeDeferredDeleteWorld(worldId);
+      return;
+    }
+    if (activeMorphDeleteBtn && activeMorphDeleteBtn !== targetBtn) {
+      resetMorphDeleteButton(activeMorphDeleteBtn);
+    }
+    targetBtn.dataset.confirmDelete = '1';
+    targetBtn.classList.add('is-confirming');
+    const parent = targetBtn.closest('.world-actions, .world-header-actions');
+    if (parent) parent.classList.add('is-delete-confirming');
+    activeMorphDeleteBtn = targetBtn;
+    activeMorphDeleteTimer = setTimeout(() => {
+      resetMorphDeleteButton(targetBtn);
+    }, 4500);
+    return;
+  }
+
+  // Depuis le menu contextuel sur une carte repliée : suppression différée directement annulable (8s)
+  executeDeferredDeleteWorld(worldId);
 }
 
 // Repair Report Modal listeners

@@ -156,14 +156,22 @@
       <div class="container preview__container">
         <div class="hero__preview">
           <div class="real-app-window">
-            <!-- Barre de fenêtre native macOS sombre -->
+            <!-- Barre de titre intégrée style Discord / macOS -->
             <div class="real-app-titlebar">
-              <div class="real-app-traffic-lights" aria-hidden="true">
-                <span class="dot"></span>
-                <span class="dot"></span>
-                <span class="dot"></span>
+              <div class="real-app-titlebar-left">
+                <div class="real-app-traffic-lights" aria-hidden="true">
+                  <span class="dot dot--close"></span>
+                  <span class="dot dot--min"></span>
+                  <span class="dot dot--max"></span>
+                </div>
+                <div class="real-app-titlebar-brand">
+                  <img src="./app-icon.png" alt="" class="real-app-titlebar-logo">
+                  <span>Cubirium</span>
+                </div>
               </div>
-              <div class="real-app-titlebar-title">Cubirium</div>
+              <div class="real-app-titlebar-center">
+                <span class="real-app-titlebar-world">monde-survie</span>
+              </div>
             </div>
 
             <!-- Grille principale 2 colonnes identique à Cubirium -->
@@ -209,9 +217,8 @@
                         <div class="real-world-card__col">
                           <div class="real-world-card__identity">
                             <span class="real-world-card__name">aventure-solo</span>
-                            <span class="real-world-card__dot"></span>
                           </div>
-                          <span class="real-world-tag real-world-tag--vanilla">VANILLA</span>
+                          <span class="real-world-tag real-world-tag--vanilla">VANILLA 26.4</span>
                         </div>
                         <div class="real-world-card__top-actions">
                           <span class="real-card-pin active" title="Désépingler ce monde">
@@ -246,9 +253,8 @@
                         <div class="real-world-card__col">
                           <div class="real-world-card__identity">
                             <span class="real-world-card__name">create-odyssey</span>
-                            <span class="real-world-card__dot"></span>
                           </div>
-                          <span class="real-world-tag real-world-tag--modded">MODDÉ (184 MODS)</span>
+                          <span class="real-world-tag real-world-tag--modded">FORGE 1.21.1 · 184 MODS</span>
                         </div>
                         <div class="real-world-card__top-actions">
                           <span class="real-card-pin active" title="Désépingler ce monde">
@@ -283,9 +289,8 @@
                         <div class="real-world-card__col">
                           <div class="real-world-card__identity">
                             <span class="real-world-card__name">survie-entre-amis</span>
-                            <span class="real-world-card__dot"></span>
                           </div>
-                          <span class="real-world-tag real-world-tag--vanilla">VANILLA</span>
+                          <span class="real-world-tag real-world-tag--vanilla">CROSSPLAY 26.4</span>
                         </div>
                         <div class="real-world-card__top-actions">
                           <span class="real-card-pin active" title="Désépingler ce monde">
@@ -320,9 +325,8 @@
                         <div class="real-world-card__col">
                           <div class="real-world-card__identity">
                             <span class="real-world-card__name">monde-survie</span>
-                            <span class="real-world-card__dot"></span>
                           </div>
-                          <span class="real-world-tag real-world-tag--vanilla">VANILLA</span>
+                          <span class="real-world-tag real-world-tag--vanilla">VANILLA 26.4</span>
                         </div>
                         <div class="real-world-card__top-actions">
                           <span class="real-card-pin" title="Épingler ce monde">
@@ -406,9 +410,8 @@
                         <div class="real-world-card__col">
                           <div class="real-world-card__identity">
                             <span class="real-world-card__name">labo-redstone</span>
-                            <span class="real-world-card__dot"></span>
                           </div>
-                          <span class="real-world-tag real-world-tag--vanilla">VANILLA</span>
+                          <span class="real-world-tag real-world-tag--vanilla">VANILLA 1.21.11</span>
                         </div>
                         <div class="real-world-card__top-actions">
                           <span class="real-card-pin">
@@ -467,10 +470,6 @@
               <div class="real-console-panel">
                 <!-- HUD supérieur flottant par-dessus les journaux -->
                 <div class="real-console-hud-top">
-                  <div class="real-terminal-title-pill">
-                    <span class="real-terminal-title-dot"></span>
-                    <span>Terminal : monde-survie</span>
-                  </div>
                   <div class="real-console-header-actions">
                     <div class="real-tunnel-pill">
                       <span class="real-tunnel-pill__dot"></span>

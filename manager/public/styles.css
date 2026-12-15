@@ -873,6 +873,62 @@ body.welcome-standalone-window .app-titlebar {
   flex-shrink: 0 !important;
 }
 
+/* Morphing delete confirmation button (replaces delete modal) */
+.btn-card-delete {
+  overflow: hidden;
+  gap: 0;
+  transition: width 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    min-width 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    padding 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    gap 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease !important;
+}
+
+.btn-card-delete svg {
+  flex-shrink: 0;
+}
+
+.btn-card-delete .btn-delete-morph-label {
+  display: inline-block;
+  max-width: 0;
+  opacity: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  transition: max-width 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.18s ease;
+}
+
+.btn-card-delete.is-confirming {
+  width: auto !important;
+  min-width: 116px !important;
+  padding: 0 13px !important;
+  gap: 6px !important;
+  background: #dc2626 !important;
+  border-color: #ef4444 !important;
+  color: #ffffff !important;
+}
+
+.btn-card-delete.is-confirming:hover {
+  background: #b91c1c !important;
+  border-color: #f87171 !important;
+}
+
+.btn-card-delete.is-confirming .btn-delete-morph-label {
+  max-width: 96px;
+  opacity: 1;
+}
+
+.world-actions.is-delete-confirming > :not(.btn-card-delete),
+.world-header-actions.is-delete-confirming > :not(.btn-card-delete) {
+  opacity: 0.45;
+  transition: opacity 0.2s ease;
+}
+
 /* Console Panel (Right Full-Screen Canvas) */
 .console-panel {
   display: flex;
