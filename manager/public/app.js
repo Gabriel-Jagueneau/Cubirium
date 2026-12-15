@@ -9755,6 +9755,8 @@ function resetMorphDeleteButton(btn = activeMorphDeleteBtn) {
   delete btn.dataset.confirmDelete;
   const parent = btn.closest('.world-actions, .world-header-actions');
   if (parent) parent.classList.remove('is-delete-confirming');
+  const card = btn.closest('.world-card');
+  if (card) card.classList.remove('is-delete-confirming');
   if (activeMorphDeleteBtn === btn) activeMorphDeleteBtn = null;
 }
 
@@ -9842,6 +9844,8 @@ function openDeleteWorld(worldId, btnEl = null) {
     targetBtn.classList.add('is-confirming');
     const parent = targetBtn.closest('.world-actions, .world-header-actions');
     if (parent) parent.classList.add('is-delete-confirming');
+    const card = targetBtn.closest('.world-card');
+    if (card) card.classList.add('is-delete-confirming');
     activeMorphDeleteBtn = targetBtn;
     activeMorphDeleteTimer = setTimeout(() => {
       resetMorphDeleteButton(targetBtn);
