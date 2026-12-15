@@ -1931,16 +1931,48 @@ function buildWorldCardHtml(w, opts) {
   const lockAttr = isActionDisabled ? 'disabled class="btn-card-action disabled"' : 'class="btn-card-action"';
   const lockDeleteAttr = isActionDisabled ? 'disabled class="btn-card-action btn-card-delete disabled"' : 'class="btn-card-action btn-card-delete"';
 
-  const dotInfo = getWorldPulseDotInfo(w.id);
   const isThisActive = (w.id === activeWorld);
   const isCardRunning = isThisActive && serverStatus === 'RUNNING';
   const isCardStarting = isThisActive && serverStatus === 'STARTING';
   const isCardStopping = isThisActive && serverStatus === 'STOPPING';
   const isCardDownloading = isThisActive && isDownloadingJava;
   const isCardCorrupted = !isThisActive && !!w.isCorrupted;
+  const isCardNeedsRepair = !isThisActive && !isCardCorrupted && !!w.needsRepair;
+
+  if (isCardCorrupted) {
+    return `
+      <div class="world-card collapsed corrupted ${isSelected ? 'selected' : ''}" data-id="${w.id}" onclick="selectTerminalWorld('${w.id}')">
+        <div class="world-header">
+          <div class="world-title-box">
+            <div class="world-title-row">
+              <span class="world-name corrupted-name">${escapeHtml(w.name)}</span>
+            </div>
+            <span class="world-type-badge corrupted-badge">Endommagé${w.worldSize ? ` · ${escapeHtml(w.worldSize)}` : ''}</span>
+          </div>
+
+          <div class="world-header-actions" onclick="event.stopPropagation()">
+            <button type="button" class="btn-corrupted-compact" onclick="openWorldFolder('${w.id}')" title="Ouvrir le dossier du monde">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+              </svg>
+              <span>Dossier</span>
+            </button>
+            <button type="button" ${lockDeleteAttr} title="Supprimer définitivement ce monde" onclick="openDeleteWorld('${w.id}')">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="3 6 5 6 21 6"></polyline>
+                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                <line x1="10" y1="11" x2="10" y2="17"></line>
+                <line x1="14" y1="11" x2="14" y2="17"></line>
+              </svg>
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
 
   return `
-    <div class="world-card ${isCardRunning ? 'running' : ''} ${isCardStarting && !isCardDownloading ? 'starting' : ''} ${isCardStopping ? 'stopping' : ''} ${isCardDownloading ? 'downloading' : ''} ${isCardCorrupted ? 'corrupted' : ''} ${isSelected ? 'selected' : ''} ${isPinned ? 'is-pinned' : ''} ${isCollapsed ? 'collapsed' : ''}" 
+    <div class="world-card ${isCardRunning ? 'running' : ''} ${isCardStarting && !isCardDownloading ? 'starting' : ''} ${isCardStopping ? 'stopping' : ''} ${isCardDownloading ? 'downloading' : ''} ${isCardNeedsRepair ? 'needs-repair' : ''} ${isSelected ? 'selected' : ''} ${isPinned ? 'is-pinned' : ''} ${isCollapsed ? 'collapsed' : ''}" 
          data-id="${w.id}" 
          onclick="selectTerminalWorld('${w.id}')">
       <div class="world-header">
@@ -2320,12 +2352,13 @@ function renderWorlds(worlds) {
 
   sortedWorlds.forEach(w => {
     let card = existingCardsMap.get(w.id);
-    if (card && card.classList.contains('compacted') !== !!w.isCompacted) {
+    const isRunning = w.isRunning || (w.id === activeWorld && (serverStatus === 'RUNNING' || serverStatus === 'STARTING' || serverStatus === 'STOPPING'));
+    const isCorruptedNow = !isRunning && !!w.isCorrupted;
+    if (card && (card.classList.contains('compacted') !== !!w.isCompacted || card.classList.contains('corrupted') !== isCorruptedNow)) {
       card.remove();
       existingCardsMap.delete(w.id);
       card = null;
     }
-    const isRunning = w.isRunning || (w.id === activeWorld && (serverStatus === 'RUNNING' || serverStatus === 'STARTING' || serverStatus === 'STOPPING'));
     const typeClass = w.type === 'Moddé' ? 'modded' : (w.type === 'Crossplay' ? 'crossplay' : 'vanilla');
     const isSelected = (w.id === selectedTerminalWorldId);
     const isServerRunning = (serverStatus !== 'STOPPED');
@@ -2358,7 +2391,7 @@ function renderWorlds(worlds) {
       });
       card = wrapper.firstElementChild;
       existingCardsMap.set(w.id, card);
-    } else if (!w.isCompacted) {
+    } else if (!w.isCompacted && !isCorruptedNow) {
       // Mise à jour chirurgicale in-place sur le noeud existant
       const isCardRunning = (w.id === activeWorld && serverStatus === 'RUNNING');
       const isCardStarting = (w.id === activeWorld && serverStatus === 'STARTING');
@@ -2368,7 +2401,7 @@ function renderWorlds(worlds) {
       card.classList.toggle('starting', isCardStarting && !isCardDownloading);
       card.classList.toggle('stopping', isCardStopping);
       card.classList.toggle('downloading', isCardDownloading);
-      card.classList.toggle('corrupted', !isRunning && !!w.isCorrupted);
+      card.classList.toggle('needs-repair', !isRunning && !!w.needsRepair);
       card.classList.toggle('selected', isSelected);
       card.classList.toggle('is-pinned', isPinned);
       card.classList.toggle('collapsed', isCollapsed);

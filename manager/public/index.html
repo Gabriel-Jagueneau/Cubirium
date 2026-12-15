@@ -122,10 +122,10 @@
   <div class="app-container">
     <!-- Custom Discord-style Top Titlebar (macOS Overlay) -->
     <header class="app-titlebar" id="appTitlebar">
-      <div class="app-titlebar-left">
+      <button type="button" class="app-titlebar-left app-titlebar-brand-btn" onclick="openAboutModal()" title="À propos de Cubirium">
         <img src="/assets/logo.png" alt="Cubirium" class="app-titlebar-logo" draggable="false" />
         <span class="app-titlebar-brand">Cubirium</span>
-      </div>
+      </button>
       <div class="app-titlebar-center" id="terminalTitlePill" style="display: none;">
         <span class="pulse-dot" id="serverPulseDot"></span>
         <span id="activeWorldTitle">Terminal</span>

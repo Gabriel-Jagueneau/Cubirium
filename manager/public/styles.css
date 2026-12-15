@@ -132,7 +132,7 @@ body {
   position: relative;
   background: #0b0e14;
   border-bottom: 1px solid rgba(255, 255, 255, 0.05);
-  padding: 0 14px 0 74px;
+  padding: 0 14px 0 88px;
   user-select: none;
   -webkit-user-select: none;
   z-index: 60;
@@ -143,7 +143,24 @@ body {
   align-items: center;
   gap: 6px;
   min-width: 0;
-  pointer-events: none;
+}
+
+.app-titlebar-brand-btn {
+  background: transparent;
+  border: none;
+  padding: 3px 7px;
+  border-radius: 6px;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+.app-titlebar-brand-btn:hover {
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.app-titlebar-brand-btn:hover .app-titlebar-brand {
+  color: #f8fafc;
 }
 
 .app-titlebar-logo {
@@ -603,40 +620,40 @@ body.welcome-standalone-window .app-titlebar {
   background-color: var(--bg-card-hover);
 }
 
-.world-card.selected:not(.running):not(.starting):not(.stopping):not(.downloading) {
+.world-card.selected:not(.running):not(.starting):not(.stopping):not(.downloading):not(.needs-repair):not(.corrupted) {
   border-color: var(--accent-indigo);
   box-shadow: 0 0 0 1px rgba(99, 102, 241, 0.25), 0 4px 10px rgba(99, 102, 241, 0.14);
 }
 
-/* État Démarrage / Arrêt : morphing ambre homogène */
+/* État Démarrage / Arrêt : teinte ambre très discrète */
 .world-card.starting,
 .world-card.stopping {
   background: none !important;
-  background-color: #211d14 !important;
-  border-color: rgba(245, 158, 11, 0.5) !important;
-  box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.16), 0 4px 10px rgba(0, 0, 0, 0.24);
+  background-color: #191815 !important;
+  border-color: rgba(245, 158, 11, 0.28) !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
 }
 
 .world-card.starting .world-name,
 .world-card.stopping .world-name {
-  color: #fef3c7;
+  color: #f3ead3;
 }
 
 .world-card.starting .world-type-badge,
 .world-card.stopping .world-type-badge {
-  background: rgba(245, 158, 11, 0.16);
-  border-color: rgba(245, 158, 11, 0.34);
-  color: #fcd34d;
+  background: rgba(245, 158, 11, 0.1);
+  border-color: rgba(245, 158, 11, 0.22);
+  color: #e5c07b;
 }
 
 .world-card.starting .meta-item span,
 .world-card.stopping .meta-item span {
-  color: #b5a27a;
+  color: #9c927d;
 }
 
 .world-card.starting .meta-item strong,
 .world-card.stopping .meta-item strong {
-  color: #fde68a;
+  color: #e2d5b7;
 }
 
 .world-card.starting .btn-card-action,
@@ -645,17 +662,56 @@ body.welcome-standalone-window .app-titlebar {
 .world-card.stopping .btn-card-pin,
 .world-card.starting .btn-card-collapse,
 .world-card.stopping .btn-card-collapse {
-  background: rgba(245, 158, 11, 0.08);
-  border-color: rgba(245, 158, 11, 0.22);
+  background: rgba(245, 158, 11, 0.06);
+  border-color: rgba(245, 158, 11, 0.16);
+  color: #d8be86;
+}
+
+/* État Réparation requise : teinte orange marquée et homogène */
+.world-card.needs-repair {
+  background: none !important;
+  background-color: #231c13 !important;
+  border-color: rgba(245, 158, 11, 0.52) !important;
+  box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.18), 0 4px 10px rgba(0, 0, 0, 0.24);
+}
+
+.world-card.needs-repair:hover {
+  background-color: #292116 !important;
+  border-color: rgba(251, 191, 36, 0.68) !important;
+}
+
+.world-card.needs-repair .world-name {
+  color: #fef3c7;
+}
+
+.world-card.needs-repair .world-type-badge {
+  background: rgba(245, 158, 11, 0.18);
+  border-color: rgba(245, 158, 11, 0.36);
   color: #fcd34d;
 }
 
-/* État Téléchargement Java : morphing bleu ciel homogène */
+.world-card.needs-repair .meta-item span {
+  color: #bda87f;
+}
+
+.world-card.needs-repair .meta-item strong {
+  color: #fde68a;
+}
+
+.world-card.needs-repair .btn-card-pin,
+.world-card.needs-repair .btn-card-collapse,
+.world-card.needs-repair .btn-card-action {
+  background: rgba(245, 158, 11, 0.1);
+  border-color: rgba(245, 158, 11, 0.24);
+  color: #fde68a;
+}
+
+/* État Téléchargement Java : morphing bleu ciel discret */
 .world-card.downloading {
   background: none !important;
-  background-color: #102030 !important;
-  border-color: rgba(56, 189, 248, 0.5) !important;
-  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.16), 0 4px 10px rgba(0, 0, 0, 0.24);
+  background-color: #111b26 !important;
+  border-color: rgba(56, 189, 248, 0.34) !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
 }
 
 .world-card.downloading .world-name {
@@ -663,66 +719,66 @@ body.welcome-standalone-window .app-titlebar {
 }
 
 .world-card.downloading .world-type-badge {
-  background: rgba(56, 189, 248, 0.16);
-  border-color: rgba(56, 189, 248, 0.34);
+  background: rgba(56, 189, 248, 0.14);
+  border-color: rgba(56, 189, 248, 0.28);
   color: #7dd3fc;
 }
 
-/* État En ligne : fond vert homogène (sans dégradé, ombre propre jamais coupée) + coloration complète des éléments */
+/* État En ligne : fond vert homogène discret (sans dégradé, ombre propre jamais coupée) + teinte harmonisée */
 .world-card.running {
   background: none !important;
-  background-color: #10261f !important;
-  border-color: rgba(16, 185, 129, 0.55) !important;
-  box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.2), 0 4px 10px rgba(0, 0, 0, 0.26);
+  background-color: #121f1c !important;
+  border-color: rgba(16, 185, 129, 0.34) !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
 }
 
 .world-card.running:hover {
-  background-color: #132e25 !important;
-  border-color: rgba(52, 211, 153, 0.72) !important;
+  background-color: #152521 !important;
+  border-color: rgba(52, 211, 153, 0.48) !important;
 }
 
 .world-card.running .world-name {
-  color: #ecfdf5;
+  color: #e2f6ee;
 }
 
 .world-card.running .world-type-badge {
-  background: rgba(16, 185, 129, 0.18);
-  border-color: rgba(16, 185, 129, 0.36);
-  color: #6ee7b7;
+  background: rgba(16, 185, 129, 0.12);
+  border-color: rgba(16, 185, 129, 0.24);
+  color: #7adbb5;
 }
 
 .world-card.running .meta-item span {
-  color: #7eb5a2;
+  color: #7fa195;
 }
 
 .world-card.running .meta-item strong {
-  color: #d1fae5;
+  color: #c5eadc;
 }
 
 .world-card.running .btn-card-pin,
 .world-card.running .btn-card-collapse,
 .world-card.running .btn-card-action {
-  background: rgba(16, 185, 129, 0.1);
-  border-color: rgba(16, 185, 129, 0.24);
-  color: #a7f3d0;
+  background: rgba(16, 185, 129, 0.07);
+  border-color: rgba(16, 185, 129, 0.16);
+  color: #98d8be;
 }
 
 .world-card.running .btn-card-pin:hover,
 .world-card.running .btn-card-collapse:hover,
 .world-card.running .btn-card-action:hover:not(:disabled) {
-  background: rgba(16, 185, 129, 0.22);
-  border-color: rgba(52, 211, 153, 0.48);
-  color: #ecfdf5;
+  background: rgba(16, 185, 129, 0.16);
+  border-color: rgba(52, 211, 153, 0.34);
+  color: #e2f6ee;
 }
 
 .world-card.running .btn-card-pin.active {
-  background: rgba(16, 185, 129, 0.24);
-  border-color: rgba(52, 211, 153, 0.52);
+  background: rgba(16, 185, 129, 0.18);
+  border-color: rgba(52, 211, 153, 0.38);
   color: #6ee7b7;
 }
 
 .world-card.running .drag-handle-right {
-  color: rgba(110, 231, 183, 0.55);
+  color: rgba(110, 231, 183, 0.42);
 }
 
 /* Collapsed World Card */
@@ -1725,15 +1781,15 @@ body.welcome-standalone-window .app-titlebar {
 .btn-stopping-world {
   flex: 1;
   width: 100%;
-  background: rgba(245, 158, 11, 0.16);
-  color: #fbbf24;
-  border: 1px solid rgba(245, 158, 11, 0.42);
+  background: #d97706;
+  color: #fffbeb;
+  border: none;
   font-size: 0.82rem;
   font-weight: 700;
-  padding: 8px 12px;
+  padding: 8px 14px;
   border-radius: var(--radius-pill);
-  cursor: not-allowed;
-  opacity: 0.85;
+  cursor: wait;
+  opacity: 0.95;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -7881,28 +7937,65 @@ button.btn-repair:disabled {
   box-sizing: border-box !important;
 }
 
-/* Mode corrompu : carte visuellement grisée tout en conservant tous les outils (Dossier, Réparer, Paramètres, Gestion, Supprimer) */
+/* Mode corrompu : carte compacte avec nom barré en rouge + boutons Dossier / Supprimer */
 .world-card.corrupted {
-  opacity: 0.72;
-  filter: saturate(0.28);
-  border-color: rgba(239, 68, 68, 0.22) !important;
-  transition: opacity 0.22s ease, filter 0.22s ease, border-color 0.22s ease;
+  background: none !important;
+  background-color: #1c1518 !important;
+  border-color: rgba(239, 68, 68, 0.34) !important;
+  opacity: 1;
+  filter: none;
   pointer-events: auto;
 }
 
 .world-card.corrupted:hover {
-  opacity: 0.96;
-  filter: saturate(0.85);
-  border-color: rgba(239, 68, 68, 0.42) !important;
+  background-color: #22181c !important;
+  border-color: rgba(239, 68, 68, 0.52) !important;
 }
 
-.world-card.corrupted .world-actions .btn-card-delete {
+.world-card.corrupted .world-name.corrupted-name {
+  color: #f87171;
+  text-decoration: line-through;
+  text-decoration-color: rgba(239, 68, 68, 0.85);
+  text-decoration-thickness: 1.8px;
+}
+
+.world-card.corrupted .world-type-badge.corrupted-badge {
+  background: rgba(239, 68, 68, 0.14);
+  border: 1px solid rgba(239, 68, 68, 0.28);
+  color: #fca5a5;
+}
+
+.btn-corrupted-compact {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: var(--radius-pill, 9999px);
+  border: 1px solid rgba(239, 68, 68, 0.3);
+  background: rgba(239, 68, 68, 0.12);
+  color: #fecaca;
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.btn-corrupted-compact:hover {
+  background: rgba(239, 68, 68, 0.24);
+  border-color: rgba(248, 113, 113, 0.55);
+  color: #ffffff;
+}
+
+.world-card.corrupted .btn-card-delete {
   color: #fca5a5;
   border-color: rgba(239, 68, 68, 0.3);
+  background: rgba(239, 68, 68, 0.1);
 }
 
-.world-card.corrupted .world-actions .btn-card-delete:hover:not(:disabled) {
-  background: rgba(239, 68, 68, 0.22);
+.world-card.corrupted .btn-card-delete:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.26);
   border-color: #ef4444;
   color: #ffffff;
 }
