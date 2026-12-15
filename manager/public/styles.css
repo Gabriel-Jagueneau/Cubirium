@@ -139,6 +139,10 @@ body {
   z-index: 60;
 }
 
+body.platform-windows .app-titlebar {
+  padding-left: 14px;
+}
+
 .app-titlebar-left {
   display: inline-flex;
   align-items: center;
@@ -6204,173 +6208,70 @@ select option {
   gap: 10px;
 }
 
-/* --- Contrôle & Réinitialisation des Dimensions (grille 3 colonnes sobre) --- */
-.dims-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
+/* --- Contrôle & Réinitialisation des Dimensions (liste simple) --- */
+.dims-list {
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: rgba(0, 0, 0, 0.18);
+  overflow: hidden;
 }
 
-@media (max-width: 600px) {
-  .dims-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-.dim-tile {
-  position: relative;
+.dim-row {
   display: flex;
-  flex-direction: column;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 13px 13px 12px 13px;
-  border-radius: 10px;
-  background: #111726;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  overflow: hidden;
-  transition: border-color 0.18s ease, background-color 0.18s ease, opacity 0.2s ease;
+  padding: 11px 14px;
+  transition: background-color 0.16s ease, opacity 0.18s ease;
 }
 
-.dim-tile::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 2px;
-  background: rgba(148, 163, 184, 0.28);
+.dim-row + .dim-row {
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
 }
 
-.dim-tile.is-loaded.dim-tile--overworld::before {
-  background: #10b981;
+.dim-row.is-loaded:hover {
+  background: rgba(255, 255, 255, 0.025);
 }
 
-.dim-tile.is-loaded.dim-tile--nether::before {
-  background: #ea580c;
-}
-
-.dim-tile.is-loaded.dim-tile--the_end::before {
-  background: #a855f7;
-}
-
-.dim-tile.is-loaded:hover {
-  border-color: rgba(255, 255, 255, 0.15);
-  background: #141c2e;
-}
-
-.dim-tile.is-empty {
-  opacity: 0.62;
-  background: rgba(15, 20, 34, 0.65);
-}
-
-.dim-tile.is-pending-reset {
+.dim-row.is-empty {
   opacity: 0.55;
-  border-style: dashed;
 }
 
-.dim-tile-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
+.dim-row.is-pending-reset {
+  opacity: 0.5;
 }
 
-.dim-tile-title-row {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-}
-
-.dim-tile-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: #94a3b8;
-  flex-shrink: 0;
-}
-
-.dim-tile.is-loaded.dim-tile--overworld .dim-tile-icon {
-  color: #34d399;
-}
-
-.dim-tile.is-loaded.dim-tile--nether .dim-tile-icon {
-  color: #fb923c;
-}
-
-.dim-tile.is-loaded.dim-tile--the_end .dim-tile-icon {
-  color: #c084fc;
-}
-
-.dim-tile-name {
-  font-size: 0.85rem;
-  font-weight: 700;
-  color: #f1f5f9;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.dim-tile-status {
-  font-size: 0.67rem;
-  font-weight: 600;
-  padding: 2px 7px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.05);
-  color: #94a3b8;
-  flex-shrink: 0;
-}
-
-.dim-tile.is-loaded .dim-tile-status {
-  background: rgba(16, 185, 129, 0.12);
-  color: #6ee7b7;
-}
-
-.dim-tile-metrics {
+.dim-row-info {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  min-width: 0;
 }
 
-.dim-tile-size {
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 0.94rem;
-  font-weight: 700;
-  color: #e2e8f0;
-}
-
-.dim-tile.is-empty .dim-tile-size {
-  color: #64748b;
-}
-
-.dim-tile-sub {
-  font-size: 0.72rem;
-  color: #94a3b8;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.dim-tile-btn {
-  width: 100%;
-  height: 30px;
-  border-radius: 7px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: rgba(255, 255, 255, 0.04);
-  color: #cbd5e1;
-  font-size: 0.75rem;
+.dim-row-info strong {
+  font-size: 0.85rem;
   font-weight: 600;
-  cursor: pointer;
-  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+  color: var(--text-main);
 }
 
-.dim-tile-btn:hover:not(:disabled) {
-  background: rgba(239, 68, 68, 0.14);
-  border-color: rgba(239, 68, 68, 0.42);
+.dim-row-info span {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.dim-reset-btn {
+  padding: 6px 12px !important;
+  font-size: 0.76rem !important;
+  flex-shrink: 0;
+}
+
+.dim-reset-btn:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.12);
+  border-color: rgba(239, 68, 68, 0.4);
   color: #fecaca;
 }
 
-.dim-tile-btn:disabled {
+.dim-reset-btn:disabled {
   opacity: 0.4;
   cursor: not-allowed;
 }

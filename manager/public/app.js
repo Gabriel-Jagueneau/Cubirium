@@ -2,6 +2,7 @@
 
 let activeWorld = null;
 let serverStatus = 'STOPPED';
+let hasHydratedMinecraftStatus = false;
 let currentServerStartTime = null;
 let tunnelAddress = null;
 let currentAnalysis = null;
@@ -14,6 +15,17 @@ let javaDownloadStep = '';
 const worldsList = document.getElementById('worldsList');
 const worldsCountBadge = document.getElementById('worldsCountBadge');
 const btnRefreshWorlds = document.getElementById('btnRefreshWorlds');
+
+// Platform class for OS-specific layout adjustments (macOS traffic lights vs Windows native titlebar)
+(() => {
+  const ua = (navigator.userAgent || '').toLowerCase();
+  const plat = (navigator.platform || '').toLowerCase();
+  if (plat.includes('win') || ua.includes('windows')) {
+    document.body.classList.add('platform-windows');
+  } else if (plat.includes('mac') || ua.includes('mac os')) {
+    document.body.classList.add('platform-macos');
+  }
+})();
 
 // Custom Discord-style titlebar drag & double-click zoom
 const appTitlebarEl = document.getElementById('appTitlebar');
@@ -559,7 +571,6 @@ async function startWorld(worldId, force = false, triggerEl = null) {
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Erreur lors du démarrage');
-    showToast(force ? `Monde ${targetId} démarré de force !` : `Monde ${targetId} lancé avec succès !`, 'success');
     await fetchWorlds();
   } catch (err) {
     showToast(err.message, 'error');
@@ -2869,6 +2880,12 @@ function updateMinecraftState(state) {
   updateTerminalHeader();
   updateWorldCardsLive();
 
+  const becameOnline = hasHydratedMinecraftStatus && previousStatus !== 'RUNNING' && serverStatus === 'RUNNING' && activeWorld;
+  hasHydratedMinecraftStatus = true;
+  if (becameOnline) {
+    showToast(`Monde ${activeWorld} en ligne !`, 'success');
+  }
+
   if (previousStatus !== serverStatus || previousActiveWorld !== activeWorld) {
     fetchWorlds();
   }
@@ -5147,10 +5164,11 @@ window.onImportPathChosen = function (localPath) {
   if (!localPath) return;
   uploadedImportLocalPath = localPath;
   uploadedImportStagedPath = localPath;
-  uploadedImportFiles = [{ name: localPath.split('/').filter(Boolean).pop() }];
+  const pathLeaf = localPath.split(/[\\/]/).filter(Boolean).pop() || 'monde';
+  uploadedImportFiles = [{ name: pathLeaf }];
 
   const isZip = localPath.toLowerCase().endsWith('.zip');
-  const baseName = localPath.split('/').filter(Boolean).pop().replace(/\.zip$/i, '');
+  const baseName = pathLeaf.replace(/\.zip$/i, '');
   const displayLabel = isZip ? `${baseName}.zip` : baseName;
 
   if (importDropTitle) {
@@ -5523,7 +5541,7 @@ function handleImportFilesReceived(files) {
   } else {
     // Dossier non compacté
     const sampleRel = firstFile.customRelativePath || firstFile.webkitRelativePath || firstFile.name;
-    const folderBase = sampleRel.includes('/') ? sampleRel.split('/')[0] : (firstFile.name || 'Mon-Monde');
+    const folderBase = (sampleRel.includes('/') || sampleRel.includes('\\')) ? sampleRel.split(/[\\/]/)[0] : (firstFile.name || 'Mon-Monde');
     displayName = `Dossier prêt : ${folderBase} (${files.length} fichiers)`;
     importedWorldName = folderBase;
   }
@@ -9401,42 +9419,29 @@ function renderManageDimensions(worldId) {
     { id: 'the_end', name: "L'End", folder: 'world/DIM1', size: '0 o', regionCount: 0, isLoaded: false }
   ];
 
-  const dimIcons = {
-    overworld: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>`,
-    nether: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"></path></svg>`,
-    the_end: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"></path><circle cx="12" cy="12" r="3"></circle></svg>`
-  };
-
   const dims = defaults.map(def => {
     const found = rawDims.find(d => d.id === def.id);
     return found ? { ...def, ...found } : def;
   });
 
-  container.innerHTML = `<div class="dims-grid">${dims.map(d => {
+  container.innerHTML = `<div class="dims-list">${dims.map(d => {
     const pendingKey = `${worldId}::${d.id}`;
     const isPending = pendingResetDimensions.has(pendingKey);
     const isLoaded = !!d.isLoaded && !isPending;
     const regions = Number(d.regionCount) || 0;
-    const subText = isPending
+    const metaText = isPending
       ? 'Réinitialisation en attente...'
       : isLoaded
-        ? (regions > 0 ? `${regions} région${regions > 1 ? 's' : ''}` : (d.folder || d.id))
+        ? [d.size || '0 o', regions > 0 ? `${regions} région${regions > 1 ? 's' : ''}` : null].filter(Boolean).join(' · ')
         : 'Non exploré';
 
     return `
-      <div class="dim-tile dim-tile--${d.id} ${isLoaded ? 'is-loaded' : 'is-empty'} ${isPending ? 'is-pending-reset' : ''}" id="dim-card-${d.id}" title="${escapeHtml(d.folder || d.id)}">
-        <div class="dim-tile-head">
-          <div class="dim-tile-title-row">
-            <span class="dim-tile-icon">${dimIcons[d.id] || ''}</span>
-            <span class="dim-tile-name">${escapeHtml(d.name)}</span>
-          </div>
-          <span class="dim-tile-status">${isPending ? 'En attente' : (isLoaded ? 'Généré' : 'Vide')}</span>
+      <div class="dim-row ${isLoaded ? 'is-loaded' : 'is-empty'} ${isPending ? 'is-pending-reset' : ''}" id="dim-card-${d.id}" title="${escapeHtml(d.folder || d.id)}">
+        <div class="dim-row-info">
+          <strong>${escapeHtml(d.name)}</strong>
+          <span>${escapeHtml(metaText)}</span>
         </div>
-        <div class="dim-tile-metrics">
-          <span class="dim-tile-size">${isLoaded ? escapeHtml(d.size || '0 o') : '0 o'}</span>
-          <span class="dim-tile-sub">${escapeHtml(subText)}</span>
-        </div>
-        <button type="button" class="dim-tile-btn" id="btn-reset-dim-${d.id}"
+        <button type="button" class="btn-secondary dim-reset-btn" id="btn-reset-dim-${d.id}"
           ${!isLoaded ? 'disabled' : ''}
           data-world-id="${escapeHtml(worldId)}" data-dim-id="${escapeHtml(d.id)}" data-dim-name="${escapeHtml(d.name)}"
           onclick="executeDimensionReset(this.dataset.worldId, this.dataset.dimId, this.dataset.dimName, this)">
