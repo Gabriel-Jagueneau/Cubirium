@@ -644,16 +644,16 @@ body.welcome-standalone-window .app-titlebar {
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
 }
 
-/* État En ligne : base --bg-card teintée vert homogène */
+/* État En ligne : vert émeraude sombre net et discret */
 .world-card.running {
   background: none !important;
-  background-color: color-mix(in srgb, var(--bg-card) 86%, #10b981 14%) !important;
+  background-color: #162620 !important;
   border-color: rgba(16, 185, 129, 0.38) !important;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
 }
 
 .world-card.running:hover {
-  background-color: color-mix(in srgb, var(--bg-card-hover) 84%, #10b981 16%) !important;
+  background-color: #1b2f27 !important;
   border-color: rgba(52, 211, 153, 0.54) !important;
 }
 
