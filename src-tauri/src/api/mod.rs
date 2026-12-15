@@ -95,6 +95,7 @@ async fn security_middleware(req: Request, next: Next) -> Response {
         return resp;
     }
 
+    let req_path = req.uri().path().to_string();
     let mut resp = next.run(req).await;
     let headers = resp.headers_mut();
     headers.insert(
@@ -105,6 +106,17 @@ async fn security_middleware(req: Request, next: Next) -> Response {
         header::X_FRAME_OPTIONS,
         HeaderValue::from_static("SAMEORIGIN"),
     );
+    if req_path == "/"
+        || req_path.ends_with(".html")
+        || req_path.ends_with(".js")
+        || req_path.ends_with(".css")
+        || req_path.starts_with("/api/")
+    {
+        headers.insert(
+            header::CACHE_CONTROL,
+            HeaderValue::from_static("no-store, no-cache, must-revalidate"),
+        );
+    }
     if let Some(ref o) = origin {
         if let Ok(hv) = HeaderValue::from_str(o) {
             headers.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, hv);
@@ -120,6 +132,11 @@ pub fn build_router(state: AppState) -> Router {
         // App & system
         .route("/api/status", get(get_status))
         .route("/api/app/welcome-dismiss", post(post_welcome_dismiss))
+        .route("/api/app/welcome-finish", post(post_welcome_finish))
+        .route("/api/app/open-welcome", post(post_open_welcome))
+        .route("/api/app/open-about", post(post_open_about))
+        .route("/api/app/close-about", post(post_close_about))
+        .route("/api/app/drag-window", post(post_drag_window))
         .route("/api/app/check-update", get(get_check_update))
         .route("/api/app/update-summary", get(get_update_summary))
         .route("/api/app/apply-update", post(post_apply_update))
@@ -216,17 +233,28 @@ async fn sse_events(
 
 // ==================== APP & SYSTEM ====================
 
+pub fn is_welcome_needed() -> bool {
+    let dir = app_support_dir();
+    let legacy = legacy_app_support_dir();
+    if dir.join(".welcome-completed").exists() || legacy.join(".welcome-completed").exists() {
+        return false;
+    }
+    let cfg = config::get_settings();
+    if !cfg.custom_domain_prefix.trim().is_empty() && cfg.domain_claimed {
+        return false;
+    }
+    true
+}
+
 async fn get_status(State(state): State<AppState>) -> Json<Value> {
     let mc = state.minecraft.get_state().await;
     let tun = state.tunnel.get_state().await;
-    let worlds = state.minecraft.list_worlds().await;
-    let welcome_done = app_support_dir().join(".welcome-completed").exists()
-        || legacy_app_support_dir().join(".welcome-completed").exists()
-        || !worlds.is_empty();
+    let _worlds = state.minecraft.list_worlds().await;
+    let welcome_needed = is_welcome_needed();
     Json(json!({
         "minecraft": mc,
         "tunnel": tun,
-        "welcomeNeeded": !welcome_done,
+        "welcomeNeeded": welcome_needed,
     }))
 }
 
@@ -234,6 +262,63 @@ async fn post_welcome_dismiss() -> Json<Value> {
     let dir = app_support_dir();
     let _ = fs::create_dir_all(&dir);
     let _ = fs::write(dir.join(".welcome-completed"), "1");
+    Json(json!({ "success": true }))
+}
+
+async fn post_welcome_finish(
+    State(state): State<AppState>,
+    body: Option<Json<Value>>,
+) -> Json<Value> {
+    let dir = app_support_dir();
+    let _ = fs::create_dir_all(&dir);
+    let _ = fs::write(dir.join(".welcome-completed"), "1");
+    let start_walkthrough = body
+        .as_ref()
+        .and_then(|b| b.get("startWalkthrough").and_then(|v| v.as_bool()))
+        .unwrap_or(false);
+    if let Some(ref handle) = state.app_handle {
+        crate::native_commands::finish_welcome_and_show_main(handle, start_walkthrough);
+    }
+    Json(json!({ "success": true, "startWalkthrough": start_walkthrough }))
+}
+
+async fn post_open_welcome(State(state): State<AppState>) -> Json<Value> {
+    if let Some(ref handle) = state.app_handle {
+        let _ = crate::native_commands::show_welcome_window_internal(handle);
+    }
+    Json(json!({ "success": true }))
+}
+
+async fn post_open_about(State(state): State<AppState>) -> Json<Value> {
+    if let Some(ref handle) = state.app_handle {
+        let _ = crate::native_commands::show_about_window_internal(handle);
+    }
+    Json(json!({ "success": true }))
+}
+
+async fn post_close_about(State(state): State<AppState>) -> Json<Value> {
+    if let Some(ref handle) = state.app_handle {
+        crate::native_commands::hide_about_window_internal(handle);
+    }
+    Json(json!({ "success": true }))
+}
+
+async fn post_drag_window(
+    State(state): State<AppState>,
+    body: Option<Json<Value>>,
+) -> Json<Value> {
+    let label = body
+        .as_ref()
+        .and_then(|b| b.get("label").and_then(|v| v.as_str()))
+        .unwrap_or("welcome");
+    if matches!(label, "welcome" | "about") {
+        if let Some(ref handle) = state.app_handle {
+            use tauri::Manager;
+            if let Some(win) = handle.get_webview_window(label) {
+                let _ = win.start_dragging();
+            }
+        }
+    }
     Json(json!({ "success": true }))
 }
 

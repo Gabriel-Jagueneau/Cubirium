@@ -9620,9 +9620,25 @@ body.welcome-standalone-window .welcome-stage-card {
 }
 
 .welcome-start-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 9px !important;
   padding: 12px 26px !important;
   font-size: 0.94rem !important;
+  line-height: 1 !important;
   border-radius: 11px !important;
+}
+
+.welcome-start-btn span {
+  display: inline-block;
+  line-height: 1;
+}
+
+.welcome-start-btn svg {
+  display: block;
+  flex-shrink: 0;
+  transform: translateY(0.5px);
 }
 
 .welcome-hero-credit {

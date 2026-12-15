@@ -10683,6 +10683,7 @@ const WALKTHROUGH_STEPS = [
   {
     selector: '.console-hud-top .hud-right',
     anchor: 'console-top-right',
+    placement: 'bottom',
     title: 'Adresse publique et tunnel',
     desc: 'Quand un monde tourne, votre adresse .cubirium.fr apparaît en haut à droite. Cliquez dessus pour la copier et l\'envoyer à vos amis.',
     tip: 'Les boutons à droite permettent aussi de démarrer ou d\'arrêter le monde actif.',
@@ -10871,22 +10872,34 @@ function renderWalkthroughStep() {
   ring.style.width = `${rect.width}px`;
   ring.style.height = `${rect.height}px`;
 
-  // Position coachmark smartly beside the highlighted zone without clipping
-  const cw = coach.offsetWidth || 360;
-  const ch = coach.offsetHeight || 220;
-  let cx = rect.left + rect.width + 18;
-  let cy = rect.top;
+  // Position coachmark centered along the highlighted target axis without clipping
+  const cw = coach.offsetWidth || 350;
+  const ch = coach.offsetHeight || 210;
+  const gap = 18;
+  let cx;
+  let cy;
 
-  if (cx + cw > vw - 16) {
-    cx = rect.left - cw - 18;
-  }
-  if (cx < 16) {
-    cx = Math.max(16, Math.min(vw - cw - 16, rect.left + (rect.width - cw) / 2));
-    cy = rect.top + rect.height + 18;
+  if (step.placement === 'bottom') {
+    cx = rect.left + (rect.width - cw) / 2;
+    cy = rect.top + rect.height + gap;
     if (cy + ch > vh - 16) {
-      cy = Math.max(16, rect.top - ch - 18);
+      cy = rect.top - ch - gap;
+    }
+  } else if (rect.left + rect.width + gap + cw <= vw - 16) {
+    cx = rect.left + rect.width + gap;
+    cy = rect.top + (rect.height - ch) / 2;
+  } else if (rect.left - gap - cw >= 16) {
+    cx = rect.left - gap - cw;
+    cy = rect.top + (rect.height - ch) / 2;
+  } else {
+    cx = rect.left + (rect.width - cw) / 2;
+    cy = rect.top + rect.height + gap;
+    if (cy + ch > vh - 16) {
+      cy = rect.top - ch - gap;
     }
   }
+
+  cx = Math.max(16, Math.min(vw - cw - 16, cx));
   cy = Math.max(16, Math.min(vh - ch - 16, cy));
   coach.style.left = `${Math.round(cx)}px`;
   coach.style.top = `${Math.round(cy)}px`;
