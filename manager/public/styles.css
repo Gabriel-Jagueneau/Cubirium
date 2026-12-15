@@ -2942,7 +2942,7 @@ select option {
 
 .mod-progress-fill {
   height: 100%;
-  background: linear-gradient(90deg, #6366f1 0%, #818cf8 60%, #10b981 100%);
+  background: #6366f1;
   border-radius: 999px;
   transition: width 0.25s cubic-bezier(0.4, 0, 0.2, 1);
 }
@@ -3120,7 +3120,7 @@ select option {
 
 .progress-bar-fill {
   height: 100%;
-  background: linear-gradient(90deg, #6366f1 0%, #10b981 100%);
+  background: #6366f1;
   border-radius: 999px;
   transition: width 0.35s cubic-bezier(0.4, 0, 0.2, 1);
 }
@@ -6140,31 +6140,22 @@ select option {
 
 .export-progress-track {
   width: 100%;
-  height: 8px;
+  height: 6px;
   background: rgba(255, 255, 255, 0.08);
   border-radius: 999px;
   overflow: hidden;
   position: relative;
+  max-height: 8px;
+  opacity: 1;
+  transition: max-height 0.24s ease, opacity 0.2s ease, margin 0.24s ease;
 }
 
 .export-progress-bar {
   height: 100%;
   width: 0%;
-  background: linear-gradient(90deg, #6366f1, #3b82f6, #10b981);
-  background-size: 200% 100%;
+  background: #6366f1;
   border-radius: 999px;
-  transition: width 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-  animation: shimmerProgress 2s linear infinite;
-}
-
-@keyframes shimmerProgress {
-  0% {
-    background-position: 100% 0;
-  }
-
-  100% {
-    background-position: -100% 0;
-  }
+  transition: width 0.25s cubic-bezier(0.4, 0, 0.2, 1), background-color 0.2s ease;
 }
 
 .export-progress-sub {
@@ -6172,9 +6163,19 @@ select option {
   color: var(--text-dim);
 }
 
+.export-progress-check {
+  flex-shrink: 0;
+  color: #4ade80;
+}
+
+.export-progress-container {
+  transition: border-color 0.24s ease, background-color 0.24s ease, gap 0.24s ease;
+}
+
 .export-progress-container.done {
   border-color: rgba(34, 197, 94, 0.35);
-  background: rgba(6, 78, 59, 0.2);
+  background: rgba(6, 78, 59, 0.22);
+  gap: 4px;
 }
 
 .export-progress-container.done .export-progress-status {
@@ -6182,11 +6183,103 @@ select option {
 }
 
 .export-progress-container.done .export-progress-pct {
-  color: #86efac;
+  display: none;
+}
+
+.export-progress-container.done .export-progress-track {
+  max-height: 0;
+  opacity: 0;
+  margin: 0;
 }
 
 .export-progress-container.done .export-progress-bar {
   background: #10b981;
+}
+
+.export-progress-container.is-error {
+  border-color: rgba(239, 68, 68, 0.35);
+  background: rgba(127, 29, 29, 0.22);
+  gap: 4px;
+}
+
+.export-progress-container.is-error .export-progress-status {
+  color: #fca5a5;
+}
+
+.export-progress-container.is-error .export-progress-pct,
+.export-progress-container.is-error .export-progress-track {
+  display: none;
+}
+
+/* Bouton Compacter qui morph en barre de chargement avec temps estimé */
+.compact-morph-btn {
+  position: relative;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  min-width: 118px;
+  height: 36px;
+  padding: 0 14px;
+  transition: min-width 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.2s ease,
+    background-color 0.2s ease;
+}
+
+.compact-morph-fill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: 0%;
+  background: rgba(99, 102, 241, 0.32);
+  pointer-events: none;
+  transition: width 0.25s ease;
+}
+
+.compact-morph-idle,
+.compact-morph-active {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+
+.compact-morph-active {
+  display: none;
+  width: 100%;
+  justify-content: space-between;
+  font-size: 0.78rem;
+}
+
+.compact-morph-pct {
+  font-family: 'JetBrains Mono', monospace;
+  font-weight: 700;
+  color: #e2e8f0;
+}
+
+.compact-morph-eta {
+  font-size: 0.74rem;
+  color: #94a3b8;
+}
+
+.compact-morph-btn.is-compacting {
+  min-width: 196px;
+  background: rgba(15, 23, 42, 0.85) !important;
+  border-color: rgba(99, 102, 241, 0.45) !important;
+  cursor: default;
+  opacity: 1 !important;
+}
+
+.compact-morph-btn.is-compacting .compact-morph-idle {
+  display: none;
+}
+
+.compact-morph-btn.is-compacting .compact-morph-active {
+  display: inline-flex;
 }
 
 /* Indicateur d'action (pas d'écran fixe) */
@@ -7696,7 +7789,7 @@ button.btn-repair:disabled {
 
 .repair-progress-bar {
   height: 100%;
-  background: linear-gradient(90deg, var(--accent-indigo), #38bdf8);
+  background: var(--accent-indigo);
   border-radius: var(--radius-pill);
   transition: width 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
 }

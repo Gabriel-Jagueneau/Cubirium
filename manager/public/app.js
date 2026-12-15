@@ -9531,8 +9531,6 @@ function openRenameWorld(worldId) {
   }
 
   // Réinitialiser les boîtes d'état & barre de progression
-  const exportStatusBox = document.getElementById('exportStatusBox');
-  if (exportStatusBox) exportStatusBox.style.display = 'none';
   const dimStatusBox = document.getElementById('dimResetStatusBox');
   if (dimStatusBox) dimStatusBox.style.display = 'none';
 
@@ -9541,14 +9539,18 @@ function openRenameWorld(worldId) {
   const exportProgressPct = document.getElementById('exportProgressPct');
   const exportProgressText = document.getElementById('exportProgressText');
   const exportProgressSub = document.getElementById('exportProgressSub');
+  const exportProgressSpinner = document.getElementById('exportProgressSpinner');
+  const exportProgressCheck = document.getElementById('exportProgressCheck');
   if (exportProgressContainer) {
     exportProgressContainer.style.display = 'none';
-    exportProgressContainer.classList.remove('done');
+    exportProgressContainer.classList.remove('done', 'is-error');
   }
+  if (exportProgressSpinner) exportProgressSpinner.style.display = '';
+  if (exportProgressCheck) exportProgressCheck.style.display = 'none';
   if (exportProgressBar) exportProgressBar.style.width = '0%';
   if (exportProgressPct) exportProgressPct.textContent = '0%';
 
-  // Bouton Export Zip avec barre de chargement, avancement dynamique et ouverture Finder
+  // Bouton Export Zip avec morphing direct vers le résultat final
   const btnExport = document.getElementById('btnExportWorldZip');
   if (btnExport) {
     btnExport.disabled = false;
@@ -9556,12 +9558,12 @@ function openRenameWorld(worldId) {
       if (btnExport.disabled) return;
       btnExport.disabled = true;
 
-      // Masquer l'ancien résultat et afficher la barre de chargement
-      if (exportStatusBox) exportStatusBox.style.display = 'none';
       if (exportProgressContainer) {
         exportProgressContainer.style.display = 'flex';
-        exportProgressContainer.classList.remove('done');
+        exportProgressContainer.classList.remove('done', 'is-error');
       }
+      if (exportProgressSpinner) exportProgressSpinner.style.display = '';
+      if (exportProgressCheck) exportProgressCheck.style.display = 'none';
       if (exportProgressBar) exportProgressBar.style.width = '5%';
       if (exportProgressPct) exportProgressPct.textContent = '5%';
       if (exportProgressText) exportProgressText.textContent = 'Préparation de la sauvegarde...';
@@ -9607,7 +9609,6 @@ function openRenameWorld(worldId) {
 
         if (!res.ok) throw new Error(data.error || 'Erreur lors de l’exportation');
 
-        // Si l'écriture locale directe a été restreinte, déclencher immédiatement le téléchargement navigateur vers Downloads
         if (data.needsBrowserDownload && data.downloadUrl) {
           const dlLink = document.createElement('a');
           dlLink.href = data.downloadUrl;
@@ -9618,39 +9619,35 @@ function openRenameWorld(worldId) {
           setTimeout(() => dlLink.remove(), 1000);
         }
 
-        // Révéler le fichier dans le Finder via le bridge natif macOS
         if (data.filePath) {
           if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.openFinder) {
             window.webkit.messageHandlers.openFinder.postMessage(data.filePath);
           }
         }
 
-        // Barre passe à 100% avec succès
+        // Morph du même cadre en état final vert (sans spinner)
+        const isWinHost = navigator.platform.includes('Win') || navigator.userAgent.includes('Windows');
         if (exportProgressBar) exportProgressBar.style.width = '100%';
-        if (exportProgressPct) exportProgressPct.textContent = '100%';
-        if (exportProgressText) exportProgressText.textContent = 'Sauvegarde créée avec succès !';
-        if (exportProgressSub) exportProgressSub.textContent = `Archive : ${data.fileName} (${data.size})`;
+        if (exportProgressSpinner) exportProgressSpinner.style.display = 'none';
+        if (exportProgressCheck) exportProgressCheck.style.display = '';
+        if (exportProgressText) {
+          exportProgressText.innerHTML = `Sauvegarde terminée : <strong>${escapeHtml(data.fileName)}</strong> (${escapeHtml(data.size)})`;
+        }
+        if (exportProgressSub) {
+          exportProgressSub.innerHTML = `Enregistrée dans <em>${escapeHtml(data.destDir)}</em> et affichée dans ${isWinHost ? "l'Explorateur" : 'le Finder'}`;
+        }
         if (exportProgressContainer) exportProgressContainer.classList.add('done');
 
-        if (exportStatusBox) {
-          exportStatusBox.className = 'action-status-box success';
-          exportStatusBox.style.display = 'flex';
-          exportStatusBox.innerHTML = `
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
-            <div>
-              Sauvegarde terminée : <strong>${escapeHtml(data.fileName)}</strong> (${escapeHtml(data.size)})<br>
-              <small style="color: #94a3b8;">Enregistrée dans <em>${escapeHtml(data.destDir)}</em> et affichée dans le Finder</small>
-            </div>
-          `;
-        }
         showToast(`Sauvegarde de ${worldId} enregistrée !`, 'success');
       } catch (err) {
         clearInterval(progressInterval);
-        if (exportProgressContainer) exportProgressContainer.style.display = 'none';
-        if (exportStatusBox) {
-          exportStatusBox.className = 'action-status-box error';
-          exportStatusBox.style.display = 'flex';
-          exportStatusBox.innerHTML = `<span>Erreur : ${escapeHtml(err.message)}</span>`;
+        if (exportProgressSpinner) exportProgressSpinner.style.display = 'none';
+        if (exportProgressCheck) exportProgressCheck.style.display = 'none';
+        if (exportProgressText) exportProgressText.textContent = `Erreur : ${err.message}`;
+        if (exportProgressSub) exportProgressSub.textContent = '';
+        if (exportProgressContainer) {
+          exportProgressContainer.classList.remove('done');
+          exportProgressContainer.classList.add('is-error');
         }
         showToast(err.message, 'error');
       } finally {
@@ -9682,18 +9679,16 @@ function openRenameWorld(worldId) {
     btnManageOpenFinder.onclick = () => openWorldFolder(worldId, fullManagePath);
   }
 
-  // Bouton Compacter depuis la gestion du monde
+  // Bouton Compacter depuis la gestion du monde (reset état morph)
   const btnCompact = document.getElementById('btnCompactWorldFromManage');
   if (btnCompact) {
     const isThisRunning = (worldId === activeWorld && serverStatus !== 'STOPPED');
     btnCompact.disabled = isThisRunning;
+    btnCompact.classList.remove('is-compacting');
     btnCompact.title = isThisRunning ? 'Arrêtez le monde avant de le compacter' : 'Compacter les fichiers du monde';
   }
-  const compactProg = document.getElementById('compactProgressContainer');
-  if (compactProg) {
-    compactProg.style.display = 'none';
-    compactProg.classList.remove('done');
-  }
+  const compactBar = document.getElementById('compactProgressBar');
+  if (compactBar) compactBar.style.width = '0%';
 
   renameModal.style.display = 'flex';
   renameNewName.focus();
@@ -11679,33 +11674,29 @@ function clearTempStorageFiles(btnEl = null) {
 }
 window.clearTempStorageFiles = clearTempStorageFiles;
 
-function formatEtaShort(secs) {
-  if (typeof secs !== 'number' || !isFinite(secs) || secs < 0) return 'Estimation en cours...';
-  if (secs <= 1) return 'Quelques secondes restantes';
-  if (secs < 60) return `Temps estimé : ~${secs} s`;
+function formatCompactEtaBtn(secs) {
+  if (secs === null || secs === undefined || !isFinite(secs)) return 'Calcul...';
+  if (secs <= 1) return '~1 s';
+  if (secs < 60) return `~${secs} s`;
   const m = Math.floor(secs / 60);
   const s = secs % 60;
-  return `Temps estimé : ~${m} min ${s < 10 ? '0' : ''}${s} s`;
+  return `~${m}m ${s < 10 ? '0' : ''}${s}s`;
 }
 
 function updateCompactProgressUI(d) {
   if (!d) return;
-  const cont = document.getElementById('compactProgressContainer');
+  const btn = document.getElementById('btnCompactWorldFromManage');
   const bar = document.getElementById('compactProgressBar');
   const pct = document.getElementById('compactProgressPct');
-  const txt = document.getElementById('compactProgressText');
   const sub = document.getElementById('compactProgressSub');
-  if (!cont) return;
-  cont.style.display = 'block';
+  if (!btn) return;
+  btn.classList.add('is-compacting');
   const p = Math.max(0, Math.min(100, Number(d.percent) || 0));
   if (bar) bar.style.width = `${p}%`;
   if (pct) pct.textContent = `${p}%`;
-  if (txt && d.status) txt.textContent = d.status;
   if (sub) {
-    sub.textContent = p >= 100 ? 'Archive Zstandard prête' : formatEtaShort(d.etaSeconds);
+    sub.textContent = p >= 95 ? 'Finalisation...' : formatCompactEtaBtn(d.etaSeconds);
   }
-  if (p >= 100) cont.classList.add('done');
-  else cont.classList.remove('done');
 }
 
 async function compactCurrentManageWorld() {
@@ -11713,7 +11704,7 @@ async function compactCurrentManageWorld() {
   if (!worldId) return;
   const btn = document.getElementById('btnCompactWorldFromManage');
   if (btn) btn.disabled = true;
-  updateCompactProgressUI({ percent: 2, etaSeconds: null, status: 'Préparation du compactage...' });
+  updateCompactProgressUI({ percent: 2, etaSeconds: null });
   try {
     const res = await fetch('/api/worlds/compact', {
       method: 'POST',
@@ -11731,11 +11722,15 @@ async function compactCurrentManageWorld() {
     await fetchWorlds();
     showToast(`Monde compacté : ${data.compactedSize} (-${data.savedPercent}%)`, 'success');
   } catch (err) {
-    const cont = document.getElementById('compactProgressContainer');
-    if (cont) cont.style.display = 'none';
+    if (btn) btn.classList.remove('is-compacting');
+    const bar = document.getElementById('compactProgressBar');
+    if (bar) bar.style.width = '0%';
     showToast(err.message, 'error');
   } finally {
-    if (btn) btn.disabled = false;
+    if (btn) {
+      btn.disabled = false;
+      btn.classList.remove('is-compacting');
+    }
   }
 }
 window.compactCurrentManageWorld = compactCurrentManageWorld;
