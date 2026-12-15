@@ -614,47 +614,47 @@ body.welcome-standalone-window .app-titlebar {
   box-shadow: 0 0 0 1px rgba(99, 102, 241, 0.25), 0 4px 10px rgba(99, 102, 241, 0.14);
 }
 
-/* État Démarrage / Arrêt : fond ambre très discret */
+/* État Démarrage / Arrêt : base --bg-card légèrement teintée ambre */
 .world-card.starting,
 .world-card.stopping {
   background: none !important;
-  background-color: #191815 !important;
-  border-color: rgba(245, 158, 11, 0.28) !important;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+  background-color: color-mix(in srgb, var(--bg-card) 90%, #f59e0b 10%) !important;
+  border-color: rgba(245, 158, 11, 0.34) !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
 }
 
-/* État Réparation requise : fond orange homogène */
+/* État Réparation requise : base --bg-card teintée orange */
 .world-card.needs-repair {
   background: none !important;
-  background-color: #231c13 !important;
-  border-color: rgba(245, 158, 11, 0.52) !important;
-  box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.18), 0 4px 10px rgba(0, 0, 0, 0.24);
+  background-color: color-mix(in srgb, var(--bg-card) 82%, #f59e0b 18%) !important;
+  border-color: rgba(245, 158, 11, 0.5) !important;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
 }
 
 .world-card.needs-repair:hover {
-  background-color: #292116 !important;
-  border-color: rgba(251, 191, 36, 0.68) !important;
+  background-color: color-mix(in srgb, var(--bg-card-hover) 80%, #f59e0b 20%) !important;
+  border-color: rgba(251, 191, 36, 0.65) !important;
 }
 
-/* État Téléchargement Java : fond bleu ciel discret */
+/* État Téléchargement Java : base --bg-card teintée bleu ciel */
 .world-card.downloading {
   background: none !important;
-  background-color: #111b26 !important;
-  border-color: rgba(56, 189, 248, 0.34) !important;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
+  background-color: color-mix(in srgb, var(--bg-card) 86%, #38bdf8 14%) !important;
+  border-color: rgba(56, 189, 248, 0.38) !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
 }
 
-/* État En ligne : fond vert homogène discret (sans dégradé, ombre propre jamais coupée) */
+/* État En ligne : base --bg-card teintée vert homogène */
 .world-card.running {
   background: none !important;
-  background-color: #121f1c !important;
-  border-color: rgba(16, 185, 129, 0.34) !important;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
+  background-color: color-mix(in srgb, var(--bg-card) 86%, #10b981 14%) !important;
+  border-color: rgba(16, 185, 129, 0.38) !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
 }
 
 .world-card.running:hover {
-  background-color: #152521 !important;
-  border-color: rgba(52, 211, 153, 0.48) !important;
+  background-color: color-mix(in srgb, var(--bg-card-hover) 84%, #10b981 16%) !important;
+  border-color: rgba(52, 211, 153, 0.54) !important;
 }
 
 /* Collapsed World Card */
