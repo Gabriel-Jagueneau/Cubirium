@@ -10641,7 +10641,7 @@ async function confirmWelcomeDomainAndClose(startWalkthrough = false) {
     setDomainStatusEl(statusEl, 'error', 'Erreur réseau lors de la réservation de votre adresse.');
     setWelcomeConfirmButtonsDisabled(false);
   } finally {
-    if (confirmBtn) confirmBtn.textContent = 'Accéder à l\'app';
+    if (confirmBtn) confirmBtn.textContent = 'Ouvrir Cubirium';
   }
 }
 window.confirmWelcomeDomainAndClose = confirmWelcomeDomainAndClose;
@@ -10652,43 +10652,38 @@ window.confirmWelcomeDomainAndClose = confirmWelcomeDomainAndClose;
 const WALKTHROUGH_STEPS = [
   {
     selector: '#btnOpenCreateModal',
-    kicker: 'ÉTAPE 1 · CRÉATION',
     title: 'Créer ou importer un monde',
-    desc: 'Lancez un serveur Vanilla, Crossplay (Java + Bedrock) ou Moddé (Fabric, Forge, NeoForge). Vous pouvez aussi glisser-déposer une sauvegarde .zip ou un modpack .mrpack.',
-    tip: 'Astuce : Cubirium filtre automatiquement les mods client-only qui feraient planter le serveur.',
-    icon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>'
+    desc: 'Choisissez Vanilla, Crossplay (Java et Bedrock) ou un modloader (Fabric, Forge, NeoForge). Vous pouvez aussi glisser une sauvegarde .zip ou un modpack .mrpack.',
+    tip: 'Les mods réservés au client sont automatiquement écartés côté serveur.',
+    icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>'
   },
   {
     selector: '#worldsList',
-    kicker: 'ÉTAPE 2 · VOS MONDES',
-    title: 'Gérer vos serveurs en un clic',
-    desc: 'Chaque carte regroupe le lancement, le temps de jeu cumulé, la gestion des joueurs, les propriétés (server.properties), la migration de version et l\'export ZIP.',
-    tip: 'Astuce : faites un clic droit sur une carte pour accéder rapidement à toutes les actions.',
-    icon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path></svg>'
+    title: 'Vos mondes',
+    desc: 'Retrouvez ici vos serveurs, leur temps de jeu, la gestion des joueurs, server.properties, les migrations de version et l\'export ZIP.',
+    tip: 'Un clic droit sur une carte ouvre directement toutes les actions.',
+    icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path></svg>'
   },
   {
     selector: '.terminal-header',
-    kicker: 'ÉTAPE 3 · CONNEXION & TUNNEL',
-    title: 'Votre adresse publique dédiée',
-    desc: 'Dès qu\'un monde est lancé, votre adresse .cubirium.fr s\'affiche ici. Cliquez dessus pour la copier et l\'envoyer à vos amis : aucun port à ouvrir sur votre box.',
-    tip: 'Astuce : vous pouvez démarrer ou arrêter le serveur actif directement depuis cette barre.',
-    icon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>'
+    title: 'Adresse publique et tunnel',
+    desc: 'Quand un monde tourne, votre adresse .cubirium.fr apparaît ici. Cliquez dessus pour la copier et l\'envoyer à vos amis.',
+    tip: 'Les boutons à droite permettent de démarrer ou d\'arrêter le monde actif.',
+    icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>'
   },
   {
     selector: '#terminalOutput',
-    kicker: 'ÉTAPE 4 · CONSOLE TEMPS RÉEL',
-    title: 'Suivre le serveur & envoyer des commandes',
-    desc: 'Observez le démarrage, les connexions et l\'activité du monde en direct. La barre de commande en bas propose l\'auto-complétion (/tp, /gamemode, /give, /op...).',
-    tip: 'Astuce : les messages répétitifs de sauvegarde automatique sont masqués pour garder une console lisible.',
-    icon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line></svg>'
+    title: 'Console du serveur',
+    desc: 'Suivez les logs en direct et envoyez vos commandes Minecraft depuis la barre du bas avec auto-complétion (/tp, /gamemode, /give, /op).',
+    tip: '',
+    icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line></svg>'
   },
   {
     selector: '#btnOpenAppSettings',
-    kicker: 'ÉTAPE 5 · PARAMÈTRES',
-    title: 'Domaine, exports & diagnostic',
-    desc: 'Modifiez votre sous-domaine cubirium.fr, choisissez votre dossier de sauvegardes ZIP, relancez le benchmark matériel ou ouvrez « À propos » depuis les réglages.',
-    tip: 'Vous êtes prêt : sélectionnez ou créez votre premier monde pour jouer !',
-    icon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>'
+    title: 'Paramètres',
+    desc: 'Modifiez votre sous-domaine, choisissez le dossier d\'export des sauvegardes ou relancez le test matériel quand vous voulez.',
+    tip: '',
+    icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>'
   }
 ];
 
@@ -10739,7 +10734,7 @@ function endInteractiveWalkthrough(completed) {
   window.removeEventListener('resize', renderWalkthroughStep);
   document.removeEventListener('keydown', onWalkthroughKeydown);
   if (completed && typeof showToast === 'function') {
-    showToast('Visite guidée terminée — bon jeu sur Cubirium !', 'success');
+    showToast('Visite guidée terminée.', 'success');
   }
 }
 window.endInteractiveWalkthrough = endInteractiveWalkthrough;
@@ -10763,10 +10758,17 @@ function renderWalkthroughStep() {
   const nextBtn = document.getElementById('wtBtnNext');
 
   if (iconEl) iconEl.innerHTML = step.icon;
-  if (kickerEl) kickerEl.textContent = step.kicker;
   if (titleEl) titleEl.textContent = step.title;
   if (descEl) descEl.textContent = step.desc;
-  if (tipEl) tipEl.textContent = step.tip;
+  if (tipEl) {
+    if (step.tip) {
+      tipEl.textContent = step.tip;
+      tipEl.style.display = 'block';
+    } else {
+      tipEl.textContent = '';
+      tipEl.style.display = 'none';
+    }
+  }
   if (counterEl) counterEl.textContent = `${wtStepIndex + 1} / ${WALKTHROUGH_STEPS.length}`;
   if (barEl) barEl.style.width = `${Math.round(((wtStepIndex + 1) / WALKTHROUGH_STEPS.length) * 100)}%`;
   if (prevBtn) prevBtn.style.display = wtStepIndex === 0 ? 'none' : 'inline-flex';

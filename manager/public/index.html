@@ -2715,7 +2715,6 @@
         <div class="welcome-bg" aria-hidden="true">
           <img src="/assets/about-hero-bg.jpg" alt="" class="welcome-bg-img" />
           <div class="welcome-bg-overlay"></div>
-          <div class="welcome-bg-aurora"></div>
         </div>
 
         <div class="welcome-chrome-bar">
@@ -2727,7 +2726,7 @@
             <div class="welcome-step-rail"><div class="welcome-step-rail-fill" id="welcomeRail1"></div></div>
             <div class="welcome-step-node" id="welcomeStepNode2">
               <span class="welcome-step-dot">2</span>
-              <span class="welcome-step-label">Diagnostic</span>
+              <span class="welcome-step-label">Machine</span>
             </div>
             <div class="welcome-step-rail"><div class="welcome-step-rail-fill" id="welcomeRail2"></div></div>
             <div class="welcome-step-node" id="welcomeStepNode3">
@@ -2737,8 +2736,7 @@
           </div>
 
           <div class="welcome-chrome-right">
-            <span class="counter-badge welcome-step-pill" id="welcomeStepBadge">1 / 3</span>
-            <button type="button" class="welcome-close-btn" onclick="closeWelcomeModal(false)" title="Passer l'initialisation">
+            <button type="button" class="welcome-close-btn" onclick="closeWelcomeModal(false)" title="Fermer">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
                 stroke-linecap="round" stroke-linejoin="round">
                 <line x1="18" y1="6" x2="6" y2="18"></line>
@@ -2755,47 +2753,53 @@
               <img src="/assets/cubirium-wordmark.png" alt="Cubirium" class="welcome-wordmark-img" />
             </div>
             <p class="welcome-hero-subtitle">
-              Hébergez vos serveurs Minecraft <strong>directement sur votre ordinateur</strong>, sans ouvrir un seul port sur votre box.
+              Hébergez vos serveurs Minecraft <strong>directement sur votre ordinateur</strong>, sans toucher à votre box.
             </p>
 
-            <div class="welcome-pillars-grid">
-              <div class="welcome-pillar-card">
-                <div class="welcome-pillar-icon pillar-emerald">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            <div class="welcome-summary-list">
+              <div class="welcome-summary-row">
+                <div class="welcome-summary-icon">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                     stroke-linecap="round" stroke-linejoin="round">
                     <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
                     <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
                     <line x1="12" y1="22.08" x2="12" y2="12"></line>
                   </svg>
                 </div>
-                <strong>Vanilla, Crossplay & Moddé</strong>
-                <span>Installation directe de Mojang, Paper, Geyser, Fabric, Forge et NeoForge.</span>
+                <div class="welcome-summary-copy">
+                  <strong>Vanilla, Crossplay et Moddé</strong>
+                  <span>Mojang, Paper, Geyser, Fabric, Forge et NeoForge prêts à l'installation.</span>
+                </div>
               </div>
 
-              <div class="welcome-pillar-card">
-                <div class="welcome-pillar-icon pillar-indigo">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              <div class="welcome-summary-row">
+                <div class="welcome-summary-icon">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                     stroke-linecap="round" stroke-linejoin="round">
                     <circle cx="12" cy="12" r="10"></circle>
                     <line x1="2" y1="12" x2="22" y2="12"></line>
                     <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
                   </svg>
                 </div>
-                <strong>Adresse en .cubirium.fr</strong>
-                <span>Tunnel intégré prêt en un clic pour inviter vos amis Java et Bedrock.</span>
+                <div class="welcome-summary-copy">
+                  <strong>Adresse sur cubirium.fr</strong>
+                  <span>Vos amis Java et Bedrock rejoignent directement grâce au tunnel intégré.</span>
+                </div>
               </div>
 
-              <div class="welcome-pillar-card">
-                <div class="welcome-pillar-icon pillar-violet">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              <div class="welcome-summary-row">
+                <div class="welcome-summary-icon">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                     stroke-linecap="round" stroke-linejoin="round">
                     <rect x="3" y="3" width="18" height="18" rx="3"></rect>
                     <polyline points="8 10 11 13 8 16"></polyline>
                     <line x1="13" y1="16" x2="17" y2="16"></line>
                   </svg>
                 </div>
-                <strong>Contrôle complet</strong>
-                <span>Console temps réel, inventaire 3D, filtres de mods et sauvegardes automatiques.</span>
+                <div class="welcome-summary-copy">
+                  <strong>Gestion locale</strong>
+                  <span>Console en direct, éditeur d'inventaire, filtrage des mods client et sauvegardes.</span>
+                </div>
               </div>
             </div>
           </div>
@@ -2813,7 +2817,7 @@
                 </svg>
               </button>
             </div>
-            <button type="button" class="btn-primary welcome-cta-glow" id="btnNextWelcome" onclick="goToWelcomePage(2)">
+            <button type="button" class="btn-primary" id="btnNextWelcome" onclick="goToWelcomePage(2)">
               <span>Commencer</span>
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
                 stroke-linecap="round" stroke-linejoin="round">
@@ -2828,9 +2832,9 @@
         <div id="welcomePage2" class="welcome-page" style="display: none;">
           <div class="modal-content welcome-modal-content">
             <div class="welcome-section-head">
-              <h3 class="welcome-title">Diagnostic de votre machine</h3>
+              <h3 class="welcome-title">Votre machine</h3>
               <p class="welcome-intro">
-                Vérification rapide de votre matériel et de votre latence pour adapter l'hébergement.
+                Cubirium vérifie votre RAM, votre processeur et votre latence pour ajuster les recommandations.
               </p>
             </div>
 
@@ -2929,7 +2933,7 @@
               </svg>
               <span>Précédent</span>
             </button>
-            <button type="button" class="btn-primary welcome-cta-glow" id="btnWelcomeNextToDomain" onclick="goToWelcomePage(3)">
+            <button type="button" class="btn-primary" id="btnWelcomeNextToDomain" onclick="goToWelcomePage(3)">
               <span>Suivant</span>
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
                 stroke-linecap="round" stroke-linejoin="round">
@@ -2944,14 +2948,14 @@
         <div id="welcomePage3" class="welcome-page" style="display: none;">
           <div class="modal-content welcome-modal-content">
             <div class="welcome-section-head">
-              <h3 class="welcome-title">Choisissez votre adresse serveur</h3>
+              <h3 class="welcome-title">Votre adresse cubirium.fr</h3>
               <p class="welcome-intro">
-                Votre adresse unique sur <strong>cubirium.fr</strong> permet à vos amis de rejoindre vos mondes sans configuration réseau.
+                C'est l'adresse que vous donnerez à vos amis pour rejoindre vos mondes.
               </p>
             </div>
 
             <div class="welcome-domain-box">
-              <label for="welcomeDomainInput" class="settings-field-label">Votre adresse dédiée :</label>
+              <label for="welcomeDomainInput" class="settings-field-label">Sous-domaine</label>
               <div class="settings-input-with-action" style="margin-top: 8px;">
                 <div class="settings-input-wrapper custom-domain-field-wrap">
                   <svg class="settings-input-icon" width="16" height="16" viewBox="0 0 24 24" fill="none"
@@ -2966,7 +2970,7 @@
                   <span class="custom-domain-suffix">.cubirium.fr</span>
                 </div>
                 <button type="button" class="btn-secondary" id="btnWelcomeGenerateDomain"
-                  onclick="generateWelcomeDomain()" title="Générer une autre adresse unique">
+                  onclick="generateWelcomeDomain()" title="Générer une autre adresse">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                     stroke-linecap="round" stroke-linejoin="round">
                     <polyline points="23 4 23 10 17 10"></polyline>
@@ -2984,18 +2988,9 @@
               </div>
             </div>
 
-            <div class="welcome-tour-offer">
-              <div class="welcome-tour-offer-icon">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                  stroke-linecap="round" stroke-linejoin="round">
-                  <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
-                </svg>
-              </div>
-              <div class="welcome-tour-offer-text">
-                <strong>Première fois sur Cubirium ?</strong>
-                <span>Lancez la visite guidée interactive (30 s) pour découvrir chaque zone directement sur l'interface.</span>
-              </div>
-            </div>
+            <p class="welcome-tour-hint">
+              Besoin de repères ? La visite guidée fait le tour des 5 zones principales de l'interface.
+            </p>
           </div>
 
           <div class="modal-footer welcome-modal-footer welcome-footer-final">
@@ -3010,16 +3005,11 @@
             <div class="welcome-final-actions">
               <button type="button" class="btn-tour-launch" id="btnConfirmWelcomeTour"
                 onclick="confirmWelcomeDomainAndClose(true)" disabled>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-                  stroke-linecap="round" stroke-linejoin="round">
-                  <circle cx="12" cy="12" r="10"></circle>
-                  <polygon points="10 8 16 12 10 16 10 8"></polygon>
-                </svg>
                 <span>Visite guidée</span>
               </button>
-              <button type="button" class="btn-primary welcome-cta-glow" id="btnConfirmWelcome"
+              <button type="button" class="btn-primary" id="btnConfirmWelcome"
                 onclick="confirmWelcomeDomainAndClose(false)" disabled>
-                Accéder à l'app
+                Ouvrir Cubirium
               </button>
             </div>
           </div>
@@ -3033,10 +3023,10 @@
         <defs>
           <mask id="wtSpotlightMask">
             <rect x="0" y="0" width="100%" height="100%" fill="white"></rect>
-            <rect id="wtCutoutRect" x="0" y="0" width="0" height="0" rx="14" ry="14" fill="black"></rect>
+            <rect id="wtCutoutRect" x="0" y="0" width="0" height="0" rx="12" ry="12" fill="black"></rect>
           </mask>
         </defs>
-        <rect x="0" y="0" width="100%" height="100%" fill="rgba(5, 7, 13, 0.78)" mask="url(#wtSpotlightMask)"></rect>
+        <rect x="0" y="0" width="100%" height="100%" fill="rgba(5, 7, 13, 0.76)" mask="url(#wtSpotlightMask)"></rect>
       </svg>
       <div id="wtSpotlightRing" class="wt-spotlight-ring"></div>
 
@@ -3044,15 +3034,14 @@
         <div class="wt-coach-top">
           <div class="wt-coach-badge" id="wtStepIcon"></div>
           <div class="wt-coach-meta">
-            <span class="wt-coach-kicker" id="wtStepKicker">VISITE GUIDÉE</span>
             <h4 class="wt-coach-title" id="wtStepTitle">Titre</h4>
           </div>
-          <span class="wt-coach-counter" id="wtStepCounter">1 / 6</span>
+          <span class="wt-coach-counter" id="wtStepCounter">1 / 5</span>
         </div>
 
         <p class="wt-coach-desc" id="wtStepDesc"></p>
 
-        <div class="wt-coach-tip" id="wtStepTip"></div>
+        <p class="wt-coach-note" id="wtStepTip" style="display: none;"></p>
 
         <div class="wt-progress-track">
           <div class="wt-progress-bar" id="wtProgressBar"></div>

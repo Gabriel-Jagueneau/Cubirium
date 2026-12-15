@@ -57,9 +57,19 @@ pub fn run() {
 
             // Start embedded Axum HTTP + SSE server on 127.0.0.1:4567
             let router = api::build_router(app_state.clone());
+            let welcome_handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
                 match tokio::net::TcpListener::bind("127.0.0.1:4567").await {
                     Ok(listener) => {
+                        if api::is_welcome_needed() {
+                            let h = welcome_handle.clone();
+                            tauri::async_runtime::spawn(async move {
+                                tokio::time::sleep(std::time::Duration::from_millis(350)).await;
+                                if let Err(e) = native_commands::show_welcome_window_internal(&h) {
+                                    eprintln!("[Cubirium] Erreur ouverture fenêtre welcome: {}", e);
+                                }
+                            });
+                        }
                         let _ = axum::serve(listener, router).await;
                     }
                     Err(e) => {

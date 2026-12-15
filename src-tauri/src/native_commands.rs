@@ -113,7 +113,9 @@ pub fn show_about_window_internal(app: &AppHandle) -> Result<(), String> {
         .shadow(true)
         .center();
 
-    builder.build().map_err(|e| e.to_string())?;
+    let win = builder.build().map_err(|e| e.to_string())?;
+    let _ = win.show();
+    let _ = win.set_focus();
     Ok(())
 }
 
@@ -161,7 +163,9 @@ pub fn show_welcome_window_internal(app: &AppHandle) -> Result<(), String> {
         .shadow(true)
         .center();
 
-    builder.build().map_err(|e| e.to_string())?;
+    let win = builder.build().map_err(|e| e.to_string())?;
+    let _ = win.show();
+    let _ = win.set_focus();
     Ok(())
 }
 
