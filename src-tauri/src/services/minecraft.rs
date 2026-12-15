@@ -494,9 +494,27 @@ impl MinecraftService {
 
             let version = self.get_world_version(&path);
             let wtype = self.get_world_type(&path);
-            let launcher_ver = fs::read_to_string(path.join("loader.txt"))
+            let raw_loader = fs::read_to_string(path.join("loader.txt"))
+                .ok()
                 .map(|s| s.trim().to_string())
-                .unwrap_or_else(|_| wtype.clone());
+                .filter(|s| !s.is_empty());
+            let launcher_ver = match raw_loader {
+                Some(l) => {
+                    let pretty = match l.to_lowercase().as_str() {
+                        "neoforge" => "NeoForge".to_string(),
+                        "forge" => "Forge".to_string(),
+                        "fabric" => "Fabric".to_string(),
+                        "quilt" => "Quilt".to_string(),
+                        _ => l,
+                    };
+                    if pretty.contains(&version) {
+                        pretty
+                    } else {
+                        format!("{} {}", pretty, version)
+                    }
+                }
+                None => format!("{} {}", wtype, version),
+            };
             let mods_count = fs::read_dir(path.join("mods"))
                 .map(|rd| {
                     rd.flatten()

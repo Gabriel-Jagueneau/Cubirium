@@ -594,6 +594,26 @@ pub fn analyze_mods(
         }
     }
 
+    if pack_mc_ver.is_none() {
+        if let Ok(raw) = fs::read_to_string(working_dir.join("version.txt")) {
+            let trimmed = raw.trim();
+            if !trimmed.is_empty() {
+                pack_mc_ver = Some(trimmed.to_string());
+            }
+        }
+    }
+    if pack_loader.is_none() {
+        if let Ok(raw) = fs::read_to_string(working_dir.join("loader.txt")) {
+            let lower = raw.trim().to_lowercase();
+            for prefix in ["neoforge", "forge", "fabric", "quilt"] {
+                if lower.contains(prefix) {
+                    pack_loader = Some(prefix.to_string());
+                    break;
+                }
+            }
+        }
+    }
+
     let src_name = source_path
         .file_name()
         .map(|s| s.to_string_lossy().to_string())
@@ -664,7 +684,10 @@ pub fn analyze_mods(
         (v, true)
     } else if let Some((v, _)) = version_votes
         .into_iter()
-        .max_by_key(|(v, c)| (*c, v.split('.').count()))
+        .max_by_key(|(v, c)| {
+            let parts: Vec<u32> = v.split('.').filter_map(|p| p.parse::<u32>().ok()).collect();
+            (*c, parts.len(), parts.first().copied().unwrap_or(0), parts.get(1).copied().unwrap_or(0), parts.get(2).copied().unwrap_or(0))
+        })
     {
         (v, true)
     } else {
