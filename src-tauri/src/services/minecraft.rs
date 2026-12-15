@@ -83,6 +83,7 @@ struct McInner {
     active_child_pid: Option<u32>,
     stdin_tx: Option<Arc<Mutex<ChildStdin>>>,
     was_stopping: bool,
+    final_client_runtime: Option<i64>,
 }
 
 pub struct MinecraftService {
@@ -125,6 +126,7 @@ impl MinecraftService {
                 active_child_pid: None,
                 stdin_tx: None,
                 was_stopping: false,
+                final_client_runtime: None,
             })),
             games_dir,
             internal_backups_dir,
@@ -190,17 +192,28 @@ impl MinecraftService {
     pub async fn get_state(&self) -> MinecraftState {
         let tunnel_state = self.tunnel.get_state().await;
         let g = self.inner.read().await;
-        let uptime = match (g.status.as_str(), g.start_time) {
-            ("RUNNING" | "STARTING" | "STOPPING", Some(st)) => ((Self::now_ms() - st) / 1000).max(0),
-            _ => 0,
+        let is_running = g.active_world.is_some()
+            && g.start_time.is_some()
+            && g.status != "STOPPED";
+        let elapsed = if is_running {
+            g.start_time
+                .map(|st| ((Self::now_ms() - st) / 1000).max(0))
+                .unwrap_or(0)
+        } else {
+            0
+        };
+        let active_runtime = if is_running {
+            g.base_runtime + elapsed
+        } else {
+            g.base_runtime
         };
         MinecraftState {
             status: g.status.clone(),
             active_world: g.active_world.clone(),
             start_time: g.start_time,
             base_runtime: g.base_runtime,
-            runtime: g.base_runtime + uptime,
-            uptime,
+            runtime: active_runtime,
+            uptime: active_runtime,
             players: g.players.clone(),
             tunnel: tunnel_state,
             is_downloading_java: g.is_downloading_java,
@@ -267,9 +280,16 @@ impl MinecraftService {
     }
 
     fn write_world_runtime(&self, world_path: &Path, total_runtime: i64, last_started_at: i64) {
+        let (existing_rt, existing_last) = self.read_world_runtime(world_path);
+        let safe_total = existing_rt.max(total_runtime.max(0));
+        let safe_last = if last_started_at > 0 {
+            last_started_at
+        } else {
+            existing_last
+        };
         let payload = json!({
-            "totalRuntime": total_runtime,
-            "lastStartedAt": last_started_at,
+            "totalRuntime": safe_total,
+            "lastStartedAt": safe_last,
             "updatedAt": Self::now_ms(),
         });
         let text = serde_json::to_string_pretty(&payload).unwrap_or_default();
@@ -348,12 +368,13 @@ impl MinecraftService {
             return worlds;
         };
 
-        let (active_world, status, start_time, world_health) = {
+        let (active_world, status, start_time, session_base_runtime, world_health) = {
             let g = self.inner.read().await;
             (
                 g.active_world.clone(),
                 g.status.clone(),
                 g.start_time,
+                g.base_runtime,
                 g.world_health.clone(),
             )
         };
@@ -408,16 +429,22 @@ impl MinecraftService {
                 })
                 .unwrap_or(0);
 
-            let (base_runtime, last_started_at) = self.read_world_runtime(&path);
+            let (disk_runtime, last_started_at) = self.read_world_runtime(&path);
             let is_running = active_world.as_deref() == Some(id.as_str())
                 && matches!(status.as_str(), "RUNNING" | "STARTING" | "STOPPING");
-            let uptime = if is_running {
+            let base_runtime = if is_running {
+                session_base_runtime
+            } else {
+                disk_runtime
+            };
+            let elapsed = if is_running {
                 start_time
                     .map(|st| ((Self::now_ms() - st) / 1000).max(0))
                     .unwrap_or(0)
             } else {
                 0
             };
+            let total_runtime = base_runtime + elapsed;
 
             let data_dir = path.join(&level_name);
             let overworld_dir = data_dir.join("region");
@@ -482,8 +509,8 @@ impl MinecraftService {
                 "startTime": if is_running { start_time } else { None },
                 "lastStartedAt": last_started_at,
                 "baseRuntime": base_runtime,
-                "runtime": base_runtime + uptime,
-                "uptime": uptime,
+                "runtime": total_runtime,
+                "uptime": total_runtime,
                 "dimensions": dimensions,
             }));
         }
@@ -1098,6 +1125,7 @@ impl MinecraftService {
             g.active_child_pid = pid;
             g.stdin_tx = stdin;
             g.was_stopping = false;
+            g.final_client_runtime = None;
             g.world_health.remove(world_id);
         }
 
@@ -1183,15 +1211,20 @@ impl MinecraftService {
                 let mut g = mc_wait.inner.write().await;
                 let ws = g.was_stopping;
                 let wst = g.status == "STARTING";
-                let up = g
+                let elapsed = g
                     .start_time
                     .map(|ms| ((Self::now_ms() - ms) / 1000).max(0))
                     .unwrap_or(0);
-                let total = g.base_runtime + up;
+                let computed = g.base_runtime + elapsed;
+                let total = match g.final_client_runtime.take() {
+                    Some(cr) => computed.max(cr),
+                    None => computed,
+                };
                 let sms = g.start_time.unwrap_or_else(Self::now_ms);
                 g.status = "STOPPED".to_string();
                 g.active_world = None;
                 g.start_time = None;
+                g.base_runtime = 0;
                 g.players.clear();
                 g.active_child_pid = None;
                 g.stdin_tx = None;
@@ -1239,6 +1272,8 @@ impl MinecraftService {
             let st = mc_wait.get_state().await;
             mc_wait.broadcast("status", serde_json::to_value(&st).unwrap_or_default());
             mc_wait.broadcast("players", json!([]));
+            let worlds = mc_wait.list_worlds().await;
+            mc_wait.broadcast("worlds", json!(worlds));
         });
 
         Ok(state_now)
@@ -1436,8 +1471,10 @@ impl MinecraftService {
             g.status = "STOPPING".to_string();
             g.was_stopping = true;
             if let Some(cr) = client_runtime {
-                if cr > g.base_runtime {
-                    g.base_runtime = cr;
+                if cr > 0 {
+                    g.final_client_runtime = Some(
+                        g.final_client_runtime.map(|prev| prev.max(cr)).unwrap_or(cr),
+                    );
                 }
             }
             (

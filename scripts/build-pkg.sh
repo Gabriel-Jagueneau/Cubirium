@@ -42,8 +42,8 @@ echo -n "APPL????" > "$PROJECT_ROOT/Cubirium.app/Contents/PkgInfo"
 # Mise à jour automatique de Info.plist avec la version de Cargo.toml
 APP_VERSION=$(grep -m1 '^version' "$PROJECT_ROOT/src-tauri/Cargo.toml" | sed -E 's/.*"([^"]+)".*/\1/' || echo "1.7.1")
 PLIST_FILE="$PROJECT_ROOT/Cubirium.app/Contents/Info.plist"
-if [ -f "$PROJECT_ROOT/manager/src/native-app/Info.plist" ]; then
-  cp "$PROJECT_ROOT/manager/src/native-app/Info.plist" "$PLIST_FILE"
+if [ -f "$PROJECT_ROOT/src-tauri/Info.plist" ]; then
+  cp "$PROJECT_ROOT/src-tauri/Info.plist" "$PLIST_FILE"
 fi
 if [ -f "$PLIST_FILE" ]; then
   sed -i '' "s/<string>[0-9]*\.[0-9]*\.[0-9]*<\/string>/<string>$APP_VERSION<\/string>/g" "$PLIST_FILE" 2>/dev/null || true
