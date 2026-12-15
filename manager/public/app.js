@@ -9351,7 +9351,7 @@ function openRenameWorld(worldId) {
 
   // Emplacement des fichiers du monde dans Gestion du Monde
   const managePathEl = document.getElementById('manageWorldFullPath');
-  const fullManagePath = (w && w.path) ? w.path : worldId;
+  const fullManagePath = (targetWorld && targetWorld.path) ? targetWorld.path : worldId;
   if (managePathEl) managePathEl.textContent = fullManagePath;
   const btnManageOpenFinder = document.getElementById('btnManageOpenFinderFolder');
   const btnManageOpenLabel = document.getElementById('btnManageOpenFinderFolderLabel');
