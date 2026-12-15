@@ -13,6 +13,14 @@ pub const CUBIRIUM_DOMAIN: &str = "cubirium.fr";
 
 static CACHED_DOWNLOADS_DIR: OnceCell<PathBuf> = OnceCell::new();
 
+type SettingsCacheEntry = (Option<std::time::SystemTime>, u64, AppSettings);
+
+fn settings_cache() -> &'static std::sync::RwLock<Option<SettingsCacheEntry>> {
+    static CACHE: std::sync::OnceLock<std::sync::RwLock<Option<SettingsCacheEntry>>> =
+        std::sync::OnceLock::new();
+    CACHE.get_or_init(|| std::sync::RwLock::new(None))
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppSettings {
@@ -304,6 +312,20 @@ pub fn ensure_client_identity(cfg: &mut AppSettings) -> bool {
 
 pub fn get_settings() -> AppSettings {
     let path = config_path();
+    let meta = fs::metadata(&path).ok();
+    let mtime = meta.as_ref().and_then(|m| m.modified().ok());
+    let flen = meta.as_ref().map(|m| m.len()).unwrap_or(0);
+
+    if meta.is_some() {
+        if let Ok(guard) = settings_cache().read() {
+            if let Some((cm, cl, ref cached)) = *guard {
+                if cm == mtime && cl == flen {
+                    return cached.clone();
+                }
+            }
+        }
+    }
+
     if path.exists() {
         if let Ok(raw) = fs::read_to_string(&path) {
             if let Ok(mut cfg) = serde_json::from_str::<AppSettings>(&raw) {
@@ -342,6 +364,8 @@ pub fn get_settings() -> AppSettings {
 
                 if needs_save {
                     let _ = write_settings_file(&path, &cfg);
+                } else if let Ok(mut guard) = settings_cache().write() {
+                    *guard = Some((mtime, flen, cfg.clone()));
                 }
                 return cfg;
             }
@@ -359,7 +383,13 @@ fn write_settings_file(path: &Path, cfg: &AppSettings) -> Result<(), String> {
     }
     let json = serde_json::to_string_pretty(cfg)
         .map_err(|e| format!("Erreur sérialisation config: {}", e))?;
-    fs::write(path, json).map_err(|e| format!("Erreur écriture config: {}", e))
+    fs::write(path, json).map_err(|e| format!("Erreur écriture config: {}", e))?;
+    if let Ok(meta) = fs::metadata(path) {
+        if let Ok(mut guard) = settings_cache().write() {
+            *guard = Some((meta.modified().ok(), meta.len(), cfg.clone()));
+        }
+    }
+    Ok(())
 }
 
 pub fn save_settings_patch(patch: &Value) -> Result<AppSettings, String> {

@@ -411,7 +411,48 @@ impl MinecraftService {
         (None, None)
     }
 
+    fn world_version_cache() -> &'static std::sync::RwLock<HashMap<PathBuf, (u64, String)>> {
+        static CACHE: std::sync::OnceLock<std::sync::RwLock<HashMap<PathBuf, (u64, String)>>> =
+            std::sync::OnceLock::new();
+        CACHE.get_or_init(|| std::sync::RwLock::new(HashMap::new()))
+    }
+
+    fn world_version_fingerprint(world_path: &Path) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        for rel in ["version.txt", "server.jar", "world/level.dat", "level.dat", "loader.txt"] {
+            let p = world_path.join(rel);
+            if let Ok(m) = fs::metadata(&p) {
+                rel.hash(&mut h);
+                m.len().hash(&mut h);
+                if let Ok(t) = m.modified() {
+                    if let Ok(d) = t.duration_since(std::time::UNIX_EPOCH) {
+                        d.as_nanos().hash(&mut h);
+                    }
+                }
+            }
+        }
+        h.finish()
+    }
+
     pub fn get_world_version(&self, world_path: &Path) -> String {
+        let fp = Self::world_version_fingerprint(world_path);
+        if let Ok(guard) = Self::world_version_cache().read() {
+            if let Some((cached_fp, cached_ver)) = guard.get(world_path) {
+                if *cached_fp == fp {
+                    return cached_ver.clone();
+                }
+            }
+        }
+
+        let resolved = self.compute_world_version(world_path);
+        if let Ok(mut guard) = Self::world_version_cache().write() {
+            guard.insert(world_path.to_path_buf(), (fp, resolved.clone()));
+        }
+        resolved
+    }
+
+    fn compute_world_version(&self, world_path: &Path) -> String {
         if let Ok(raw) = fs::read_to_string(world_path.join("version.txt")) {
             let v = raw.trim();
             if !v.is_empty() {
@@ -609,10 +650,228 @@ impl MinecraftService {
             || Self::find_forge_shim(world_path).is_some()
     }
 
+    fn inspect_single_world_dir(
+        &self,
+        path: &Path,
+        id: String,
+        active_world: &Option<String>,
+        status: &str,
+        start_time: Option<i64>,
+        session_base_runtime: i64,
+        world_health: &HashMap<String, WorldHealth>,
+    ) -> Option<Value> {
+        // Purge empty dirs
+        let is_empty = fs::read_dir(path)
+            .map(|mut d| d.next().is_none())
+            .unwrap_or(false);
+        if is_empty {
+            let _ = fs::remove_dir(path);
+            return None;
+        }
+
+        // Monde compacté (.cubirium-compacted.json + .cubirium-archive.tar.zst)
+        let compact_meta_path = path.join(".cubirium-compacted.json");
+        let compact_archive_path = path.join(".cubirium-archive.tar.zst");
+        if compact_meta_path.exists() && compact_archive_path.exists() {
+            let meta: Value = fs::read_to_string(&compact_meta_path)
+                .ok()
+                .and_then(|s| serde_json::from_str(&s).ok())
+                .unwrap_or_else(|| json!({}));
+            let compacted_bytes = fs::metadata(&compact_archive_path)
+                .map(|m| m.len())
+                .unwrap_or(0);
+            let original_bytes = meta["originalBytes"].as_u64().unwrap_or(compacted_bytes);
+            let saved_pct = if original_bytes > 0 && original_bytes > compacted_bytes {
+                (((original_bytes - compacted_bytes) as f64 / original_bytes as f64) * 100.0).round() as u64
+            } else {
+                0
+            };
+            let wtype = meta["type"].as_str().unwrap_or("Vanilla").to_string();
+            let version = meta["version"].as_str().unwrap_or("Inconnue").to_string();
+            let launcher_ver = meta["launcherVersion"].as_str().unwrap_or(&wtype).to_string();
+            let mods_count = meta["modsCount"].as_u64().unwrap_or(0) as usize;
+            let total_runtime = meta["runtime"].as_i64().unwrap_or(0);
+            let last_started_at = meta["lastStartedAt"].as_i64();
+            return Some(json!({
+                "id": id,
+                "name": id,
+                "path": path.to_string_lossy(),
+                "type": wtype,
+                "version": version,
+                "launcherVersion": launcher_ver,
+                "modsCount": mods_count,
+                "port": "25565",
+                "motd": "",
+                "worldSize": Self::format_bytes(compacted_bytes),
+                "originalSize": Self::format_bytes(original_bytes),
+                "compactedBytes": compacted_bytes,
+                "originalBytes": original_bytes,
+                "savedPercent": saved_pct,
+                "isCompacted": true,
+                "canLaunch": false,
+                "needsRepair": false,
+                "isCorrupted": false,
+                "healthStatus": "healthy",
+                "crashReason": null,
+                "isRunning": false,
+                "startTime": null,
+                "lastStartedAt": last_started_at,
+                "baseRuntime": total_runtime,
+                "runtime": total_runtime,
+                "uptime": total_runtime,
+                "dimensions": [],
+            }));
+        }
+
+        let props = self.read_world_properties_map(path);
+        let port = props
+            .get("server-port")
+            .cloned()
+            .unwrap_or_else(|| "25565".to_string());
+        let motd = props
+            .get("motd")
+            .cloned()
+            .unwrap_or_else(|| "A Minecraft Server".to_string());
+        let level_name = props
+            .get("level-name")
+            .cloned()
+            .unwrap_or_else(|| "world".to_string());
+
+        let version = self.get_world_version(path);
+        let wtype = self.get_world_type(path);
+        let raw_loader = fs::read_to_string(path.join("loader.txt"))
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .or_else(|| Self::detect_loader_and_version_from_libraries(path).0);
+        let launcher_ver = match raw_loader {
+            Some(l) => {
+                let mut parts = l.split_whitespace();
+                let head = parts.next().unwrap_or("");
+                let rest: Vec<&str> = parts.collect();
+                let pretty_head = match head.to_lowercase().as_str() {
+                    "neoforge" => "NeoForge".to_string(),
+                    "forge" => "Forge".to_string(),
+                    "fabric" => "Fabric".to_string(),
+                    "quilt" => "Quilt".to_string(),
+                    _ => head.to_string(),
+                };
+                let pretty = if rest.is_empty() {
+                    pretty_head
+                } else {
+                    format!("{} {}", pretty_head, rest.join(" "))
+                };
+                if pretty.contains(&version) {
+                    pretty
+                } else {
+                    format!("{} ({})", pretty, version)
+                }
+            }
+            None => format!("{} {}", wtype, version),
+        };
+        let mods_count = fs::read_dir(path.join("mods"))
+            .map(|rd| {
+                rd.flatten()
+                    .filter(|e| {
+                        e.path()
+                            .extension()
+                            .map(|x| x.eq_ignore_ascii_case("jar"))
+                            .unwrap_or(false)
+                    })
+                    .count()
+            })
+            .unwrap_or(0);
+
+        let (disk_runtime, last_started_at) = self.read_world_runtime(path);
+        let is_running = active_world.as_deref() == Some(id.as_str())
+            && matches!(status, "RUNNING" | "STARTING" | "STOPPING");
+        let base_runtime = if is_running {
+            session_base_runtime
+        } else {
+            disk_runtime
+        };
+        let elapsed = if is_running {
+            start_time
+                .map(|st| ((Self::now_ms() - st) / 1000).max(0))
+                .unwrap_or(0)
+        } else {
+            0
+        };
+        let total_runtime = base_runtime + elapsed;
+
+        let (ow_loaded, ow_bytes, ow_regions, ow_folder) =
+            Self::inspect_dimension(path, &level_name, "overworld");
+        let (ne_loaded, ne_bytes, ne_regions, ne_folder) =
+            Self::inspect_dimension(path, &level_name, "nether");
+        let (en_loaded, en_bytes, en_regions, en_folder) =
+            Self::inspect_dimension(path, &level_name, "the_end");
+
+        let dimensions = json!([
+            {
+                "id": "overworld",
+                "name": "Overworld",
+                "folder": ow_folder,
+                "size": Self::format_bytes(ow_bytes),
+                "sizeBytes": ow_bytes,
+                "regionCount": ow_regions,
+                "isLoaded": ow_loaded,
+            },
+            {
+                "id": "nether",
+                "name": "Nether",
+                "folder": ne_folder,
+                "size": Self::format_bytes(ne_bytes),
+                "sizeBytes": ne_bytes,
+                "regionCount": ne_regions,
+                "isLoaded": ne_loaded,
+            },
+            {
+                "id": "the_end",
+                "name": "L'End",
+                "folder": en_folder,
+                "size": Self::format_bytes(en_bytes),
+                "sizeBytes": en_bytes,
+                "regionCount": en_regions,
+                "isLoaded": en_loaded,
+            }
+        ]);
+
+        let health = world_health.get(&id);
+        let health_status = health
+            .map(|h| h.status.as_str())
+            .unwrap_or("healthy");
+
+        let world_bytes = Self::dir_size_bytes(path);
+        Some(json!({
+            "id": id,
+            "name": id,
+            "path": path.to_string_lossy(),
+            "type": wtype,
+            "version": version,
+            "launcherVersion": launcher_ver,
+            "modsCount": mods_count,
+            "port": port,
+            "motd": motd,
+            "worldSize": Self::format_bytes(world_bytes),
+            "isCompacted": false,
+            "canLaunch": self.can_launch_world(path),
+            "needsRepair": health_status == "needs_repair",
+            "isCorrupted": health_status == "corrupted",
+            "healthStatus": health_status,
+            "crashReason": health.and_then(|h| h.reason.clone()),
+            "isRunning": is_running,
+            "startTime": if is_running { start_time } else { None },
+            "lastStartedAt": last_started_at,
+            "baseRuntime": base_runtime,
+            "runtime": total_runtime,
+            "uptime": total_runtime,
+            "dimensions": dimensions,
+        }))
+    }
+
     pub async fn list_worlds(&self) -> Vec<Value> {
-        let mut worlds = Vec::new();
         let Ok(entries) = fs::read_dir(&self.games_dir) else {
-            return worlds;
+            return Vec::new();
         };
 
         let (active_world, status, start_time, session_base_runtime, world_health) = {
@@ -626,224 +885,62 @@ impl MinecraftService {
             )
         };
 
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if !path.is_dir() {
-                continue;
-            }
-            let id = entry.file_name().to_string_lossy().to_string();
-            if id.starts_with('.') || id.starts_with("__temp_rename_") {
-                continue;
-            }
-            // Purge empty dirs
-            let is_empty = fs::read_dir(&path)
-                .map(|mut d| d.next().is_none())
-                .unwrap_or(false);
-            if is_empty {
-                let _ = fs::remove_dir(&path);
-                continue;
-            }
-
-            // Monde compacté (.cubirium-compacted.json + .cubirium-archive.tar.zst)
-            let compact_meta_path = path.join(".cubirium-compacted.json");
-            let compact_archive_path = path.join(".cubirium-archive.tar.zst");
-            if compact_meta_path.exists() && compact_archive_path.exists() {
-                let meta: Value = fs::read_to_string(&compact_meta_path)
-                    .ok()
-                    .and_then(|s| serde_json::from_str(&s).ok())
-                    .unwrap_or_else(|| json!({}));
-                let compacted_bytes = fs::metadata(&compact_archive_path)
-                    .map(|m| m.len())
-                    .unwrap_or(0);
-                let original_bytes = meta["originalBytes"].as_u64().unwrap_or(compacted_bytes);
-                let saved_pct = if original_bytes > 0 && original_bytes > compacted_bytes {
-                    (((original_bytes - compacted_bytes) as f64 / original_bytes as f64) * 100.0).round() as u64
-                } else {
-                    0
-                };
-                let wtype = meta["type"].as_str().unwrap_or("Vanilla").to_string();
-                let version = meta["version"].as_str().unwrap_or("Inconnue").to_string();
-                let launcher_ver = meta["launcherVersion"].as_str().unwrap_or(&wtype).to_string();
-                let mods_count = meta["modsCount"].as_u64().unwrap_or(0) as usize;
-                let total_runtime = meta["runtime"].as_i64().unwrap_or(0);
-                let last_started_at = meta["lastStartedAt"].as_i64();
-                worlds.push(json!({
-                    "id": id,
-                    "name": id,
-                    "path": path.to_string_lossy(),
-                    "type": wtype,
-                    "version": version,
-                    "launcherVersion": launcher_ver,
-                    "modsCount": mods_count,
-                    "port": "25565",
-                    "motd": "",
-                    "worldSize": Self::format_bytes(compacted_bytes),
-                    "originalSize": Self::format_bytes(original_bytes),
-                    "compactedBytes": compacted_bytes,
-                    "originalBytes": original_bytes,
-                    "savedPercent": saved_pct,
-                    "isCompacted": true,
-                    "canLaunch": false,
-                    "needsRepair": false,
-                    "isCorrupted": false,
-                    "healthStatus": "healthy",
-                    "crashReason": null,
-                    "isRunning": false,
-                    "startTime": null,
-                    "lastStartedAt": last_started_at,
-                    "baseRuntime": total_runtime,
-                    "runtime": total_runtime,
-                    "uptime": total_runtime,
-                    "dimensions": [],
-                }));
-                continue;
-            }
-
-            let props = self.read_world_properties_map(&path);
-            let port = props
-                .get("server-port")
-                .cloned()
-                .unwrap_or_else(|| "25565".to_string());
-            let motd = props
-                .get("motd")
-                .cloned()
-                .unwrap_or_else(|| "A Minecraft Server".to_string());
-            let level_name = props
-                .get("level-name")
-                .cloned()
-                .unwrap_or_else(|| "world".to_string());
-
-            let version = self.get_world_version(&path);
-            let wtype = self.get_world_type(&path);
-            let raw_loader = fs::read_to_string(path.join("loader.txt"))
-                .ok()
-                .map(|s| s.trim().to_string())
-                .filter(|s| !s.is_empty())
-                .or_else(|| Self::detect_loader_and_version_from_libraries(&path).0);
-            let launcher_ver = match raw_loader {
-                Some(l) => {
-                    let mut parts = l.split_whitespace();
-                    let head = parts.next().unwrap_or("");
-                    let rest: Vec<&str> = parts.collect();
-                    let pretty_head = match head.to_lowercase().as_str() {
-                        "neoforge" => "NeoForge".to_string(),
-                        "forge" => "Forge".to_string(),
-                        "fabric" => "Fabric".to_string(),
-                        "quilt" => "Quilt".to_string(),
-                        _ => head.to_string(),
-                    };
-                    let pretty = if rest.is_empty() {
-                        pretty_head
-                    } else {
-                        format!("{} {}", pretty_head, rest.join(" "))
-                    };
-                    if pretty.contains(&version) {
-                        pretty
-                    } else {
-                        format!("{} ({})", pretty, version)
-                    }
+        let dirs: Vec<(PathBuf, String)> = entries
+            .flatten()
+            .filter_map(|entry| {
+                let path = entry.path();
+                if !path.is_dir() {
+                    return None;
                 }
-                None => format!("{} {}", wtype, version),
-            };
-            let mods_count = fs::read_dir(path.join("mods"))
-                .map(|rd| {
-                    rd.flatten()
-                        .filter(|e| {
-                            e.path()
-                                .extension()
-                                .map(|x| x.eq_ignore_ascii_case("jar"))
-                                .unwrap_or(false)
-                        })
-                        .count()
+                let id = entry.file_name().to_string_lossy().to_string();
+                if id.starts_with('.') || id.starts_with("__temp_rename_") {
+                    return None;
+                }
+                Some((path, id))
+            })
+            .collect();
+
+        let mut worlds: Vec<Value> = if dirs.len() <= 1 {
+            dirs.into_iter()
+                .filter_map(|(path, id)| {
+                    self.inspect_single_world_dir(
+                        &path,
+                        id,
+                        &active_world,
+                        &status,
+                        start_time,
+                        session_base_runtime,
+                        &world_health,
+                    )
                 })
-                .unwrap_or(0);
-
-            let (disk_runtime, last_started_at) = self.read_world_runtime(&path);
-            let is_running = active_world.as_deref() == Some(id.as_str())
-                && matches!(status.as_str(), "RUNNING" | "STARTING" | "STOPPING");
-            let base_runtime = if is_running {
-                session_base_runtime
-            } else {
-                disk_runtime
-            };
-            let elapsed = if is_running {
-                start_time
-                    .map(|st| ((Self::now_ms() - st) / 1000).max(0))
-                    .unwrap_or(0)
-            } else {
-                0
-            };
-            let total_runtime = base_runtime + elapsed;
-
-            let (ow_loaded, ow_bytes, ow_regions, ow_folder) =
-                Self::inspect_dimension(&path, &level_name, "overworld");
-            let (ne_loaded, ne_bytes, ne_regions, ne_folder) =
-                Self::inspect_dimension(&path, &level_name, "nether");
-            let (en_loaded, en_bytes, en_regions, en_folder) =
-                Self::inspect_dimension(&path, &level_name, "the_end");
-
-            let dimensions = json!([
-                {
-                    "id": "overworld",
-                    "name": "Overworld",
-                    "folder": ow_folder,
-                    "size": Self::format_bytes(ow_bytes),
-                    "sizeBytes": ow_bytes,
-                    "regionCount": ow_regions,
-                    "isLoaded": ow_loaded,
-                },
-                {
-                    "id": "nether",
-                    "name": "Nether",
-                    "folder": ne_folder,
-                    "size": Self::format_bytes(ne_bytes),
-                    "sizeBytes": ne_bytes,
-                    "regionCount": ne_regions,
-                    "isLoaded": ne_loaded,
-                },
-                {
-                    "id": "the_end",
-                    "name": "L'End",
-                    "folder": en_folder,
-                    "size": Self::format_bytes(en_bytes),
-                    "sizeBytes": en_bytes,
-                    "regionCount": en_regions,
-                    "isLoaded": en_loaded,
-                }
-            ]);
-
-            let health = world_health.get(&id);
-            let health_status = health
-                .map(|h| h.status.as_str())
-                .unwrap_or("healthy");
-
-            let world_bytes = Self::dir_size_bytes(&path);
-            worlds.push(json!({
-                "id": id,
-                "name": id,
-                "path": path.to_string_lossy(),
-                "type": wtype,
-                "version": version,
-                "launcherVersion": launcher_ver,
-                "modsCount": mods_count,
-                "port": port,
-                "motd": motd,
-                "worldSize": Self::format_bytes(world_bytes),
-                "isCompacted": false,
-                "canLaunch": self.can_launch_world(&path),
-                "needsRepair": health_status == "needs_repair",
-                "isCorrupted": health_status == "corrupted",
-                "healthStatus": health_status,
-                "crashReason": health.and_then(|h| h.reason.clone()),
-                "isRunning": is_running,
-                "startTime": if is_running { start_time } else { None },
-                "lastStartedAt": last_started_at,
-                "baseRuntime": base_runtime,
-                "runtime": total_runtime,
-                "uptime": total_runtime,
-                "dimensions": dimensions,
-            }));
-        }
+                .collect()
+        } else {
+            std::thread::scope(|s| {
+                let handles: Vec<_> = dirs
+                    .into_iter()
+                    .map(|(path, id)| {
+                        let aw = &active_world;
+                        let st = status.as_str();
+                        let wh = &world_health;
+                        s.spawn(move || {
+                            self.inspect_single_world_dir(
+                                &path,
+                                id,
+                                aw,
+                                st,
+                                start_time,
+                                session_base_runtime,
+                                wh,
+                            )
+                        })
+                    })
+                    .collect();
+                handles
+                    .into_iter()
+                    .filter_map(|h| h.join().ok().flatten())
+                    .collect()
+            })
+        };
 
         worlds.sort_by(|a, b| {
             let la = a["lastStartedAt"].as_i64().unwrap_or(0);

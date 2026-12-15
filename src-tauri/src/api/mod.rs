@@ -257,7 +257,6 @@ pub fn is_welcome_needed() -> bool {
 async fn get_status(State(state): State<AppState>) -> Json<Value> {
     let mc = state.minecraft.get_state().await;
     let tun = state.tunnel.get_state().await;
-    let _worlds = state.minecraft.list_worlds().await;
     let welcome_needed = is_welcome_needed();
     Json(json!({
         "minecraft": mc,
@@ -2073,6 +2072,14 @@ fn mime_for_path(p: &Path) -> &'static str {
     }
 }
 
+type StaticFileCacheEntry = (Option<std::time::SystemTime>, u64, axum::body::Bytes);
+
+fn static_file_cache() -> &'static std::sync::RwLock<std::collections::HashMap<PathBuf, StaticFileCacheEntry>> {
+    static CACHE: std::sync::OnceLock<std::sync::RwLock<std::collections::HashMap<PathBuf, StaticFileCacheEntry>>> =
+        std::sync::OnceLock::new();
+    CACHE.get_or_init(|| std::sync::RwLock::new(std::collections::HashMap::new()))
+}
+
 async fn fallback_handler(State(state): State<AppState>, req: Request) -> Response {
     let pathname = req.uri().path();
     if pathname.starts_with("/api/") {
@@ -2085,11 +2092,38 @@ async fn fallback_handler(State(state): State<AppState>, req: Request) -> Respon
 
     let rel = pathname.trim_start_matches('/');
     let rel_path = if rel.is_empty() { "index.html" } else { rel };
+    if rel_path.contains("..") || rel_path.contains('\\') || rel_path.contains('\0') {
+        return (StatusCode::FORBIDDEN, "Accès refusé").into_response();
+    }
     let mut candidate = state.public_dir.join(rel_path);
     if candidate.is_dir() {
         candidate = candidate.join("index.html");
     }
 
+    let meta = match tokio::fs::metadata(&candidate).await {
+        Ok(m) if m.is_file() => m,
+        _ => return (StatusCode::NOT_FOUND, "404 Non trouvé").into_response(),
+    };
+    let mtime = meta.modified().ok();
+    let flen = meta.len();
+
+    // Fast path: zero-copy Bytes clone from RAM cache when (mtime, len) matches
+    if let Ok(guard) = static_file_cache().read() {
+        if let Some((cached_mtime, cached_len, cached_bytes)) = guard.get(&candidate) {
+            if *cached_mtime == mtime && *cached_len == flen {
+                return Response::builder()
+                    .status(StatusCode::OK)
+                    .header(header::CONTENT_TYPE, mime_for_path(&candidate))
+                    .header(header::CACHE_CONTROL, "no-cache, no-store, must-revalidate")
+                    .header(header::PRAGMA, "no-cache")
+                    .header(header::EXPIRES, "0")
+                    .body(Body::from(cached_bytes.clone()))
+                    .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response());
+            }
+        }
+    }
+
+    // Cache miss: verify canonical path safety, read asynchronously, and cache (<= 2 MiB)
     let Ok(canon_root) = state.public_dir.canonicalize() else {
         return (StatusCode::NOT_FOUND, "404 Non trouvé").into_response();
     };
@@ -2100,15 +2134,23 @@ async fn fallback_handler(State(state): State<AppState>, req: Request) -> Respon
         return (StatusCode::FORBIDDEN, "Accès refusé").into_response();
     }
 
-    match fs::read(&canon_file) {
-        Ok(bytes) => Response::builder()
-            .status(StatusCode::OK)
-            .header(header::CONTENT_TYPE, mime_for_path(&canon_file))
-            .header(header::CACHE_CONTROL, "no-cache, no-store, must-revalidate")
-            .header(header::PRAGMA, "no-cache")
-            .header(header::EXPIRES, "0")
-            .body(Body::from(bytes))
-            .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response()),
+    match tokio::fs::read(&canon_file).await {
+        Ok(raw) => {
+            let bytes = axum::body::Bytes::from(raw);
+            if flen <= 2 * 1024 * 1024 {
+                if let Ok(mut guard) = static_file_cache().write() {
+                    guard.insert(candidate.clone(), (mtime, flen, bytes.clone()));
+                }
+            }
+            Response::builder()
+                .status(StatusCode::OK)
+                .header(header::CONTENT_TYPE, mime_for_path(&canon_file))
+                .header(header::CACHE_CONTROL, "no-cache, no-store, must-revalidate")
+                .header(header::PRAGMA, "no-cache")
+                .header(header::EXPIRES, "0")
+                .body(Body::from(bytes))
+                .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
+        }
         Err(_) => (StatusCode::NOT_FOUND, "404 Non trouvé").into_response(),
     }
 }
