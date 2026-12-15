@@ -2304,9 +2304,9 @@ body.about-standalone-window .modal-card-about {
   max-width: none;
   max-height: none;
   margin: 0;
-  border: 1px solid rgba(255, 255, 255, 0.03);
+  border: none !important;
   border-radius: 18px;
-  box-shadow: none;
+  box-shadow: none !important;
 }
 
 .about-close-floating {
@@ -9453,8 +9453,8 @@ body.welcome-standalone-window .welcome-stage-card {
   height: 100vh !important;
   max-height: none !important;
   border-radius: 20px !important;
-  border: 1px solid rgba(255, 255, 255, 0.14) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12) !important;
+  border: none !important;
+  box-shadow: none !important;
 }
 
 .welcome-stage-card {
@@ -9495,17 +9495,17 @@ body.welcome-standalone-window .welcome-stage-card {
   background: linear-gradient(180deg, rgba(8, 11, 20, 0.34) 0%, rgba(8, 11, 20, 0.68) 58%, rgba(7, 10, 18, 0.92) 100%);
 }
 
-/* Halo tricolore bleu-blanc-rouge en haut, identique au hero de cubirium.fr */
+/* Halo tricolore bleu-blanc-rouge en haut, fondu continu comme sur le hero de cubirium.fr */
 .welcome-tricolor-glow {
   position: absolute;
-  top: -195px;
+  top: -355px;
   left: 50%;
   transform: translateX(-50%);
-  width: 760px;
-  height: 360px;
+  width: 1060px;
+  height: 640px;
   border-radius: 50%;
-  filter: blur(74px);
-  opacity: 0.62;
+  filter: blur(115px);
+  opacity: 0.65;
   mix-blend-mode: screen;
   pointer-events: none;
   z-index: 1;
@@ -9542,18 +9542,38 @@ body.welcome-standalone-window .welcome-stage-card {
 }
 
 .welcome-stage-card .welcome-page {
-  position: relative;
+  position: absolute;
+  inset: 0;
   z-index: 2;
-  flex: 1;
-  min-height: 0;
   display: flex;
   flex-direction: column;
-  animation: welcomePageFade 0.22s ease;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate3d(34px, 0, 0);
+  transition: opacity 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+              transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity, transform;
 }
 
-@keyframes welcomePageFade {
-  from { opacity: 0; transform: translateY(5px); }
-  to { opacity: 1; transform: translateY(0); }
+.welcome-stage-card .welcome-page.is-active {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translate3d(0, 0, 0);
+  z-index: 3;
+}
+
+.welcome-stage-card .welcome-page.is-before {
+  opacity: 0;
+  pointer-events: none;
+  transform: translate3d(-34px, 0, 0);
+  z-index: 2;
+}
+
+.welcome-stage-card .welcome-page.is-after {
+  opacity: 0;
+  pointer-events: none;
+  transform: translate3d(34px, 0, 0);
+  z-index: 2;
 }
 
 /* --- Page 1 : Accueil épuré sans bandeaux --- */

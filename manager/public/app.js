@@ -10020,9 +10020,11 @@ if (new URLSearchParams(window.location.search).get('view') === 'about') {
   document.addEventListener('mousedown', (e) => {
     if (e.button !== 0) return;
     if (e.target.closest('button, a, input, select, textarea, [role="button"]')) return;
-    if (window.webkit?.messageHandlers?.startAboutDrag) {
-      window.webkit.messageHandlers.startAboutDrag.postMessage(true);
-    }
+    fetch('/api/app/drag-window', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ label: 'about' })
+    }).catch(() => { });
   });
 }
 
@@ -10382,21 +10384,12 @@ const WELCOME_MODAL_SEEN_KEY = 'msm_welcome_modal_seen';
 let isWelcomeDismissed = false;
 
 function checkWelcomeModal(force = false) {
-  try {
-    if (isWelcomeDismissed) return;
-    if (new URLSearchParams(window.location.search).get('view') === 'about') return;
-    if (new URLSearchParams(window.location.search).get('view') === 'welcome') return;
-    // En mode natif Tauri, la fenêtre flottante welcome est gérée directement au démarrage par Rust
-    if (window.webkit?.messageHandlers?.openWelcomeWindow) return;
-
-    const seen = localStorage.getItem(WELCOME_MODAL_SEEN_KEY);
-    if (force || !seen || seen !== 'true') {
-      const modal = document.getElementById('welcomeModal');
-      if (!modal || modal.style.display === 'flex') return;
-      goToWelcomePage(1);
-      modal.style.display = 'flex';
-    }
-  } catch (e) { }
+  // Dans l'application desktop, l'écran de bienvenue est géré par sa fenêtre flottante dédiée (?view=welcome).
+  // Ne jamais ouvrir d'overlay #welcomeModal en doublon dans la fenêtre principale.
+  const modal = document.getElementById('welcomeModal');
+  if (modal && new URLSearchParams(window.location.search).get('view') !== 'welcome') {
+    modal.style.display = 'none';
+  }
 }
 
 async function closeWelcomeModal(startWalkthrough = false) {
@@ -10437,6 +10430,8 @@ window.closeWelcomeModal = closeWelcomeModal;
 
 window.onWelcomeWindowClosed = function (shouldStartWalkthrough) {
   isWelcomeDismissed = true;
+  const modal = document.getElementById('welcomeModal');
+  if (modal) modal.style.display = 'none';
   if (typeof dismissSplashLoader === 'function') {
     dismissSplashLoader();
   }
@@ -10463,9 +10458,11 @@ if (new URLSearchParams(window.location.search).get('view') === 'welcome') {
   document.addEventListener('mousedown', (e) => {
     if (e.button !== 0) return;
     if (e.target.closest('button, a, input, select, textarea, [role="button"]')) return;
-    if (window.webkit?.messageHandlers?.startWelcomeDrag) {
-      window.webkit.messageHandlers.startWelcomeDrag.postMessage(true);
-    }
+    fetch('/api/app/drag-window', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ label: 'welcome' })
+    }).catch(() => { });
   });
 }
 
@@ -10474,40 +10471,25 @@ let welcomeDomainReady = false;
 let welcomeAlreadyClaimedSubdomain = null;
 
 function goToWelcomePage(pageNumber) {
-  const p1 = document.getElementById('welcomePage1');
-  const p2 = document.getElementById('welcomePage2');
-  const p3 = document.getElementById('welcomePage3');
-  const stepBadge = document.getElementById('welcomeStepBadge');
-  const n1 = document.getElementById('welcomeStepNode1');
-  const n2 = document.getElementById('welcomeStepNode2');
-  const n3 = document.getElementById('welcomeStepNode3');
-  const r1 = document.getElementById('welcomeRail1');
-  const r2 = document.getElementById('welcomeRail2');
+  const pages = [
+    document.getElementById('welcomePage1'),
+    document.getElementById('welcomePage2'),
+    document.getElementById('welcomePage3')
+  ];
 
-  if (p1) p1.style.display = 'none';
-  if (p2) p2.style.display = 'none';
-  if (p3) p3.style.display = 'none';
-
-  [n1, n2, n3].forEach((n, idx) => {
-    if (!n) return;
+  pages.forEach((el, idx) => {
+    if (!el) return;
     const step = idx + 1;
-    n.classList.toggle('active', step === pageNumber);
-    n.classList.toggle('done', step < pageNumber);
+    el.classList.remove('is-before', 'is-active', 'is-after');
+    if (step < pageNumber) el.classList.add('is-before');
+    else if (step === pageNumber) el.classList.add('is-active');
+    else el.classList.add('is-after');
   });
-  if (r1) r1.classList.toggle('filled', pageNumber >= 2);
-  if (r2) r2.classList.toggle('filled', pageNumber >= 3);
 
   if (pageNumber === 2) {
-    if (p2) p2.style.display = 'flex';
-    if (stepBadge) stepBadge.textContent = '2 / 3';
     runSystemBenchmark();
   } else if (pageNumber === 3) {
-    if (p3) p3.style.display = 'flex';
-    if (stepBadge) stepBadge.textContent = '3 / 3';
     initWelcomeDomainStep();
-  } else {
-    if (p1) p1.style.display = 'flex';
-    if (stepBadge) stepBadge.textContent = '1 / 3';
   }
 }
 window.goToWelcomePage = goToWelcomePage;
