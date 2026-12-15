@@ -476,13 +476,16 @@
               <div class="form-group">
                 <label>Fichiers Mods ou Archive</label>
                 <div class="drop-zone" id="dropZone" title="Cliquez ou déposez vos fichiers ici">
-                  <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                    <polyline points="17 8 12 3 7 8"></polyline>
-                    <line x1="12" y1="3" x2="12" y2="15"></line>
-                  </svg>
-                  <p class="drop-title" id="dropTitle">Cliquez pour parcourir ou déposez vos fichiers mods ici</p>
-                  <span class="drop-hint">Dossier mods, fichiers .jar ou archive .zip / .mrpack</span>
+                  <div class="drop-zone-default">
+                    <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                      <polyline points="17 8 12 3 7 8"></polyline>
+                      <line x1="12" y1="3" x2="12" y2="15"></line>
+                    </svg>
+                    <p class="drop-title" id="dropTitle">Cliquez pour parcourir ou déposez vos fichiers mods ici</p>
+                    <span class="drop-hint">Dossier mods, fichiers .jar ou archive .zip / .mrpack</span>
+                  </div>
+                  <div class="drop-zone-morphed" id="modDropMorphed" aria-live="polite"></div>
                   <input type="file" id="modpackFileInput" accept=".zip,.mrpack,.jar" multiple
                     style="position: absolute; opacity: 0; pointer-events: none; width: 0; height: 0;" />
                 </div>
@@ -610,19 +613,20 @@
                 <label>Dossier de Sauvegarde ou Archive Zip</label>
                 <div class="drop-zone" id="importDropZone"
                   title="Cliquez pour parcourir ou déposez un dossier ou une archive .zip">
-                  <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
-                  </svg>
-                  <p class="drop-title" id="importDropTitle">Cliquez pour parcourir ou déposez votre dossier ou archive
-                    .zip ici</p>
-                  <span class="drop-hint">Dossier de monde ou archive .zip</span>
+                  <div class="drop-zone-default">
+                    <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+                    </svg>
+                    <p class="drop-title" id="importDropTitle">Cliquez pour parcourir ou déposez votre dossier ou archive
+                      .zip ici</p>
+                    <span class="drop-hint">Dossier de monde ou archive .zip</span>
+                  </div>
+                  <div class="drop-zone-morphed" id="importDropMorphed" aria-live="polite"></div>
                   <input type="file" id="importFolderInput" webkitdirectory directory multiple
                     style="position: absolute; opacity: 0; pointer-events: none; width: 0; height: 0;" />
                   <input type="file" id="importFileInput" accept=".zip"
                     style="position: absolute; opacity: 0; pointer-events: none; width: 0; height: 0;" />
                 </div>
-                <!-- Badge de Détection Automatique du Lanceur & Version -->
-                <div class="auto-detected-badge" id="importDetectedBadge"></div>
               </div>
 
               <div class="modal-footer">
@@ -2453,7 +2457,7 @@
               </div>
               <div class="storage-summary-actions">
                 <button type="button" class="btn-secondary" onclick="refreshStorageSummary()" title="Actualiser">Actualiser</button>
-                <button type="button" class="btn-danger" id="btnDeleteAllBackups" onclick="deleteInternalBackup(null, true)" style="display: none;">Tout supprimer</button>
+                <button type="button" class="btn-danger" id="btnDeleteAllBackups" onclick="deleteInternalBackup(null, true, this)" style="display: none;">Tout supprimer</button>
               </div>
             </div>
 
@@ -2479,7 +2483,7 @@
                 <strong id="settingsTempSizeLabel">0 o</strong>
                 <span id="settingsTempCountLabel">0 élément temporaire</span>
               </div>
-              <button type="button" class="btn-secondary" id="btnClearTempFiles" onclick="clearTempStorageFiles()">
+              <button type="button" class="btn-secondary" id="btnClearTempFiles" onclick="clearTempStorageFiles(this)">
                 Vider les fichiers temporaires
               </button>
             </div>

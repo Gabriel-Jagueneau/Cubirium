@@ -4052,6 +4052,7 @@ function closeCreateModal() {
   if (dropTitle) dropTitle.textContent = 'Cliquez pour parcourir ou déposez vos fichiers mods ici';
   const dropZone = document.getElementById('dropZone');
   if (dropZone) dropZone.classList.remove('dragover', 'is-loading');
+  setDropZoneMorph(dropZone, document.getElementById('modDropMorphed'), 'default');
   const modpackFileInput = document.getElementById('modpackFileInput');
   if (modpackFileInput) modpackFileInput.value = '';
 
@@ -4105,16 +4106,12 @@ function closeCreateModal() {
   const impDropTitle = document.getElementById('importDropTitle');
   if (impDropTitle) impDropTitle.textContent = 'Cliquez pour parcourir ou déposez votre dossier ou archive .zip ici';
   const impDropZone = document.getElementById('importDropZone');
-  if (impDropZone) impDropZone.classList.remove('dragover');
+  if (impDropZone) impDropZone.classList.remove('dragover', 'is-loading');
+  setDropZoneMorph(impDropZone, document.getElementById('importDropMorphed'), 'default');
   const impFolderInput = document.getElementById('importFolderInput');
   if (impFolderInput) impFolderInput.value = '';
   const impFileInput = document.getElementById('importFileInput');
   if (impFileInput) impFileInput.value = '';
-  const impBadge = document.getElementById('importDetectedBadge');
-  if (impBadge) {
-    impBadge.className = 'auto-detected-badge';
-    impBadge.innerHTML = '';
-  }
   const btnSubmitImport = document.getElementById('btnSubmitImport');
   if (btnSubmitImport) btnSubmitImport.disabled = true;
   uploadedImportFiles = null;
@@ -4383,6 +4380,10 @@ function showModLoadingProgress(title, subtitle, detail) {
   if (modProgressBar) modProgressBar.style.width = '0%';
   if (modProgressPct) modProgressPct.textContent = '0%';
   if (dropZone) dropZone.classList.add('is-loading');
+  setDropZoneMorph(dropZone, document.getElementById('modDropMorphed'), 'loading', {
+    title: title || 'Analyse des mods...',
+    subtitle: subtitle || 'Tri des mods serveur et détection du modloader...'
+  });
   if (btnSubmitModded) btnSubmitModded.setAttribute('disabled', 'true');
 }
 
@@ -4416,6 +4417,9 @@ function hideModLoadingProgress() {
     modAnalysisProgressCard.classList.remove('is-done');
   }
   if (dropZone) dropZone.classList.remove('is-loading');
+  if (!currentAnalysis) {
+    setDropZoneMorph(dropZone, document.getElementById('modDropMorphed'), 'default');
+  }
 }
 
 // Envoi et analyse des fichiers de mods avec suivi d'avancement précis
@@ -4728,6 +4732,18 @@ async function applyAnalysisResult(analysis, sourcePath, label) {
       }
     }
 
+    const totalMods = analysis?.totalCount || 0;
+    const srvMods = Array.isArray(analysis?.serverMods) ? analysis.serverMods.length : totalMods;
+    const exclMods = Array.isArray(analysis?.excludedMods) ? analysis.excludedMods.length : 0;
+    const loaderNice = formatLoaderDisplayName(chosenLoader);
+    const verSummary = displayVer ? `Minecraft <strong>${escapeHtml(displayVer)}</strong>` : 'version à confirmer';
+    setDropZoneMorph(dropZone, document.getElementById('modDropMorphed'), 'ready', {
+      title: label || 'Pack de mods prêt',
+      subtitleHtml: `<strong>${escapeHtml(loaderNice)}</strong> détecté pour ${verSummary}`,
+      metaText: `${srvMods} mod(s) serveur retenu(s)${exclMods > 0 ? ` · ${exclMods} client exclu(s)` : ''}`,
+      replaceLabel: 'Changer'
+    });
+
     // Initialisation de la sélection interactive des mods
     const allMods = [...(analysis?.serverMods || []), ...(analysis?.clientOnlyMods || [])];
     const btnKeepAll = document.getElementById('btnToggleKeepAllMods');
@@ -4929,6 +4945,65 @@ const importDropTitle = document.getElementById('importDropTitle');
 const btnSubmitImport = document.getElementById('btnSubmitImport');
 const formImportWorld = document.getElementById('formImportWorld');
 
+function setDropZoneMorph(zoneEl, morphedEl, state, opts = {}) {
+  if (!zoneEl) return;
+  zoneEl.classList.remove('is-morphed-loading', 'is-morphed-ready', 'is-morphed-error');
+  if (!morphedEl || state === 'default') {
+    if (morphedEl) morphedEl.innerHTML = '';
+    return;
+  }
+
+  if (state === 'loading') {
+    zoneEl.classList.add('is-morphed-loading');
+    morphedEl.innerHTML = `
+      <span class="drop-morphed-icon">
+        <div class="action-spinner" style="width:16px;height:16px;border-width:2px;"></div>
+      </span>
+      <div class="drop-morphed-body">
+        <div class="drop-morphed-title">${escapeHtml(opts.title || 'Analyse en cours...')}</div>
+        <div class="drop-morphed-sub">${escapeHtml(opts.subtitle || 'Détection du lanceur et de la version Minecraft...')}</div>
+      </div>
+    `;
+    return;
+  }
+
+  if (state === 'ready') {
+    zoneEl.classList.add('is-morphed-ready');
+    morphedEl.innerHTML = `
+      <span class="drop-morphed-icon">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="20 6 9 17 4 12"></polyline>
+        </svg>
+      </span>
+      <div class="drop-morphed-body">
+        <div class="drop-morphed-title">${escapeHtml(opts.title || 'Fichier prêt')}</div>
+        <div class="drop-morphed-sub">${opts.subtitleHtml || escapeHtml(opts.subtitle || '')}</div>
+        ${opts.metaText ? `<div class="drop-morphed-meta">${escapeHtml(opts.metaText)}</div>` : ''}
+      </div>
+      <span class="drop-morphed-replace">${escapeHtml(opts.replaceLabel || 'Changer')}</span>
+    `;
+    return;
+  }
+
+  if (state === 'error') {
+    zoneEl.classList.add('is-morphed-error');
+    morphedEl.innerHTML = `
+      <span class="drop-morphed-icon">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="10"></circle>
+          <line x1="15" y1="9" x2="9" y2="15"></line>
+          <line x1="9" y1="9" x2="15" y2="15"></line>
+        </svg>
+      </span>
+      <div class="drop-morphed-body">
+        <div class="drop-morphed-title">${escapeHtml(opts.title || 'Analyse impossible')}</div>
+        <div class="drop-morphed-sub">${escapeHtml(opts.subtitle || 'Erreur lors de la lecture du fichier.')}</div>
+      </div>
+      <span class="drop-morphed-replace">Réessayer</span>
+    `;
+  }
+}
+
 // Réception du chemin choisi dans le Finder via le bridge natif Cocoa
 window.onImportPathChosen = function (localPath) {
   if (!localPath) return;
@@ -4938,6 +5013,7 @@ window.onImportPathChosen = function (localPath) {
 
   const isZip = localPath.toLowerCase().endsWith('.zip');
   const baseName = localPath.split('/').filter(Boolean).pop().replace(/\.zip$/i, '');
+  const displayLabel = isZip ? `${baseName}.zip` : baseName;
 
   if (importDropTitle) {
     importDropTitle.textContent = isZip ? `Archive prête : ${baseName}.zip` : `Dossier prêt : ${baseName}`;
@@ -4951,14 +5027,11 @@ window.onImportPathChosen = function (localPath) {
   if (btnSubmitImport) btnSubmitImport.setAttribute('disabled', 'true');
   if (importDropZone) importDropZone.classList.add('is-loading');
 
-  const badge = document.getElementById('importDetectedBadge');
-  if (badge) {
-    badge.className = 'auto-detected-badge visible';
-    badge.innerHTML = `
-      <div class="action-spinner"></div>
-      <span>Analyse du monde et détection du lanceur...</span>
-    `;
-  }
+  const morphedEl = document.getElementById('importDropMorphed');
+  setDropZoneMorph(importDropZone, morphedEl, 'loading', {
+    title: isZip ? `Archive : ${displayLabel}` : `Dossier : ${displayLabel}`,
+    subtitle: 'Analyse du monde et détection du lanceur...'
+  });
 
   fetch('/api/worlds/inspect-local', {
     method: 'POST',
@@ -4968,22 +5041,18 @@ window.onImportPathChosen = function (localPath) {
     .then(r => r.json())
     .then(data => {
       if (importDropZone) importDropZone.classList.remove('is-loading');
-      if (data.success && badge) {
+      if (data.success) {
         detectedImportVersion = data.version || '1.21.1';
         detectedImportLauncher = data.launcher || 'Vanilla';
         detectedImportType = data.type || 'vanilla';
         uploadedImportStagedPath = data.uploadedPath || localPath;
 
-        badge.className = 'auto-detected-badge visible';
-        badge.innerHTML = `
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <polyline points="20 6 9 17 4 12"></polyline>
-          </svg>
-          <div>
-            <strong>${escapeHtml(detectedImportLauncher)}</strong> détecté pour Minecraft <strong>${escapeHtml(detectedImportVersion)}</strong>
-            ${data.modsCount ? `<br><small style="color: #94a3b8;">${data.modsCount} mod(s) inclus</small>` : ''}
-          </div>
-        `;
+        setDropZoneMorph(importDropZone, morphedEl, 'ready', {
+          title: isZip ? `Archive prête : ${displayLabel}` : `Dossier prêt : ${displayLabel}`,
+          subtitleHtml: `<strong>${escapeHtml(detectedImportLauncher)}</strong> détecté pour Minecraft <strong>${escapeHtml(detectedImportVersion)}</strong>`,
+          metaText: data.modsCount ? `${data.modsCount} mod(s) inclus` : '',
+          replaceLabel: 'Changer'
+        });
 
         if (nameInput && (!nameInput.value.trim() || nameInput.value.startsWith('Mon-Monde') || nameInput.value === 'monde-importe')) {
           if (data.suggestedName) {
@@ -4992,20 +5061,20 @@ window.onImportPathChosen = function (localPath) {
         }
         if (btnSubmitImport) btnSubmitImport.removeAttribute('disabled');
       } else {
-        if (badge) {
-          badge.className = 'auto-detected-badge visible';
-          badge.innerHTML = `<span style="color: #ef4444;">${escapeHtml(data.error || 'Erreur lors de l\'analyse')}</span>`;
-        }
+        setDropZoneMorph(importDropZone, morphedEl, 'error', {
+          title: displayLabel,
+          subtitle: data.error || 'Erreur lors de l\'analyse'
+        });
         if (btnSubmitImport) btnSubmitImport.setAttribute('disabled', 'true');
       }
     })
     .catch(err => {
       console.warn('Erreur détection monde local:', err);
       if (importDropZone) importDropZone.classList.remove('is-loading');
-      if (badge) {
-        badge.className = 'auto-detected-badge visible';
-        badge.innerHTML = `<span style="color: #ef4444;">Échec d'analyse (${escapeHtml(err.message)})</span>`;
-      }
+      setDropZoneMorph(importDropZone, morphedEl, 'error', {
+        title: displayLabel,
+        subtitle: `Échec d'analyse (${err.message})`
+      });
       if (btnSubmitImport) btnSubmitImport.setAttribute('disabled', 'true');
     });
 };
@@ -5330,15 +5399,12 @@ function handleImportFilesReceived(files) {
     nameInput.value = importedWorldName;
   }
 
-  // Badge d'analyse avec spinner
-  const badge = document.getElementById('importDetectedBadge');
-  if (badge) {
-    badge.className = 'auto-detected-badge visible';
-    badge.innerHTML = `
-      <div class="action-spinner"></div>
-      <span>Analyse du monde et détection du lanceur...</span>
-    `;
-  }
+  // Morphing direct de la zone de dépôt en état d'analyse
+  const morphedEl = document.getElementById('importDropMorphed');
+  setDropZoneMorph(importDropZone, morphedEl, 'loading', {
+    title: displayName,
+    subtitle: 'Analyse du monde et détection du lanceur...'
+  });
 
   // 1. Priorité chemin direct (Finder macOS / Explorateur Windows natif)
   if (directLocalPath) {
@@ -5351,22 +5417,18 @@ function handleImportFilesReceived(files) {
     })
       .then(r => r.json())
       .then(data => {
-        if (data.success && badge) {
+        if (data.success) {
           detectedImportVersion = data.version || '1.21.1';
           detectedImportLauncher = data.launcher || 'Vanilla';
           detectedImportType = data.type || 'vanilla';
           uploadedImportStagedPath = data.uploadedPath || directLocalPath;
 
-          badge.className = 'auto-detected-badge visible';
-          badge.innerHTML = `
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <polyline points="20 6 9 17 4 12"></polyline>
-            </svg>
-            <div>
-              <strong>${escapeHtml(detectedImportLauncher)}</strong> détecté pour Minecraft <strong>${escapeHtml(detectedImportVersion)}</strong>
-              ${data.modsCount ? `<br><small style="color: #94a3b8;">${data.modsCount} mod(s) inclus</small>` : ''}
-            </div>
-          `;
+          setDropZoneMorph(importDropZone, morphedEl, 'ready', {
+            title: displayName,
+            subtitleHtml: `<strong>${escapeHtml(detectedImportLauncher)}</strong> détecté pour Minecraft <strong>${escapeHtml(detectedImportVersion)}</strong>`,
+            metaText: data.modsCount ? `${data.modsCount} mod(s) inclus` : '',
+            replaceLabel: 'Changer'
+          });
 
           if (nameInput && (!nameInput.value.trim() || nameInput.value.startsWith('Mon-Monde') || nameInput.value === 'monde-importe')) {
             if (data.suggestedName) {
@@ -5375,20 +5437,20 @@ function handleImportFilesReceived(files) {
           }
           if (btnSubmitImport) btnSubmitImport.removeAttribute('disabled');
         } else {
-          if (badge) {
-            badge.className = 'auto-detected-badge visible';
-            badge.innerHTML = `<span style="color: #ef4444;">${escapeHtml(data.error || 'Erreur lors de l\'analyse')}</span>`;
-          }
+          setDropZoneMorph(importDropZone, morphedEl, 'error', {
+            title: displayName,
+            subtitle: data.error || 'Erreur lors de l\'analyse'
+          });
           if (btnSubmitImport) btnSubmitImport.setAttribute('disabled', 'true');
         }
         if (importDropZone) importDropZone.classList.remove('is-loading');
       })
       .catch(err => {
         console.warn('Erreur détection monde direct:', err);
-        if (badge) {
-          badge.className = 'auto-detected-badge visible';
-          badge.innerHTML = `<span style="color: #ef4444;">Échec d'analyse (${escapeHtml(err.message)})</span>`;
-        }
+        setDropZoneMorph(importDropZone, morphedEl, 'error', {
+          title: displayName,
+          subtitle: `Échec d'analyse (${err.message})`
+        });
         if (btnSubmitImport) btnSubmitImport.setAttribute('disabled', 'true');
         if (importDropZone) importDropZone.classList.remove('is-loading');
       });
@@ -5412,22 +5474,18 @@ function handleImportFilesReceived(files) {
   })
     .then(r => r.json())
     .then(data => {
-      if (data.success && badge) {
+      if (data.success) {
         detectedImportVersion = data.version || '1.21.1';
         detectedImportLauncher = data.launcher || 'Vanilla';
         detectedImportType = data.type || 'vanilla';
         uploadedImportStagedPath = data.uploadedPath || null;
 
-        badge.className = 'auto-detected-badge visible';
-        badge.innerHTML = `
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <polyline points="20 6 9 17 4 12"></polyline>
-          </svg>
-          <div>
-            <strong>${escapeHtml(detectedImportLauncher)}</strong> détecté pour Minecraft <strong>${escapeHtml(detectedImportVersion)}</strong>
-            ${data.modsCount ? `<br><small style="color: #94a3b8;">${data.modsCount} mod(s) inclus</small>` : ''}
-          </div>
-        `;
+        setDropZoneMorph(importDropZone, morphedEl, 'ready', {
+          title: displayName,
+          subtitleHtml: `<strong>${escapeHtml(detectedImportLauncher)}</strong> détecté pour Minecraft <strong>${escapeHtml(detectedImportVersion)}</strong>`,
+          metaText: data.modsCount ? `${data.modsCount} mod(s) inclus` : '',
+          replaceLabel: 'Changer'
+        });
 
         if (nameInput && (!nameInput.value.trim() || nameInput.value.startsWith('Mon-Monde') || nameInput.value === 'monde-importe')) {
           if (data.suggestedName) {
@@ -5436,20 +5494,20 @@ function handleImportFilesReceived(files) {
         }
         if (btnSubmitImport) btnSubmitImport.removeAttribute('disabled');
       } else {
-        if (badge) {
-          badge.className = 'auto-detected-badge visible';
-          badge.innerHTML = `<span style="color: #ef4444;">${escapeHtml(data.error || 'Erreur lors de l\'analyse')}</span>`;
-        }
+        setDropZoneMorph(importDropZone, morphedEl, 'error', {
+          title: displayName,
+          subtitle: data.error || 'Erreur lors de l\'analyse'
+        });
         if (btnSubmitImport) btnSubmitImport.setAttribute('disabled', 'true');
       }
       if (importDropZone) importDropZone.classList.remove('is-loading');
     })
     .catch(err => {
       console.warn('Erreur détection monde:', err);
-      if (badge) {
-        badge.className = 'auto-detected-badge visible';
-        badge.innerHTML = `<span style="color: #ef4444;">Échec d'analyse (${escapeHtml(err.message)})</span>`;
-      }
+      setDropZoneMorph(importDropZone, morphedEl, 'error', {
+        title: displayName,
+        subtitle: `Échec d'analyse (${err.message})`
+      });
       if (btnSubmitImport) btnSubmitImport.setAttribute('disabled', 'true');
       if (importDropZone) importDropZone.classList.remove('is-loading');
     });
@@ -11347,7 +11405,7 @@ async function refreshStorageSummary() {
                 <strong title="${escapeHtml(item.name)}">${escapeHtml(item.worldName || item.name)}</strong>
                 <span>${escapeHtml(item.kind)}${dt ? ` · ${dt}` : ''} · ${escapeHtml(item.sizeFormatted)}</span>
               </div>
-              <button type="button" class="btn-secondary storage-backup-del" onclick="deleteInternalBackup('${escapeHtml(item.id)}', false)" title="Supprimer cette sauvegarde">
+              <button type="button" class="btn-secondary storage-backup-del" onclick="deleteInternalBackup('${escapeHtml(item.id)}', false, this)" title="Supprimer cette sauvegarde">
                 Supprimer
               </button>
             </div>
@@ -11370,7 +11428,43 @@ async function refreshStorageSummary() {
 }
 window.refreshStorageSummary = refreshStorageSummary;
 
-async function deleteInternalBackup(id, all = false) {
+function resetConfirmArmedButton(btn) {
+  if (!btn) return;
+  if (btn._confirmResetTimer) {
+    clearTimeout(btn._confirmResetTimer);
+    btn._confirmResetTimer = null;
+  }
+  if (btn.dataset.origLabel) {
+    btn.textContent = btn.dataset.origLabel;
+    delete btn.dataset.origLabel;
+  }
+  delete btn.dataset.confirmArmed;
+  btn.classList.remove('is-confirm-armed');
+}
+
+function requireDoubleClickConfirm(btn, confirmLabel = 'Vous êtes sûr ?') {
+  if (!btn) return true;
+  if (btn.dataset.confirmArmed === '1') {
+    resetConfirmArmedButton(btn);
+    return true;
+  }
+  btn.dataset.origLabel = btn.textContent.trim();
+  btn.dataset.confirmArmed = '1';
+  btn.textContent = confirmLabel;
+  btn.classList.add('is-confirm-armed');
+  if (btn._confirmResetTimer) clearTimeout(btn._confirmResetTimer);
+  btn._confirmResetTimer = setTimeout(() => {
+    resetConfirmArmedButton(btn);
+  }, 4000);
+  return false;
+}
+
+async function deleteInternalBackup(id, all = false, btnEl = null) {
+  const targetBtn = btnEl || (all ? document.getElementById('btnDeleteAllBackups') : null);
+  if (targetBtn && !requireDoubleClickConfirm(targetBtn, 'Vous êtes sûr ?')) {
+    return;
+  }
+  if (targetBtn) targetBtn.disabled = true;
   try {
     const res = await fetch('/api/storage/backups/delete', {
       method: 'POST',
@@ -11383,12 +11477,17 @@ async function deleteInternalBackup(id, all = false) {
     refreshStorageSummary();
   } catch (err) {
     showToast(err.message, 'error');
+  } finally {
+    if (targetBtn) targetBtn.disabled = false;
   }
 }
 window.deleteInternalBackup = deleteInternalBackup;
 
-async function clearTempStorageFiles() {
-  const btn = document.getElementById('btnClearTempFiles');
+async function clearTempStorageFiles(btnEl = null) {
+  const btn = btnEl || document.getElementById('btnClearTempFiles');
+  if (btn && !requireDoubleClickConfirm(btn, 'Vous êtes sûr ?')) {
+    return;
+  }
   if (btn) btn.disabled = true;
   try {
     const res = await fetch('/api/storage/clear-temp', { method: 'POST' });

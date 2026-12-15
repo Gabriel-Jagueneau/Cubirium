@@ -10238,3 +10238,196 @@ body.has-floating-focus .floating-window-backdrop {
   opacity: 0.6;
   cursor: wait;
 }
+
+/* --- Morphing Drop Zone (Charger & Moddé) --- */
+.drop-zone {
+  position: relative;
+  overflow: hidden;
+  transition: padding 0.32s cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 0.28s ease,
+    background-color 0.28s ease,
+    box-shadow 0.28s ease,
+    border-style 0.2s ease;
+}
+
+.drop-zone-default {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  transition: opacity 0.22s ease, transform 0.26s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.drop-zone-morphed {
+  display: none;
+  width: 100%;
+  align-items: center;
+  gap: 14px;
+  text-align: left;
+  animation: dropZoneMorphIn 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes dropZoneMorphIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.drop-zone.is-morphed-loading,
+.drop-zone.is-morphed-ready,
+.drop-zone.is-morphed-error {
+  padding: 15px 18px;
+  border-style: solid;
+  border-width: 1.5px;
+  text-align: left;
+}
+
+.drop-zone.is-morphed-loading .drop-zone-default,
+.drop-zone.is-morphed-ready .drop-zone-default,
+.drop-zone.is-morphed-error .drop-zone-default {
+  display: none;
+}
+
+.drop-zone.is-morphed-loading .drop-zone-morphed,
+.drop-zone.is-morphed-ready .drop-zone-morphed,
+.drop-zone.is-morphed-error .drop-zone-morphed {
+  display: flex;
+}
+
+.drop-zone.is-morphed-loading {
+  border-color: rgba(99, 102, 241, 0.45);
+  background: rgba(99, 102, 241, 0.08);
+}
+
+.drop-zone.is-morphed-ready {
+  border-color: rgba(16, 185, 129, 0.48);
+  background: rgba(16, 185, 129, 0.09);
+  box-shadow: 0 6px 22px rgba(16, 185, 129, 0.12);
+}
+
+.drop-zone.is-morphed-ready:hover {
+  border-color: rgba(52, 211, 153, 0.72);
+  background: rgba(16, 185, 129, 0.14);
+  box-shadow: 0 8px 26px rgba(16, 185, 129, 0.18);
+}
+
+.drop-zone.is-morphed-error {
+  border-color: rgba(239, 68, 68, 0.5);
+  background: rgba(239, 68, 68, 0.09);
+}
+
+.drop-morphed-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.drop-zone.is-morphed-loading .drop-morphed-icon {
+  background: rgba(99, 102, 241, 0.16);
+  color: #a5b4fc;
+}
+
+.drop-zone.is-morphed-ready .drop-morphed-icon {
+  background: rgba(16, 185, 129, 0.18);
+  color: #34d399;
+}
+
+.drop-zone.is-morphed-error .drop-morphed-icon {
+  background: rgba(239, 68, 68, 0.18);
+  color: #f87171;
+}
+
+.drop-zone.is-morphed-ready .drop-morphed-icon svg,
+.drop-zone.is-morphed-error .drop-morphed-icon svg,
+.drop-zone.is-morphed-loading .drop-morphed-icon svg {
+  color: inherit;
+  transform: none;
+}
+
+.drop-morphed-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+
+.drop-morphed-title {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: #f8fafc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.drop-zone.is-morphed-ready .drop-morphed-title {
+  color: #ecfdf5;
+}
+
+.drop-zone.is-morphed-error .drop-morphed-title {
+  color: #fecaca;
+}
+
+.drop-morphed-sub {
+  font-size: 0.8rem;
+  color: #a7f3d0;
+  line-height: 1.35;
+}
+
+.drop-zone.is-morphed-loading .drop-morphed-sub {
+  color: #cbd5e1;
+}
+
+.drop-zone.is-morphed-error .drop-morphed-sub {
+  color: #fca5a5;
+}
+
+.drop-morphed-meta {
+  font-size: 0.74rem;
+  color: #94a3b8;
+  margin-top: 2px;
+}
+
+.drop-morphed-replace {
+  font-size: 0.73rem;
+  font-weight: 600;
+  color: #94a3b8;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  flex-shrink: 0;
+  transition: color 0.18s ease, border-color 0.18s ease, background 0.18s ease;
+}
+
+.drop-zone:hover .drop-morphed-replace {
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.24);
+  background: rgba(15, 23, 42, 0.7);
+}
+
+/* --- Confirmation double-clic "Vous êtes sûr ?" (Paramètres Stockage) --- */
+button.is-confirm-armed {
+  background: rgba(239, 68, 68, 0.22) !important;
+  border-color: rgba(239, 68, 68, 0.68) !important;
+  color: #fecaca !important;
+  font-weight: 700 !important;
+  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.16);
+}
+
+button.is-confirm-armed:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.34) !important;
+  border-color: rgba(248, 113, 113, 0.9) !important;
+  color: #ffffff !important;
+}
