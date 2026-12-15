@@ -156,7 +156,7 @@ pub fn show_welcome_window_internal(app: &AppHandle) -> Result<(), String> {
 
     let builder = WebviewWindowBuilder::new(app, "welcome", url)
         .title("Bienvenue sur Cubirium")
-        .inner_size(740.0, 580.0)
+        .inner_size(820.0, 620.0)
         .resizable(false)
         .decorations(false)
         .transparent(true)
@@ -169,6 +169,29 @@ pub fn show_welcome_window_internal(app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+pub fn finish_welcome_and_show_main(app: &AppHandle, start_walkthrough: bool) {
+    if let Some(main_win) = app.get_webview_window("main") {
+        let _ = main_win.unminimize();
+        let _ = main_win.show();
+        let _ = main_win.set_focus();
+    }
+    if let Some(win) = app.get_webview_window("welcome") {
+        let _ = win.destroy();
+    }
+    let handle = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_millis(320)).await;
+        if let Some(main_win) = handle.get_webview_window("main") {
+            let js = if start_walkthrough {
+                "window.onWelcomeWindowClosed && window.onWelcomeWindowClosed(true);"
+            } else {
+                "window.onWelcomeWindowClosed && window.onWelcomeWindowClosed(false);"
+            };
+            let _ = main_win.eval(js);
+        }
+    });
+}
+
 #[tauri::command]
 pub async fn open_welcome_window(app: AppHandle) -> Result<(), String> {
     show_welcome_window_internal(&app)
@@ -179,21 +202,7 @@ pub async fn close_welcome_window(
     app: AppHandle,
     start_walkthrough: Option<bool>,
 ) -> Result<(), String> {
-    if let Some(win) = app.get_webview_window("welcome") {
-        let _ = win.close();
-    }
-    if let Some(main_win) = app.get_webview_window("main") {
-        let _ = main_win.set_focus();
-        if start_walkthrough.unwrap_or(false) {
-            let _ = main_win.eval(
-                "window.onWelcomeWindowClosed && window.onWelcomeWindowClosed(true);",
-            );
-        } else {
-            let _ = main_win.eval(
-                "window.onWelcomeWindowClosed && window.onWelcomeWindowClosed(false);",
-            );
-        }
-    }
+    finish_welcome_and_show_main(&app, start_walkthrough.unwrap_or(false));
     Ok(())
 }
 

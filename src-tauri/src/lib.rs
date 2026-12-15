@@ -21,10 +21,15 @@ pub struct AppState {
     pub textures: Arc<ModTextureService>,
     pub sse_tx: broadcast::Sender<Value>,
     pub public_dir: PathBuf,
+    pub app_handle: Option<tauri::AppHandle>,
 }
 
 impl AppState {
     pub fn new(public_dir: PathBuf) -> Self {
+        Self::with_handle(public_dir, None)
+    }
+
+    pub fn with_handle(public_dir: PathBuf, app_handle: Option<tauri::AppHandle>) -> Self {
         let (sse_tx, _) = broadcast::channel::<Value>(512);
         let tunnel = Arc::new(TunnelService::new(sse_tx.clone()));
         let installers = Arc::new(InstallerService::new());
@@ -41,6 +46,7 @@ impl AppState {
             textures,
             sse_tx,
             public_dir,
+            app_handle,
         }
     }
 }
@@ -52,7 +58,7 @@ pub fn run() {
         .setup(|app| {
             let res_dir = app.path().resource_dir().ok();
             let public_dir = resolve_public_dir(res_dir.as_deref());
-            let app_state = AppState::new(public_dir);
+            let app_state = AppState::with_handle(public_dir, Some(app.handle().clone()));
             app.manage(app_state.clone());
 
             // Start embedded Axum HTTP + SSE server on 127.0.0.1:4567
@@ -61,15 +67,22 @@ pub fn run() {
             tauri::async_runtime::spawn(async move {
                 match tokio::net::TcpListener::bind("127.0.0.1:4567").await {
                     Ok(listener) => {
-                        if api::is_welcome_needed() {
-                            let h = welcome_handle.clone();
-                            tauri::async_runtime::spawn(async move {
-                                tokio::time::sleep(std::time::Duration::from_millis(350)).await;
+                        let h = welcome_handle.clone();
+                        tauri::async_runtime::spawn(async move {
+                            tokio::time::sleep(std::time::Duration::from_millis(120)).await;
+                            if api::is_welcome_needed() {
                                 if let Err(e) = native_commands::show_welcome_window_internal(&h) {
                                     eprintln!("[Cubirium] Erreur ouverture fenêtre welcome: {}", e);
+                                    if let Some(m) = h.get_webview_window("main") {
+                                        let _ = m.show();
+                                        let _ = m.set_focus();
+                                    }
                                 }
-                            });
-                        }
+                            } else if let Some(m) = h.get_webview_window("main") {
+                                let _ = m.show();
+                                let _ = m.set_focus();
+                            }
+                        });
                         let _ = axum::serve(listener, router).await;
                     }
                     Err(e) => {
@@ -151,6 +164,11 @@ pub fn run() {
                 if window.label() == "about" {
                     api.prevent_close();
                     let _ = window.hide();
+                } else if window.label() == "welcome" {
+                    if let Some(main_win) = window.app_handle().get_webview_window("main") {
+                        let _ = main_win.show();
+                        let _ = main_win.set_focus();
+                    }
                 } else if window.label() == "main" {
                     let st = window.app_handle().state::<AppState>().inner().clone();
                     let handle = window.app_handle().clone();

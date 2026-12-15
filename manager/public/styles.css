@@ -9485,115 +9485,49 @@ body.welcome-standalone-window .welcome-stage-card {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  opacity: 0.34;
-  transform: scale(1.04);
-  filter: saturate(1.15) contrast(1.05);
+  opacity: 0.62;
+  transform: scale(1.03);
 }
 
 .welcome-bg-overlay {
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, rgba(10, 13, 22, 0.56) 0%, rgba(10, 13, 22, 0.9) 62%, rgba(9, 12, 20, 0.97) 100%);
+  background: linear-gradient(180deg, rgba(8, 11, 20, 0.34) 0%, rgba(8, 11, 20, 0.68) 58%, rgba(7, 10, 18, 0.92) 100%);
 }
 
-.welcome-chrome-bar {
-  position: relative;
-  z-index: 2;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 16px 24px 14px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-  background: rgba(10, 13, 22, 0.48);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  user-select: none;
+/* Halo tricolore bleu-blanc-rouge en haut, identique au hero de cubirium.fr */
+.welcome-tricolor-glow {
+  position: absolute;
+  top: -195px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 760px;
+  height: 360px;
+  border-radius: 50%;
+  filter: blur(74px);
+  opacity: 0.62;
+  mix-blend-mode: screen;
+  pointer-events: none;
+  z-index: 1;
+  background:
+    radial-gradient(ellipse 30% 62% at 50% 42%, rgba(255, 255, 255, 1) 0%, rgba(255, 255, 255, 0.8) 28%, rgba(248, 250, 252, 0.35) 48%, rgba(255, 255, 255, 0) 68%),
+    radial-gradient(ellipse 34% 62% at 18% 45%, rgba(0, 85, 212, 0.95) 0%, rgba(37, 99, 235, 0.48) 32%, rgba(37, 99, 235, 0) 62%),
+    radial-gradient(ellipse 34% 62% at 82% 45%, rgba(239, 65, 53, 0.95) 0%, rgba(220, 38, 38, 0.48) 32%, rgba(239, 65, 53, 0) 62%);
 }
 
-.welcome-stepper {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.welcome-step-node {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  opacity: 0.46;
-  transition: opacity 0.2s ease;
-}
-
-.welcome-step-node.active,
-.welcome-step-node.done {
-  opacity: 1;
-}
-
-.welcome-step-dot {
-  width: 22px;
-  height: 22px;
-  border-radius: 999px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 0.72rem;
-  font-weight: 700;
-  color: rgba(226, 232, 240, 0.85);
-  background: rgba(255, 255, 255, 0.07);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
-}
-
-.welcome-step-node.active .welcome-step-dot {
-  background: #6366f1;
-  border-color: #818cf8;
-  color: #ffffff;
-}
-
-.welcome-step-node.done .welcome-step-dot {
-  background: rgba(255, 255, 255, 0.14);
-  border-color: rgba(255, 255, 255, 0.24);
-  color: #f8fafc;
-}
-
-.welcome-step-label {
-  font-size: 0.76rem;
-  font-weight: 600;
-  color: #e2e8f0;
-}
-
-.welcome-step-rail {
-  width: 34px;
-  height: 1.5px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.12);
-  overflow: hidden;
-}
-
-.welcome-step-rail-fill {
-  width: 0%;
-  height: 100%;
-  background: #6366f1;
-  transition: width 0.28s ease;
-}
-
-.welcome-step-rail-fill.filled {
-  width: 100%;
-}
-
-.welcome-chrome-right {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.welcome-close-btn {
-  width: 28px;
-  height: 28px;
+.welcome-close-floating {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 10;
+  width: 30px;
+  height: 30px;
   border-radius: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: rgba(255, 255, 255, 0.05);
-  color: rgba(226, 232, 240, 0.75);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(10, 13, 22, 0.45);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: rgba(226, 232, 240, 0.78);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -9601,10 +9535,10 @@ body.welcome-standalone-window .welcome-stage-card {
   transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
 }
 
-.welcome-close-btn:hover {
-  background: rgba(255, 255, 255, 0.12);
+.welcome-close-floating:hover {
+  background: rgba(255, 255, 255, 0.14);
   color: #ffffff;
-  border-color: rgba(255, 255, 255, 0.2);
+  border-color: rgba(255, 255, 255, 0.25);
 }
 
 .welcome-stage-card .welcome-page {
@@ -9622,199 +9556,220 @@ body.welcome-standalone-window .welcome-stage-card {
   to { opacity: 1; transform: translateY(0); }
 }
 
-.welcome-stage-card .welcome-modal-content {
+/* --- Page 1 : Accueil épuré sans bandeaux --- */
+.welcome-page-hero {
+  align-items: center;
+  justify-content: center;
+  padding: 40px 36px 22px;
+}
+
+.welcome-hero-center {
   flex: 1;
-  min-height: 0;
-  padding: 24px 28px 18px;
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  overflow-y: auto;
-}
-
-.welcome-hero-content {
   align-items: center;
-  text-align: center;
-}
-
-.welcome-wordmark-wrap {
-  margin-bottom: 12px;
+  justify-content: center;
+  gap: 34px;
 }
 
 .welcome-wordmark-img {
   display: block;
-  width: 300px;
-  max-width: 76%;
+  width: 420px;
+  max-width: 82%;
   height: auto;
   margin: 0 auto;
 }
 
-.welcome-hero-subtitle {
-  margin: 0 0 24px;
-  max-width: 480px;
-  font-size: 0.96rem;
-  line-height: 1.5;
-  color: rgba(226, 232, 240, 0.84);
+.welcome-start-btn {
+  padding: 12px 26px !important;
+  font-size: 0.94rem !important;
+  border-radius: 11px !important;
 }
 
-.welcome-hero-subtitle strong {
-  color: #ffffff;
-  font-weight: 700;
-}
-
-.welcome-summary-list {
-  width: 100%;
-  max-width: 560px;
-  border-radius: 12px;
-  background: rgba(13, 17, 28, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  overflow: hidden;
-  text-align: left;
-}
-
-.welcome-summary-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 13px;
-  padding: 13px 16px;
-}
-
-.welcome-summary-row + .welcome-summary-row {
-  border-top: 1px solid rgba(255, 255, 255, 0.06);
-}
-
-.welcome-summary-icon {
-  width: 30px;
-  height: 30px;
-  border-radius: 8px;
-  flex-shrink: 0;
+.welcome-hero-credit {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  color: #cbd5e1;
-  margin-top: 1px;
+  gap: 10px;
+  font-size: 0.7rem;
+  color: rgba(203, 213, 225, 0.56);
+  letter-spacing: 0.01em;
 }
 
-.welcome-summary-copy {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.welcome-summary-copy strong {
-  font-size: 0.84rem;
-  color: #f8fafc;
+.welcome-hero-credit strong {
+  color: rgba(241, 245, 249, 0.76);
   font-weight: 600;
 }
 
-.welcome-summary-copy span {
-  font-size: 0.77rem;
-  line-height: 1.45;
-  color: rgba(148, 163, 184, 0.92);
+.welcome-credit-link-inline {
+  background: none;
+  border: none;
+  padding: 0;
+  color: rgba(203, 213, 225, 0.62);
+  font-size: 0.7rem;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.welcome-credit-link-inline:hover {
+  color: #ffffff;
+}
+
+/* --- Pages 2 & 3 : Sans bandeaux, sans scroll --- */
+.welcome-page-inner {
+  padding: 26px 40px 28px;
+  justify-content: space-between;
+  background: rgba(9, 12, 20, 0.62);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.welcome-step-nav-inline {
+  display: flex;
+  align-items: center;
+}
+
+.welcome-step-indicator {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: rgba(148, 163, 184, 0.85);
+  font-family: 'JetBrains Mono', monospace;
+}
+
+.welcome-inner-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 12px 0;
 }
 
 .welcome-section-head {
-  margin-bottom: 16px;
+  margin-bottom: 20px;
 }
 
 .welcome-stage-card .welcome-title {
-  font-size: 1.3rem;
+  font-size: 1.42rem;
   margin: 0 0 6px;
   color: #ffffff;
 }
 
 .welcome-stage-card .welcome-intro {
-  font-size: 0.88rem;
+  font-size: 0.9rem;
   margin: 0;
-  color: rgba(203, 213, 225, 0.82);
+  color: rgba(203, 213, 225, 0.78);
 }
 
-.welcome-stage-card .welcome-modal-footer {
-  position: relative;
-  z-index: 2;
-  padding: 15px 24px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-  background: rgba(10, 13, 22, 0.62);
-  backdrop-filter: blur(12px);
+/* Page 2 : Fiche matérielle sobre */
+.welcome-specs-table {
+  border-radius: 12px;
+  background: rgba(13, 17, 28, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  overflow: hidden;
+  margin-bottom: 16px;
+}
+
+.welcome-spec-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 18px;
+}
+
+.welcome-spec-row + .welcome-spec-row {
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.welcome-spec-label {
+  font-size: 0.84rem;
+  font-weight: 500;
+  color: rgba(148, 163, 184, 0.92);
+  flex-shrink: 0;
+}
+
+.welcome-spec-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  min-width: 0;
+  text-align: right;
+}
+
+.welcome-spec-val {
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: #f8fafc;
+}
+
+.welcome-spec-sub {
+  font-size: 0.76rem;
+  color: rgba(148, 163, 184, 0.85);
+  max-width: 420px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.welcome-verdict-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 13px 16px;
+  border-radius: 10px;
+  background: rgba(13, 17, 28, 0.65);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.welcome-verdict-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-top: 6px;
+  flex-shrink: 0;
+  background: #22c55e;
+}
+
+.welcome-verdict-line.verdict-warning .welcome-verdict-dot {
+  background: #f59e0b;
+}
+
+.welcome-verdict-line.verdict-danger .welcome-verdict-dot {
+  background: #ef4444;
+}
+
+.welcome-verdict-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.welcome-verdict-copy strong {
+  font-size: 0.86rem;
+  color: #f8fafc;
+  font-weight: 600;
+}
+
+.welcome-verdict-copy span {
+  font-size: 0.79rem;
+  line-height: 1.45;
+  color: rgba(148, 163, 184, 0.9);
+}
+
+.welcome-inner-actions {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-}
-
-.welcome-credit-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 0.78rem;
-  color: rgba(148, 163, 184, 0.9);
-}
-
-.welcome-credit-pill strong {
-  color: #f1f5f9;
-}
-
-.welcome-credit-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 9px;
-  border-radius: 7px;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  color: #cbd5e1;
-  font-size: 0.74rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background 0.16s ease, color 0.16s ease;
-}
-
-.welcome-credit-link:hover {
-  background: rgba(255, 255, 255, 0.12);
-  color: #ffffff;
-}
-
-.welcome-tour-hint {
-  margin: 14px 2px 0;
-  font-size: 0.79rem;
-  line-height: 1.45;
-  color: rgba(148, 163, 184, 0.9);
+  padding-top: 8px;
 }
 
 .welcome-final-actions {
   display: flex;
   align-items: center;
   gap: 10px;
-}
-
-.btn-tour-launch {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 9px 14px;
-  border-radius: 10px;
-  font-size: 0.84rem;
-  font-weight: 600;
-  color: #e2e8f0;
-  background: rgba(255, 255, 255, 0.07);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  cursor: pointer;
-  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
-}
-
-.btn-tour-launch:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.13);
-  border-color: rgba(255, 255, 255, 0.24);
-  color: #ffffff;
-}
-
-.btn-tour-launch:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
 }
 
 /* --- Interactive Spotlight Walkthrough --- */

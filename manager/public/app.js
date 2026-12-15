@@ -10386,15 +10386,11 @@ function checkWelcomeModal(force = false) {
     if (isWelcomeDismissed) return;
     if (new URLSearchParams(window.location.search).get('view') === 'about') return;
     if (new URLSearchParams(window.location.search).get('view') === 'welcome') return;
+    // En mode natif Tauri, la fenêtre flottante welcome est gérée directement au démarrage par Rust
+    if (window.webkit?.messageHandlers?.openWelcomeWindow) return;
 
     const seen = localStorage.getItem(WELCOME_MODAL_SEEN_KEY);
     if (force || !seen || seen !== 'true') {
-      // Fenêtre flottante indépendante (comme À propos) quand Tauri est actif
-      if (window.webkit?.messageHandlers?.openWelcomeWindow) {
-        isWelcomeDismissed = true;
-        window.webkit.messageHandlers.openWelcomeWindow.postMessage(true);
-        return;
-      }
       const modal = document.getElementById('welcomeModal');
       if (!modal || modal.style.display === 'flex') return;
       goToWelcomePage(1);
@@ -10408,12 +10404,24 @@ async function closeWelcomeModal(startWalkthrough = false) {
   try {
     localStorage.setItem(WELCOME_MODAL_SEEN_KEY, 'true');
   } catch (e) { }
-  try {
-    await fetch('/api/app/welcome-dismiss', { method: 'POST' });
-  } catch (e) { }
 
-  if (new URLSearchParams(window.location.search).get('view') === 'welcome' && window.webkit?.messageHandlers?.closeWelcomeWindow) {
-    window.webkit.messageHandlers.closeWelcomeWindow.postMessage({ startWalkthrough: !!startWalkthrough });
+  const isStandaloneWelcome = new URLSearchParams(window.location.search).get('view') === 'welcome';
+  try {
+    await fetch('/api/app/welcome-finish', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ startWalkthrough: !!startWalkthrough })
+    });
+  } catch (e) {
+    try {
+      await fetch('/api/app/welcome-dismiss', { method: 'POST' });
+    } catch (_) { }
+  }
+
+  if (isStandaloneWelcome) {
+    if (window.webkit?.messageHandlers?.closeWelcomeWindow) {
+      window.webkit.messageHandlers.closeWelcomeWindow.postMessage({ startWalkthrough: !!startWalkthrough });
+    }
     return;
   }
 
@@ -10429,11 +10437,14 @@ window.closeWelcomeModal = closeWelcomeModal;
 
 window.onWelcomeWindowClosed = function (shouldStartWalkthrough) {
   isWelcomeDismissed = true;
+  if (typeof dismissSplashLoader === 'function') {
+    dismissSplashLoader();
+  }
   if (typeof refreshAllData === 'function') {
     refreshAllData();
   }
   if (shouldStartWalkthrough) {
-    setTimeout(() => startInteractiveWalkthrough(), 240);
+    setTimeout(() => startInteractiveWalkthrough(), 180);
   }
 };
 
@@ -10691,6 +10702,9 @@ let wtActive = false;
 let wtStepIndex = 0;
 
 function startInteractiveWalkthrough() {
+  if (typeof dismissSplashLoader === 'function') {
+    dismissSplashLoader();
+  }
   const overlay = document.getElementById('cubiriumWalkthroughOverlay');
   if (!overlay) return;
   wtActive = true;
@@ -10924,9 +10938,8 @@ async function runSystemBenchmark() {
     const verdictDesc = document.getElementById('diagVerdictDesc');
 
     if (verdictCard) {
-      verdictCard.className = `welcome-verdict-box verdict-${data.badgeColor || 'success'}`;
+      verdictCard.className = `welcome-verdict-line verdict-${data.badgeColor || 'success'}`;
     }
-    if (verdictBadge) verdictBadge.textContent = data.badgeColor === 'success' ? 'Optimal' : (data.badgeColor === 'warning' ? 'Conseillé' : 'Limité');
     if (verdictTitle) verdictTitle.textContent = data.verdictTitle;
     if (verdictDesc) verdictDesc.textContent = data.verdictDesc;
 
