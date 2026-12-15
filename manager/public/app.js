@@ -10471,6 +10471,10 @@ let welcomeDomainReady = false;
 let welcomeAlreadyClaimedSubdomain = null;
 
 function goToWelcomePage(pageNumber) {
+  const stage = document.getElementById('welcomeStageCard');
+  if (stage) {
+    stage.classList.toggle('is-inner-step', pageNumber > 1);
+  }
   const pages = [
     document.getElementById('welcomePage1'),
     document.getElementById('welcomePage2'),
@@ -10493,6 +10497,22 @@ function goToWelcomePage(pageNumber) {
   }
 }
 window.goToWelcomePage = goToWelcomePage;
+
+function openWelcomeFromSettings() {
+  if (typeof cancelAppSettingsModal === 'function') {
+    cancelAppSettingsModal();
+  }
+  fetch('/api/app/open-welcome', { method: 'POST' }).catch(() => { });
+}
+window.openWelcomeFromSettings = openWelcomeFromSettings;
+
+function startWalkthroughFromSettings() {
+  if (typeof cancelAppSettingsModal === 'function') {
+    cancelAppSettingsModal();
+  }
+  setTimeout(() => startInteractiveWalkthrough(), 140);
+}
+window.startWalkthroughFromSettings = startWalkthroughFromSettings;
 
 function setWelcomeConfirmButtonsDisabled(disabled) {
   const confirmBtn = document.getElementById('btnConfirmWelcome');

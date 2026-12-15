@@ -2350,23 +2350,40 @@
             </div>
           </div>
 
-          <!-- Raccourci vers À propos & Cadre Légal -->
+          <!-- Raccourcis : À propos, Bienvenue & Visite guidée -->
           <div class="settings-section" style="margin-top: 22px;">
-            <div class="settings-about-row">
+            <div class="settings-about-row settings-about-row--stacked">
               <div class="settings-about-row__info">
-                <span class="settings-about-row__title">À propos de Cubirium &amp; Cadre Légal</span>
-                <span class="settings-about-row__desc">Propriété intellectuelle, licence MIT, engagements de
-                  confidentialité et conditions d'utilisation.</span>
+                <span class="settings-about-row__title">À propos de Cubirium et prise en main</span>
+                <span class="settings-about-row__desc">Informations légales, licence MIT, écran de bienvenue et visite guidée de l'interface.</span>
               </div>
-              <button type="button" class="btn-secondary" onclick="openAboutModal()" title="Consulter le cadre légal">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                  stroke-linecap="round" stroke-linejoin="round">
-                  <circle cx="12" cy="12" r="10"></circle>
-                  <line x1="12" y1="16" x2="12" y2="12"></line>
-                  <line x1="12" y1="8" x2="12.01" y2="8"></line>
-                </svg>
-                <span>Consulter</span>
-              </button>
+              <div class="settings-about-actions">
+                <button type="button" class="btn-secondary" onclick="openAboutModal()" title="Ouvrir À propos">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <line x1="12" y1="16" x2="12" y2="12"></line>
+                    <line x1="12" y1="8" x2="12.01" y2="8"></line>
+                  </svg>
+                  <span>À propos</span>
+                </button>
+                <button type="button" class="btn-secondary" onclick="openWelcomeFromSettings()" title="Rouvrir le panneau de bienvenue">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="4" width="18" height="16" rx="2"></rect>
+                    <line x1="3" y1="10" x2="21" y2="10"></line>
+                  </svg>
+                  <span>Bienvenue</span>
+                </button>
+                <button type="button" class="btn-secondary" onclick="startWalkthroughFromSettings()" title="Relancer la visite guidée">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <polygon points="10 8 16 12 10 16 10 8"></polygon>
+                  </svg>
+                  <span>Visite guidée</span>
+                </button>
+              </div>
             </div>
           </div>
 
@@ -2711,20 +2728,13 @@
 
     <!-- Fenêtre flottante d'initialisation & configuration Cubirium -->
     <div class="modal-backdrop welcome-backdrop" id="welcomeModal" style="display: none; z-index: 1200;">
-      <div class="modal-card welcome-modal-card welcome-stage-card">
+      <div class="modal-card welcome-modal-card welcome-stage-card" id="welcomeStageCard">
         <div class="welcome-bg" aria-hidden="true">
           <img src="/assets/welcome-hero-bg.jpg" alt="" class="welcome-bg-img" />
           <div class="welcome-bg-overlay"></div>
           <div class="welcome-tricolor-glow"></div>
+          <div class="welcome-inner-scrim"></div>
         </div>
-
-        <button type="button" class="welcome-close-btn welcome-close-floating" onclick="closeWelcomeModal(false)" title="Fermer">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-            stroke-linecap="round" stroke-linejoin="round">
-            <line x1="18" y1="6" x2="6" y2="18"></line>
-            <line x1="6" y1="6" x2="18" y2="18"></line>
-          </svg>
-        </button>
 
         <!-- Page 1 / 3 : Accueil épuré -->
         <div id="welcomePage1" class="welcome-page welcome-page-hero is-active">
