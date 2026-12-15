@@ -1270,6 +1270,38 @@ impl MinecraftService {
         }
     }
 
+    fn deduplicate_launch_scripts(world_path: &Path) {
+        for (fname, sep) in [("run.sh", "\n"), ("run.bat", "\r\n")] {
+            let path = world_path.join(fname);
+            let Ok(raw) = fs::read_to_string(&path) else {
+                continue;
+            };
+            let mut seen = std::collections::HashSet::new();
+            let mut out = Vec::new();
+            let mut changed = false;
+            for line in raw.lines() {
+                let trimmed = line.trim();
+                let is_java_assign_or_if = trimmed.starts_with("JAVA_CUBIRIUM")
+                    || trimmed.starts_with("elif [ -x \"$JAVA_CUBIRIUM")
+                    || trimmed.starts_with("if not defined JAVA_EXEC if exist");
+                if is_java_assign_or_if {
+                    if !seen.insert(trimmed.to_string()) {
+                        changed = true;
+                        continue;
+                    }
+                }
+                out.push(line);
+            }
+            if changed {
+                let mut rebuilt = out.join(sep);
+                if raw.ends_with('\n') {
+                    rebuilt.push_str(sep);
+                }
+                let _ = fs::write(&path, rebuilt);
+            }
+        }
+    }
+
     fn patch_property(world_path: &Path, key: &str, value: &str) {
         let p = world_path.join("server.properties");
         let raw = fs::read_to_string(&p).unwrap_or_default();
@@ -1310,6 +1342,7 @@ impl MinecraftService {
         let java_info = self.ensure_java_ready(req_java, is_modded).await?;
 
         Self::remove_session_locks(&world_path);
+        Self::deduplicate_launch_scripts(&world_path);
         let _ = fs::write(world_path.join("eula.txt"), "eula=true\n");
         Self::patch_property(&world_path, "broadcast-console-to-ops", "false");
         if force {
@@ -2603,6 +2636,7 @@ impl MinecraftService {
 
         // 2. Remove session.lock & 0-byte corrupted files
         Self::remove_session_locks(&wp);
+        Self::deduplicate_launch_scripts(&wp);
         fixes.push("Verrous session.lock nettoyés".to_string());
 
         let mut purged_zero = 0usize;
