@@ -1,0 +1,170 @@
+pub mod api;
+pub mod native_commands;
+pub mod services;
+
+use crate::services::config::resolve_public_dir;
+use crate::services::installers::InstallerService;
+use crate::services::minecraft::MinecraftService;
+use crate::services::mod_texture::ModTextureService;
+use crate::services::tunnel::TunnelService;
+use serde_json::Value;
+use std::path::PathBuf;
+use std::sync::Arc;
+use tauri::menu::{MenuBuilder, MenuItemBuilder, PredefinedMenuItem, SubmenuBuilder};
+use tauri::{Manager, WindowEvent};
+use tokio::sync::broadcast;
+
+#[derive(Clone)]
+pub struct AppState {
+    pub minecraft: Arc<MinecraftService>,
+    pub tunnel: Arc<TunnelService>,
+    pub textures: Arc<ModTextureService>,
+    pub sse_tx: broadcast::Sender<Value>,
+    pub public_dir: PathBuf,
+}
+
+impl AppState {
+    pub fn new(public_dir: PathBuf) -> Self {
+        let (sse_tx, _) = broadcast::channel::<Value>(512);
+        let tunnel = Arc::new(TunnelService::new(sse_tx.clone()));
+        let installers = Arc::new(InstallerService::new());
+        let minecraft = Arc::new(MinecraftService::new(
+            sse_tx.clone(),
+            Arc::clone(&tunnel),
+            installers,
+        ));
+        let textures = Arc::new(ModTextureService::new(public_dir.clone()));
+
+        Self {
+            minecraft,
+            tunnel,
+            textures,
+            sse_tx,
+            public_dir,
+        }
+    }
+}
+
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .setup(|app| {
+            let res_dir = app.path().resource_dir().ok();
+            let public_dir = resolve_public_dir(res_dir.as_deref());
+            let app_state = AppState::new(public_dir);
+            app.manage(app_state.clone());
+
+            // Start embedded Axum HTTP + SSE server on 127.0.0.1:4567
+            let router = api::build_router(app_state.clone());
+            tauri::async_runtime::spawn(async move {
+                match tokio::net::TcpListener::bind("127.0.0.1:4567").await {
+                    Ok(listener) => {
+                        let _ = axum::serve(listener, router).await;
+                    }
+                    Err(e) => {
+                        eprintln!("[Cubirium] Port 127.0.0.1:4567 déjà utilisé ou indisponible: {}", e);
+                    }
+                }
+            });
+
+            // Native menu bar (macOS & Windows)
+            let about_item = MenuItemBuilder::with_id("about", "À propos de Cubirium").build(app)?;
+            let settings_item = MenuItemBuilder::with_id("settings", "Paramètres")
+                .accelerator("CmdOrCtrl+,")
+                .build(app)?;
+            let reload_item = MenuItemBuilder::with_id("reload", "Recharger")
+                .accelerator("CmdOrCtrl+R")
+                .build(app)?;
+            let quit_item = MenuItemBuilder::with_id("quit", "Quitter Cubirium")
+                .accelerator("CmdOrCtrl+Q")
+                .build(app)?;
+
+            let app_submenu = SubmenuBuilder::new(app, "Cubirium")
+                .item(&about_item)
+                .separator()
+                .item(&settings_item)
+                .item(&reload_item)
+                .separator()
+                .item(&quit_item)
+                .build()?;
+
+            let edit_submenu = SubmenuBuilder::new(app, "Édition")
+                .item(&PredefinedMenuItem::undo(app, None)?)
+                .item(&PredefinedMenuItem::redo(app, None)?)
+                .separator()
+                .item(&PredefinedMenuItem::cut(app, None)?)
+                .item(&PredefinedMenuItem::copy(app, None)?)
+                .item(&PredefinedMenuItem::paste(app, None)?)
+                .item(&PredefinedMenuItem::select_all(app, None)?)
+                .build()?;
+
+            let menu = MenuBuilder::new(app)
+                .item(&app_submenu)
+                .item(&edit_submenu)
+                .build()?;
+            app.set_menu(menu)?;
+
+            app.on_menu_event(|app_handle, event| match event.id().as_ref() {
+                "about" => {
+                    let _ = native_commands::show_about_window_internal(app_handle);
+                }
+                "settings" => {
+                    if let Some(w) = app_handle.get_webview_window("main") {
+                        let _ = w.eval("window.openGlobalSettings && window.openGlobalSettings();");
+                    }
+                }
+                "reload" => {
+                    if let Some(w) = app_handle.get_webview_window("main") {
+                        let _ = w.eval("window.location.reload();");
+                    }
+                    if let Some(aw) = app_handle.get_webview_window("about") {
+                        let _ = aw.eval("window.location.reload();");
+                    }
+                }
+                "quit" => {
+                    let st = app_handle.state::<AppState>().inner().clone();
+                    let handle = app_handle.clone();
+                    tauri::async_runtime::spawn(async move {
+                        let _ = st.minecraft.stop_world(false, None).await;
+                        let _ = st.tunnel.stop().await;
+                        handle.exit(0);
+                    });
+                }
+                _ => {}
+            });
+
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() == "about" {
+                    api.prevent_close();
+                    let _ = window.hide();
+                } else if window.label() == "main" {
+                    let st = window.app_handle().state::<AppState>().inner().clone();
+                    let handle = window.app_handle().clone();
+                    api.prevent_close();
+                    tauri::async_runtime::spawn(async move {
+                        let _ = st.minecraft.stop_world(false, None).await;
+                        let _ = st.tunnel.stop().await;
+                        handle.exit(0);
+                    });
+                }
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            native_commands::open_in_file_manager,
+            native_commands::choose_folder,
+            native_commands::choose_import_path,
+            native_commands::choose_mods_paths,
+            native_commands::open_external_url,
+            native_commands::open_about_window,
+            native_commands::close_about_window,
+            native_commands::start_about_drag,
+            native_commands::terminate_app,
+            native_commands::uninstall_app,
+        ])
+        .run(tauri::generate_context!())
+        .expect("Erreur lors du démarrage de Cubirium");
+}

@@ -9,6 +9,7 @@ manager/logs/
 logs/
 
 # Build outputs & installers
+src-tauri/target/
 dist/
 build/
 *.pkg

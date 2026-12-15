@@ -1,0 +1,1612 @@
+use crate::services::config::{
+    self, app_support_dir, expand_tilde, get_real_system_downloads_dir, legacy_app_support_dir,
+};
+use crate::services::{mod_filter, player_data};
+use crate::AppState;
+use axum::body::Body;
+use axum::extract::{DefaultBodyLimit, Multipart, Query, Request, State};
+use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode};
+use axum::middleware::{self, Next};
+use axum::response::sse::{Event, KeepAlive, Sse};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{any, get, post};
+use axum::{Json, Router};
+use futures_util::stream::Stream;
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::convert::Infallible;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+use sysinfo::System;
+use tokio::net::TcpStream;
+use tokio_stream::wrappers::BroadcastStream;
+use tokio_stream::StreamExt;
+
+pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
+
+fn is_local_host(host: &str) -> bool {
+    let h = host.trim().to_lowercase();
+    if h.is_empty() {
+        return true;
+    }
+    let without_port = if h.starts_with("[::1]") {
+        "[::1]"
+    } else {
+        h.split(':').next().unwrap_or("")
+    };
+    matches!(without_port, "localhost" | "127.0.0.1" | "[::1]")
+}
+
+fn is_allowed_origin(origin: &str) -> bool {
+    let o = origin.trim().to_lowercase();
+    o.starts_with("http://localhost")
+        || o.starts_with("http://127.0.0.1")
+        || o.starts_with("http://[::1]")
+        || o.starts_with("https://localhost")
+        || o.starts_with("https://127.0.0.1")
+        || o.starts_with("tauri://localhost")
+        || o.starts_with("http://tauri.localhost")
+        || o.starts_with("https://tauri.localhost")
+}
+
+async fn security_middleware(req: Request, next: Next) -> Response {
+    let host = req
+        .headers()
+        .get(header::HOST)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
+    if !is_local_host(host) {
+        return (StatusCode::FORBIDDEN, "Forbidden host").into_response();
+    }
+
+    let origin = req
+        .headers()
+        .get(header::ORIGIN)
+        .and_then(|v| v.to_str().ok())
+        .map(|s| s.to_string());
+
+    if let Some(ref o) = origin {
+        if !is_allowed_origin(o) {
+            return (
+                StatusCode::FORBIDDEN,
+                Json(json!({ "error": "Origine non autorisée." })),
+            )
+                .into_response();
+        }
+    }
+
+    if req.method() == Method::OPTIONS {
+        let mut resp = StatusCode::NO_CONTENT.into_response();
+        let headers = resp.headers_mut();
+        headers.insert(
+            header::ACCESS_CONTROL_ALLOW_METHODS,
+            HeaderValue::from_static("GET, POST, OPTIONS"),
+        );
+        headers.insert(
+            header::ACCESS_CONTROL_ALLOW_HEADERS,
+            HeaderValue::from_static("Content-Type"),
+        );
+        if let Some(ref o) = origin {
+            if let Ok(hv) = HeaderValue::from_str(o) {
+                headers.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, hv);
+            }
+        }
+        return resp;
+    }
+
+    let mut resp = next.run(req).await;
+    let headers = resp.headers_mut();
+    headers.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    headers.insert(
+        header::X_FRAME_OPTIONS,
+        HeaderValue::from_static("SAMEORIGIN"),
+    );
+    if let Some(ref o) = origin {
+        if let Ok(hv) = HeaderValue::from_str(o) {
+            headers.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, hv);
+        }
+    }
+    resp
+}
+
+pub fn build_router(state: AppState) -> Router {
+    Router::new()
+        // SSE
+        .route("/api/events", any(sse_events))
+        // App & system
+        .route("/api/status", get(get_status))
+        .route("/api/app/welcome-dismiss", post(post_welcome_dismiss))
+        .route("/api/app/check-update", get(get_check_update))
+        .route("/api/app/update-summary", get(get_update_summary))
+        .route("/api/app/apply-update", post(post_apply_update))
+        .route("/api/app/open-external", post(post_open_external))
+        .route("/api/app/uninstall", post(post_uninstall))
+        .route("/api/system/open-url", post(post_open_external))
+        .route("/api/system/benchmark", get(get_benchmark))
+        // Settings & domain
+        .route("/api/settings", get(get_settings).post(post_settings))
+        .route("/api/settings/choose-folder", post(post_choose_folder))
+        .route("/api/domain/status", get(get_domain_status))
+        .route("/api/domain/check", get(get_domain_check))
+        .route("/api/domain/generate", get(get_domain_generate).post(get_domain_generate))
+        .route("/api/domain/claim", post(post_domain_claim))
+        // Worlds
+        .route("/api/worlds", get(get_worlds))
+        .route("/api/worlds/create", post(post_world_create))
+        .route("/api/worlds/start", post(post_world_start))
+        .route("/api/worlds/stop", post(post_world_stop))
+        .route("/api/worlds/repair", post(post_world_repair))
+        .route("/api/worlds/internal-backup/status", get(get_backup_status))
+        .route("/api/worlds/internal-backup/create", post(post_backup_create))
+        .route("/api/worlds/internal-backup/restore", post(post_backup_restore))
+        .route("/api/worlds/migrate-status", get(get_migrate_status))
+        .route("/api/worlds/migrate", post(post_migrate))
+        .route("/api/worlds/command", post(post_world_command))
+        .route("/api/worlds/command-suggestions", get(get_command_suggestions))
+        .route("/api/worlds/properties", get(get_world_properties).post(post_world_properties))
+        .route("/api/worlds/rename", post(post_world_rename))
+        .route("/api/worlds/delete", post(post_world_delete))
+        .route("/api/worlds/open-folder", post(post_world_open_folder))
+        .route("/api/worlds/reset-dimension", post(post_reset_dimension))
+        .route("/api/worlds/export-destination", get(get_export_destination))
+        .route("/api/worlds/export-all", post(post_export_all))
+        .route("/api/worlds/export", get(get_export_world).post(post_export_world))
+        .route("/api/worlds/download-export", get(get_download_export))
+        .route("/api/worlds/inspect-zip", post(post_inspect_zip))
+        .route("/api/worlds/inspect-local", post(post_inspect_local))
+        .route("/api/worlds/import", post(post_import_world))
+        // Players, textures & skins
+        .route("/api/players", get(get_players))
+        .route("/api/players/search-mojang", get(get_search_mojang))
+        .route("/api/players/add", post(post_player_add))
+        .route("/api/players/remove", post(post_player_remove))
+        .route("/api/players/kick", post(post_player_kick))
+        .route("/api/players/details", get(get_player_details))
+        .route("/api/players/action", post(post_player_action))
+        .route("/api/players/delete-data", post(post_player_delete_data))
+        .route("/api/item-texture", get(get_item_texture))
+        .route("/api/armor-texture", get(get_armor_texture))
+        .route("/api/player-skin", get(get_player_skin))
+        // Tunnel, versions, mods, logs
+        .route("/api/tunnel/start", post(post_tunnel_start))
+        .route("/api/tunnel/stop", post(post_tunnel_stop))
+        .route("/api/tunnel/status", get(get_tunnel_status))
+        .route("/api/tunnel/restart", post(post_tunnel_restart))
+        .route("/api/vanilla/versions", get(get_vanilla_versions))
+        .route("/api/modloader/versions", get(get_modloader_versions))
+        .route("/api/mods/analyze", post(post_mods_analyze))
+        .route("/api/mods/upload", post(post_mods_upload))
+        .route("/api/mods/analyze-local", post(post_mods_analyze_local))
+        .route("/api/logs", get(get_logs))
+        .route("/api/logs/clear", post(post_logs_clear))
+        // Fallback: unknown /api/* -> 404 JSON, else static files from manager/public
+        .fallback(fallback_handler)
+        .layer(DefaultBodyLimit::max(2 * 1024 * 1024 * 1024))
+        .layer(middleware::from_fn(security_middleware))
+        .with_state(state)
+}
+
+// ==================== SSE ====================
+
+async fn sse_events(
+    State(state): State<AppState>,
+) -> Sse<impl Stream<Item = Result<Event, Infallible>>> {
+    let mc_state = state.minecraft.get_state().await;
+    let tun_state = state.tunnel.get_state().await;
+    let init1 = json!({ "type": "status", "data": mc_state }).to_string();
+    let init2 = json!({ "type": "tunnel", "data": tun_state }).to_string();
+
+    let rx = state.sse_tx.subscribe();
+    let live = BroadcastStream::new(rx).filter_map(|res| match res {
+        Ok(val) => Some(Ok(Event::default().data(val.to_string()))),
+        Err(_) => None,
+    });
+
+    let initial = tokio_stream::iter(vec![
+        Ok(Event::default().data(init1)),
+        Ok(Event::default().data(init2)),
+    ]);
+
+    Sse::new(initial.chain(live)).keep_alive(KeepAlive::new().interval(Duration::from_secs(15)).text("ping"))
+}
+
+// ==================== APP & SYSTEM ====================
+
+async fn get_status(State(state): State<AppState>) -> Json<Value> {
+    let mc = state.minecraft.get_state().await;
+    let tun = state.tunnel.get_state().await;
+    let worlds = state.minecraft.list_worlds().await;
+    let welcome_done = app_support_dir().join(".welcome-completed").exists()
+        || legacy_app_support_dir().join(".welcome-completed").exists()
+        || !worlds.is_empty();
+    Json(json!({
+        "minecraft": mc,
+        "tunnel": tun,
+        "welcomeNeeded": !welcome_done,
+    }))
+}
+
+async fn post_welcome_dismiss() -> Json<Value> {
+    let dir = app_support_dir();
+    let _ = fs::create_dir_all(&dir);
+    let _ = fs::write(dir.join(".welcome-completed"), "1");
+    Json(json!({ "success": true }))
+}
+
+async fn get_check_update() -> Json<Value> {
+    let client = reqwest::Client::builder()
+        .user_agent("Cubirium-Updater")
+        .timeout(Duration::from_millis(3500))
+        .build()
+        .unwrap_or_default();
+
+    if let Ok(resp) = client
+        .get("https://api.github.com/repos/Gabriel-Jagueneau/Cubirium/releases/latest")
+        .send()
+        .await
+    {
+        if resp.status().is_success() {
+            if let Ok(rel) = resp.json::<Value>().await {
+                if let Some(tag) = rel["tag_name"].as_str() {
+                    let latest = tag.trim_start_matches('v').to_string();
+                    let update_available = compare_semver(&latest, APP_VERSION) > 0;
+                    let html_url = rel["html_url"].as_str().unwrap_or("").to_string();
+                    let mut download_url = html_url.clone();
+                    if let Some(assets) = rel["assets"].as_array() {
+                        for a in assets {
+                            let n = a["name"].as_str().unwrap_or("").to_lowercase();
+                            let dl = a["browser_download_url"].as_str().unwrap_or("");
+                            let matches_os = if cfg!(target_os = "windows") {
+                                n.ends_with(".exe") || n.ends_with(".msi")
+                            } else {
+                                n.ends_with(".pkg") || n.ends_with(".dmg")
+                            };
+                            if matches_os && !dl.is_empty() {
+                                download_url = dl.to_string();
+                                break;
+                            }
+                        }
+                    }
+                    return Json(json!({
+                        "currentVersion": APP_VERSION,
+                        "latestVersion": latest,
+                        "updateAvailable": update_available,
+                        "releaseName": rel["name"].as_str().unwrap_or(tag),
+                        "releaseNotes": rel["body"].as_str().unwrap_or(""),
+                        "releaseUrl": html_url,
+                        "downloadUrl": download_url,
+                    }));
+                }
+            }
+        }
+    }
+
+    Json(json!({
+        "currentVersion": APP_VERSION,
+        "latestVersion": APP_VERSION,
+        "updateAvailable": false,
+    }))
+}
+
+fn compare_semver(a: &str, b: &str) -> i32 {
+    let parse = |s: &str| -> Vec<u32> {
+        s.split('.')
+            .map(|p| p.chars().take_while(|c| c.is_ascii_digit()).collect::<String>().parse().unwrap_or(0))
+            .collect()
+    };
+    let va = parse(a);
+    let vb = parse(b);
+    for i in 0..va.len().max(vb.len()) {
+        let xa = va.get(i).copied().unwrap_or(0);
+        let xb = vb.get(i).copied().unwrap_or(0);
+        if xa > xb {
+            return 1;
+        }
+        if xa < xb {
+            return -1;
+        }
+    }
+    0
+}
+
+async fn get_update_summary() -> Json<Value> {
+    let p = app_support_dir().join(".update-summary.json");
+    if let Ok(raw) = fs::read_to_string(&p) {
+        let _ = fs::remove_file(&p);
+        if let Ok(summary) = serde_json::from_str::<Value>(&raw) {
+            return Json(json!({ "hasSummary": true, "summary": summary }));
+        }
+    }
+    Json(json!({ "hasSummary": false }))
+}
+
+async fn post_apply_update(Json(body): Json<Value>) -> impl IntoResponse {
+    let Some(target) = body["targetVersion"].as_str().filter(|s| !s.trim().is_empty()) else {
+        return (StatusCode::BAD_REQUEST, Json(json!({ "error": "targetVersion requise" })));
+    };
+    let clean = target.trim_start_matches('v');
+    let release_url = format!("https://github.com/Gabriel-Jagueneau/Cubirium/releases/tag/v{}", clean);
+    let _ = open_url_os(&release_url);
+    (
+        StatusCode::OK,
+        Json(json!({
+            "success": true,
+            "version": clean,
+            "message": "Page de téléchargement de la mise à jour ouverte.",
+        })),
+    )
+}
+
+fn open_url_os(url: &str) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg(url)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        std::process::Command::new("cmd")
+            .args(["/C", "start", "", url])
+            .creation_flags(0x08000000)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        std::process::Command::new("xdg-open")
+            .arg(url)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+async fn post_open_external(Json(body): Json<Value>) -> impl IntoResponse {
+    let url = body["url"].as_str().unwrap_or("").trim();
+    if !(url.starts_with("http://") || url.starts_with("https://"))
+        || url.contains('\r')
+        || url.contains('\n')
+        || url.contains('\0')
+    {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "URL externe invalide." })),
+        );
+    }
+    match open_url_os(url) {
+        Ok(_) => (StatusCode::OK, Json(json!({ "success": true }))),
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": e }))),
+    }
+}
+
+async fn post_uninstall(
+    State(state): State<AppState>,
+    Json(body): Json<Value>,
+) -> Json<Value> {
+    let _ = state.minecraft.stop_world(true, None).await;
+    let _ = state.tunnel.stop().await;
+
+    let support = app_support_dir();
+    let legacy = legacy_app_support_dir();
+    let del_all = body["deleteAll"].as_bool().unwrap_or(false)
+        || body["deleteData"].as_bool().unwrap_or(false);
+    if del_all {
+        let _ = fs::remove_dir_all(&support);
+        let _ = fs::remove_dir_all(&legacy);
+    } else {
+        if body["deleteWorlds"].as_bool().unwrap_or(false) {
+            let _ = fs::remove_dir_all(support.join("games"));
+        }
+        if body["deleteBackups"].as_bool().unwrap_or(false) {
+            let _ = fs::remove_dir_all(support.join("world-backups"));
+        }
+        if body["deleteSettings"].as_bool().unwrap_or(false) {
+            let _ = fs::remove_file(support.join("app-settings.json"));
+        }
+    }
+    Json(json!({ "success": true }))
+}
+
+async fn get_benchmark() -> Json<Value> {
+    let mut sys = System::new_all();
+    sys.refresh_memory();
+    sys.refresh_cpu_all();
+    let total_gb = (sys.total_memory() as f64) / (1024.0 * 1024.0 * 1024.0);
+    let free_gb = (sys.available_memory() as f64) / (1024.0 * 1024.0 * 1024.0);
+    let cpu_cores = sys.cpus().len().max(1);
+    let cpu_model = sys
+        .cpus()
+        .first()
+        .map(|c| c.brand().trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "Processeur".to_string());
+
+    let platform = if cfg!(target_os = "macos") {
+        "macOS"
+    } else if cfg!(target_os = "windows") {
+        "Windows"
+    } else {
+        "Linux"
+    };
+
+    let t0 = Instant::now();
+    let ping_res = tokio::time::timeout(Duration::from_secs(1), TcpStream::connect("1.1.1.1:443")).await;
+    let (online, ping_ms, quality, detail) = match ping_res {
+        Ok(Ok(_)) => {
+            let ms = t0.elapsed().as_millis() as u64;
+            let q = if ms < 40 {
+                "Excellente"
+            } else if ms < 100 {
+                "Bonne"
+            } else {
+                "Moyenne"
+            };
+            (true, Some(ms), q, format!("Latence réseau {} ms", ms))
+        }
+        _ => (false, None, "Hors ligne", "Connexion Internet indisponible".to_string()),
+    };
+
+    let (verdict, verdict_title, verdict_desc, badge_color) = if total_gb >= 12.0 && cpu_cores >= 4 {
+        (
+            "host_and_play",
+            "Idéal pour héberger et jouer",
+            "Votre machine dispose de suffisamment de RAM et de cœurs pour héberger le serveur tout en jouant.",
+            "success",
+        )
+    } else if total_gb >= 7.5 {
+        (
+            "host_only",
+            "Adapté pour un petit serveur",
+            "Suffisant pour héberger un serveur Vanilla ou léger, mais surveillez la RAM si vous jouez en même temps.",
+            "warning",
+        )
+    } else {
+        (
+            "limited",
+            "Ressources limitées",
+            "Moins de 8 Go de RAM détectés : privilégiez un serveur Vanilla léger avec une distance d'affichage réduite.",
+            "danger",
+        )
+    };
+
+    Json(json!({
+        "success": true,
+        "totalRamGb": (total_gb * 10.0).round() / 10.0,
+        "freeRamGb": (free_gb * 10.0).round() / 10.0,
+        "cpuModel": cpu_model,
+        "cpuCores": cpu_cores,
+        "platform": platform,
+        "arch": std::env::consts::ARCH,
+        "network": {
+            "online": online,
+            "pingMs": ping_ms,
+            "quality": quality,
+            "detail": detail,
+        },
+        "verdict": verdict,
+        "verdictTitle": verdict_title,
+        "verdictDesc": verdict_desc,
+        "badgeColor": badge_color,
+    }))
+}
+
+// ==================== SETTINGS & DOMAIN ====================
+
+async fn get_settings() -> Json<Value> {
+    Json(config::get_settings().to_public_json())
+}
+
+async fn post_settings(
+    State(state): State<AppState>,
+    Json(mut body): Json<Value>,
+) -> impl IntoResponse {
+    let current = config::get_settings();
+    if let Some(req_sub) = body["customDomainPrefix"].as_str() {
+        let clean = req_sub
+            .trim()
+            .to_lowercase()
+            .trim_end_matches(".cubirium.fr")
+            .to_string();
+        if !clean.is_empty() && clean != current.custom_domain_prefix {
+            if let Err((code, msg)) = state.tunnel.claim_subdomain(Some(clean), false).await {
+                return (
+                    StatusCode::from_u16(code).unwrap_or(StatusCode::BAD_REQUEST),
+                    Json(json!({ "error": msg })),
+                );
+            }
+            if let Some(obj) = body.as_object_mut() {
+                obj.remove("customDomainPrefix");
+                obj.remove("domainClaimed");
+            }
+        }
+    }
+
+    match config::save_settings_patch(&body) {
+        Ok(updated) => {
+            state.tunnel.reload_config().await;
+            (
+                StatusCode::OK,
+                Json(json!({ "success": true, "settings": updated.to_public_json() })),
+            )
+        }
+        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))),
+    }
+}
+
+async fn post_choose_folder() -> Json<Value> {
+    // Fallback if called via HTTP instead of Tauri native dialog bridge
+    Json(json!({ "cancelled": true }))
+}
+
+async fn get_domain_status(State(state): State<AppState>) -> Json<Value> {
+    Json(state.tunnel.get_domain_status().await)
+}
+
+#[derive(Deserialize)]
+struct SubdomainQuery {
+    subdomain: Option<String>,
+}
+
+async fn get_domain_check(
+    State(state): State<AppState>,
+    Query(q): Query<SubdomainQuery>,
+) -> impl IntoResponse {
+    let sub = q.subdomain.unwrap_or_default();
+    match state.tunnel.check_subdomain(&sub).await {
+        Ok(v) => (StatusCode::OK, Json(v)),
+        Err((code, msg)) => (
+            StatusCode::from_u16(code).unwrap_or(StatusCode::BAD_GATEWAY),
+            Json(json!({ "error": msg })),
+        ),
+    }
+}
+
+async fn get_domain_generate(State(state): State<AppState>) -> impl IntoResponse {
+    match state.tunnel.generate_subdomain().await {
+        Ok(v) => (StatusCode::OK, Json(v)),
+        Err((code, msg)) => (
+            StatusCode::from_u16(code).unwrap_or(StatusCode::BAD_GATEWAY),
+            Json(json!({ "error": msg })),
+        ),
+    }
+}
+
+async fn post_domain_claim(
+    State(state): State<AppState>,
+    Json(body): Json<Value>,
+) -> impl IntoResponse {
+    let sub = body["subdomain"].as_str().map(|s| s.to_string());
+    let auto_gen = body["autoGenerate"].as_bool().unwrap_or(false);
+    match state.tunnel.claim_subdomain(sub, auto_gen).await {
+        Ok(v) => (StatusCode::OK, Json(v)),
+        Err((code, msg)) => (
+            StatusCode::from_u16(code).unwrap_or(StatusCode::BAD_REQUEST),
+            Json(json!({ "error": msg })),
+        ),
+    }
+}
+
+// ==================== WORLDS ====================
+
+async fn get_worlds(State(state): State<AppState>) -> Json<Value> {
+    let worlds = state.minecraft.list_worlds().await;
+    Json(json!({ "worlds": worlds }))
+}
+
+async fn post_world_create(
+    State(state): State<AppState>,
+    Json(payload): Json<Value>,
+) -> impl IntoResponse {
+    match state.minecraft.create_world(payload).await {
+        Ok(v) => (StatusCode::OK, Json(v)),
+        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))),
+    }
+}
+
+async fn post_world_start(
+    State(state): State<AppState>,
+    Json(body): Json<Value>,
+) -> impl IntoResponse {
+    let Some(wid) = body["worldId"].as_str().filter(|s| !s.trim().is_empty()) else {
+        return (StatusCode::BAD_REQUEST, Json(json!({ "error": "worldId requis." })));
+    };
+    let force = body["force"].as_bool().unwrap_or(false);
+    match state.minecraft.start_world(wid, force).await {
+        Ok(st) => (StatusCode::OK, Json(json!({ "success": true, "state": st }))),
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": e }))),
+    }
+}
+
+async fn post_world_stop(
+    State(state): State<AppState>,
+    Json(body): Json<Value>,
+) -> impl IntoResponse {
+    let force = body["force"].as_bool().unwrap_or(false);
+    let client_rt = body["clientRuntime"].as_i64();
+    match state.minecraft.stop_world(force, client_rt).await {
+        Ok(st) => (StatusCode::OK, Json(json!({ "success": true, "state": st }))),
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": e }))),
+    }
+}
+
+async fn post_world_repair(
+    State(state): State<AppState>,
+    Json(body): Json<Value>,
+) -> impl IntoResponse {
+    let wid = body["worldId"].as_str().unwrap_or("");
+    match state.minecraft.repair_world(wid).await {
+        Ok(v) => (StatusCode::OK, Json(v)),
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": e }))),
+    }
+}
+
+#[derive(Deserialize)]
+struct WorldIdQuery {
+    #[serde(rename = "worldId")]
+    world_id: Option<String>,
+}
+
+async fn get_backup_status(
+    State(state): State<AppState>,
+    Query(q): Query<WorldIdQuery>,
+) -> Json<Value> {
+    let wid = q.world_id.unwrap_or_default();
+    let backup = state.minecraft.get_latest_internal_backup(&wid);
+    Json(json!({ "hasBackup": backup.is_some(), "backup": backup }))
+}
+
+async fn post_backup_create(
+    State(state): State<AppState>,
+    Json(body): Json<Value>,
+) -> impl IntoResponse {
+    let wid = body["worldId"].as_str().unwrap_or("");
+    let reason = body["reason"].as_str().unwrap_or("manual");
+    match state.minecraft.create_internal_backup(wid, reason) {
+        Ok(backup) => (StatusCode::OK, Json(json!({ "success": true, "backup": backup }))),
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": e }))),
+    }
+}
+
+async fn post_backup_restore(
+    State(state): State<AppState>,
+    Json(body): Json<Value>,
+) -> impl IntoResponse {
+    let wid = body["worldId"].as_str().unwrap_or("");
+    let bid = body["backupId"].as_str();
+    match state.minecraft.restore_internal_backup(wid, bid).await {
+        Ok(v) => (StatusCode::OK, Json(v)),
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": e }))),
+    }
+}
+
+async fn get_migrate_status(
+    State(state): State<AppState>,
+    Query(q): Query<WorldIdQuery>,
+) -> Json<Value> {
+    let wid = q.world_id.unwrap_or_default();
+    Json(state.minecraft.get_migration_status(&wid).await)
+}
+
+async fn post_migrate(
+    State(state): State<AppState>,
+    Json(body): Json<Value>,
+) -> impl IntoResponse {
+    let wid = body["worldId"].as_str().unwrap_or("").to_string();
+    let tv = body["targetVersion"].as_str().unwrap_or("").to_string();
+    let create_backup = body["createBackup"].as_bool().unwrap_or(true);
+    if wid.is_empty() || tv.is_empty() {
+        return (StatusCode::BAD_REQUEST, Json(json!({ "error": "worldId et targetVersion requis." })));
+    }
+    state
+        .minecraft
+        .migrate_world_version(wid.clone(), tv.clone(), create_backup)
+        .await;
+    (
+        StatusCode::ACCEPTED,
+        Json(json!({ "started": true, "worldId": wid, "targetVersion": tv })),
+    )
+}
+
+async fn post_world_command(
+    State(state): State<AppState>,
+    Json(body): Json<Value>,
+) -> impl IntoResponse {
+    let cmd = body["command"].as_str().unwrap_or("");
+    let wid = body["worldId"].as_str();
+    match state.minecraft.send_command(cmd, wid).await {
+        Ok(v) => (StatusCode::OK, Json(v)),
+        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))),
+    }
+}
+
+#[derive(Deserialize)]
+struct CmdSuggestQuery {
+    q: Option<String>,
+}
+
+async fn get_command_suggestions(
+    State(state): State<AppState>,
+    Query(q): Query<CmdSuggestQuery>,
+) -> Json<Value> {
+    let list = state
+        .minecraft
+        .get_command_suggestions(q.q.as_deref().unwrap_or(""));
+    Json(json!({ "suggestions": list }))
+}
+
+async fn get_world_properties(
+    State(state): State<AppState>,
+    Query(q): Query<WorldIdQuery>,
+) -> impl IntoResponse {
+    let wid = q.world_id.unwrap_or_default();
+    match state.minecraft.get_world_properties(&wid) {
+        Ok(v) => (StatusCode::OK, Json(v)),
+        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))),
+    }
+}
+
+async fn post_world_properties(
+    State(state): State<AppState>,
+    Json(body): Json<Value>,
+) -> impl IntoResponse {
+    let wid = body["worldId"].as_str().unwrap_or("");
+    let Some(content) = body["content"].as_str() else {
+        return (StatusCode::BAD_REQUEST, Json(json!({ "error": "content requis." })));
+    };
+    match state.minecraft.save_world_properties(wid, content) {
+        Ok(v) => (StatusCode::OK, Json(v)),
+        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))),
+    }
+}
+
+async fn post_world_rename(
+    State(state): State<AppState>,
+    Json(body): Json<Value>,
+) -> impl IntoResponse {
+    let wid = body["worldId"].as_str().unwrap_or("");
+    let new_name = body["newName"].as_str().unwrap_or("");
+    match state.minecraft.rename_world(wid, new_name).await {
+        Ok(v) => (StatusCode::OK, Json(v)),
+        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))),
+    }
+}
+
+async fn post_world_delete(
+    State(state): State<AppState>,
+    Json(body): Json<Value>,
+) -> impl IntoResponse {
+    let wid = body["worldId"].as_str().unwrap_or("");
+    match state.minecraft.delete_world(wid).await {
+        Ok(v) => (StatusCode::OK, Json(v)),
+        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))),
+    }
+}
+
+async fn post_world_open_folder(
+    State(state): State<AppState>,
+    Json(body): Json<Value>,
+) -> impl IntoResponse {
+    let target = if let Some(cp) = body["customPath"].as_str().filter(|s| !s.trim().is_empty()) {
+        expand_tilde(cp)
+    } else if let Some(wid) = body["worldId"].as_str().filter(|s| !s.trim().is_empty()) {
+        match state.minecraft.resolve_world_path(wid) {
+            Ok(p) => p,
+            Err(e) => return (StatusCode::NOT_FOUND, Json(json!({ "error": e }))),
+        }
+    } else {
+        return (StatusCode::BAD_REQUEST, Json(json!({ "error": "worldId ou customPath requis." })));
+    };
+
+    let _ = fs::create_dir_all(&target);
+    let path_str = target.to_string_lossy().to_string();
+    #[cfg(target_os = "macos")]
+    let _ = std::process::Command::new("open").arg(&path_str).spawn();
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        let _ = std::process::Command::new("explorer")
+            .arg(&path_str)
+            .creation_flags(0x08000000)
+            .spawn();
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    let _ = std::process::Command::new("xdg-open").arg(&path_str).spawn();
+
+    (StatusCode::OK, Json(json!({ "success": true, "path": path_str })))
+}
+
+async fn post_reset_dimension(
+    State(state): State<AppState>,
+    Json(body): Json<Value>,
+) -> impl IntoResponse {
+    let wid = body["worldId"].as_str().unwrap_or("");
+    let dim = body["dimensionId"].as_str().unwrap_or("");
+    match state.minecraft.reset_dimension(wid, dim).await {
+        Ok(v) => (StatusCode::OK, Json(v)),
+        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))),
+    }
+}
+
+async fn get_export_destination() -> Json<Value> {
+    let cfg = config::get_settings();
+    let def = get_real_system_downloads_dir().to_string_lossy().to_string();
+    Json(json!({
+        "destDir": cfg.download_path,
+        "destination": cfg.download_path,
+        "defaultDestDir": def,
+    }))
+}
+
+async fn post_export_all(
+    State(state): State<AppState>,
+    Json(body): Json<Value>,
+) -> impl IntoResponse {
+    let dest = body["destDir"].as_str();
+    match state.minecraft.export_all_worlds_zip(dest).await {
+        Ok(v) => (StatusCode::OK, Json(v)),
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": e }))),
+    }
+}
+
+async fn post_export_world(
+    State(state): State<AppState>,
+    Json(body): Json<Value>,
+) -> impl IntoResponse {
+    let wid = body["worldId"].as_str().unwrap_or("");
+    let dest = body["destDir"].as_str();
+    match state.minecraft.export_world_zip(wid, dest).await {
+        Ok(v) => (StatusCode::OK, Json(v)),
+        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))),
+    }
+}
+
+async fn get_export_world(
+    State(state): State<AppState>,
+    Query(q): Query<WorldIdQuery>,
+) -> impl IntoResponse {
+    let wid = q.world_id.unwrap_or_default();
+    match state.minecraft.export_world_zip(&wid, None).await {
+        Ok(v) => (StatusCode::OK, Json(v)),
+        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))),
+    }
+}
+
+#[derive(Deserialize)]
+struct DownloadExportQuery {
+    token: Option<String>,
+    file: Option<String>,
+}
+
+async fn get_download_export(
+    State(state): State<AppState>,
+    Query(q): Query<DownloadExportQuery>,
+) -> Response {
+    let Some(tok) = q.token.as_deref() else {
+        return (StatusCode::NOT_FOUND, Json(json!({ "error": "Token invalide." }))).into_response();
+    };
+    let Some((path, name)) = state.minecraft.take_pending_export(tok).await else {
+        return (StatusCode::NOT_FOUND, Json(json!({ "error": "Export expiré ou introuvable." }))).into_response();
+    };
+    let Ok(bytes) = fs::read(&path) else {
+        return (StatusCode::NOT_FOUND, Json(json!({ "error": "Fichier export introuvable." }))).into_response();
+    };
+    let dl_name = q.file.unwrap_or(name);
+    let _ = fs::remove_file(&path);
+    Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, "application/zip")
+        .header(
+            header::CONTENT_DISPOSITION,
+            format!("attachment; filename=\"{}\"", dl_name),
+        )
+        .body(Body::from(bytes))
+        .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
+}
+
+async fn stage_multipart(mut multipart: Multipart) -> Result<(PathBuf, String), String> {
+    let ts = chrono::Utc::now().timestamp_millis();
+    let staging = std::env::temp_dir().join(format!("mc_upload_{}", ts));
+    fs::create_dir_all(&staging).map_err(|e| e.to_string())?;
+    let mut jar_count = 0usize;
+    let mut single_archive: Option<PathBuf> = None;
+    let mut first_name = String::new();
+
+    while let Some(field) = multipart.next_field().await.map_err(|e| e.to_string())? {
+        let Some(fname) = field.file_name().map(|s| s.to_string()) else {
+            continue;
+        };
+        if first_name.is_empty() {
+            first_name = fname.clone();
+        }
+        let clean_rel: PathBuf = Path::new(&fname)
+            .components()
+            .filter_map(|c| match c {
+                std::path::Component::Normal(os) => Some(os),
+                _ => None,
+            })
+            .collect();
+        let data = field.bytes().await.map_err(|e| e.to_string())?;
+        let is_single_jar = clean_rel.components().count() == 1
+            && fname.to_lowercase().ends_with(".jar");
+        let out_path = if is_single_jar {
+            jar_count += 1;
+            staging.join("mods").join(&clean_rel)
+        } else {
+            staging.join(&clean_rel)
+        };
+        if let Some(parent) = out_path.parent() {
+            fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        }
+        fs::write(&out_path, &data).map_err(|e| e.to_string())?;
+        let fl = fname.to_lowercase();
+        if fl.ends_with(".zip") || fl.ends_with(".mrpack") {
+            single_archive = Some(out_path);
+        }
+    }
+
+    let source_path = if jar_count == 0 {
+        if let Some(arch) = single_archive {
+            arch
+        } else {
+            staging
+        }
+    } else {
+        staging
+    };
+    Ok((source_path, first_name))
+}
+
+async fn post_inspect_zip(
+    State(state): State<AppState>,
+    multipart: Multipart,
+) -> impl IntoResponse {
+    match stage_multipart(multipart).await {
+        Ok((src, _)) => match state.minecraft.inspect_world_zip(&src) {
+            Ok(mut res) => {
+                if let Some(obj) = res.as_object_mut() {
+                    obj.insert("uploadedPath".into(), json!(src.to_string_lossy()));
+                }
+                (StatusCode::OK, Json(res))
+            }
+            Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))),
+        },
+        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))),
+    }
+}
+
+async fn post_inspect_local(
+    State(state): State<AppState>,
+    Json(body): Json<Value>,
+) -> impl IntoResponse {
+    let raw = body["path"].as_str().unwrap_or("");
+    let p = expand_tilde(raw);
+    match state.minecraft.inspect_world_zip(&p) {
+        Ok(mut res) => {
+            if let Some(obj) = res.as_object_mut() {
+                obj.insert("uploadedPath".into(), json!(p.to_string_lossy()));
+            }
+            (StatusCode::OK, Json(res))
+        }
+        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))),
+    }
+}
+
+#[derive(Deserialize)]
+struct ImportQuery {
+    name: Option<String>,
+    #[serde(rename = "type")]
+    kind: Option<String>,
+    version: Option<String>,
+}
+
+async fn post_import_world(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(q): Query<ImportQuery>,
+    req: Request,
+) -> Response {
+    let ct = headers
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+        .to_lowercase();
+
+    if ct.contains("application/json") {
+        let Ok(bytes) = axum::body::to_bytes(req.into_body(), 50 * 1024 * 1024).await else {
+            return (StatusCode::BAD_REQUEST, Json(json!({ "error": "Corps JSON invalide." }))).into_response();
+        };
+        let body: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+        let src_str = body["stagedPath"]
+            .as_str()
+            .or_else(|| body["path"].as_str())
+            .unwrap_or("");
+        let src = expand_tilde(src_str);
+        let name = body["name"].as_str();
+        let wtype = body["type"].as_str().unwrap_or("vanilla");
+        let version = body["version"].as_str().unwrap_or("1.21.1");
+        return match state.minecraft.import_world_zip(&src, name, wtype, version).await {
+            Ok(v) => (StatusCode::OK, Json(v)).into_response(),
+            Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response(),
+        };
+    }
+
+    // Multipart upload import
+    use axum::extract::FromRequest;
+    let Ok(mp) = Multipart::from_request(req, &state).await else {
+        return (StatusCode::BAD_REQUEST, Json(json!({ "error": "Upload multipart invalide." }))).into_response();
+    };
+    match stage_multipart(mp).await {
+        Ok((src, _)) => {
+            let wtype = q.kind.as_deref().unwrap_or("vanilla");
+            let version = q.version.as_deref().unwrap_or("1.21.1");
+            match state
+                .minecraft
+                .import_world_zip(&src, q.name.as_deref(), wtype, version)
+                .await
+            {
+                Ok(v) => (StatusCode::OK, Json(v)).into_response(),
+                Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response(),
+            }
+        }
+        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response(),
+    }
+}
+
+// ==================== PLAYERS, TEXTURES & SKINS ====================
+
+async fn get_players(
+    State(state): State<AppState>,
+    Query(q): Query<WorldIdQuery>,
+) -> impl IntoResponse {
+    let wid = q.world_id.unwrap_or_default();
+    match state.minecraft.get_players_data(&wid).await {
+        Ok(v) => (StatusCode::OK, Json(v)),
+        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))),
+    }
+}
+
+#[derive(Deserialize)]
+struct SearchMojangQuery {
+    q: Option<String>,
+    #[serde(rename = "worldId")]
+    world_id: Option<String>,
+}
+
+async fn get_search_mojang(
+    State(state): State<AppState>,
+    Query(q): Query<SearchMojangQuery>,
+) -> Json<Value> {
+    let query = q.q.unwrap_or_default().trim().to_string();
+    if query.is_empty() {
+        return Json(json!({ "results": [], "exactFound": false }));
+    }
+
+    let mut results: Vec<Value> = Vec::new();
+    let mut exact_found = false;
+
+    // 1. Mojang exact lookup
+    if query.len() >= 3 && query.len() <= 16 && query.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+        let client = reqwest::Client::builder()
+            .timeout(Duration::from_secs(4))
+            .build()
+            .unwrap_or_default();
+        let urls = [
+            format!("https://api.minecraftservices.com/minecraft/profile/lookup/name/{}", query),
+            format!("https://api.mojang.com/users/profiles/minecraft/{}", query),
+        ];
+        for url in urls {
+            if let Ok(resp) = client.get(&url).send().await {
+                if resp.status().is_success() {
+                    if let Ok(v) = resp.json::<Value>().await {
+                        if let (Some(name), Some(raw_id)) = (v["name"].as_str(), v["id"].as_str()) {
+                            let formatted_uuid = if raw_id.len() == 32 {
+                                format!(
+                                    "{}-{}-{}-{}-{}",
+                                    &raw_id[0..8],
+                                    &raw_id[8..12],
+                                    &raw_id[12..16],
+                                    &raw_id[16..20],
+                                    &raw_id[20..32]
+                                )
+                            } else {
+                                raw_id.to_string()
+                            };
+                            results.push(json!({
+                                "name": name,
+                                "uuid": formatted_uuid,
+                                "source": "mojang",
+                            }));
+                            exact_found = true;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 2. Local world players matching substring
+    if let Some(wid) = q.world_id.as_deref() {
+        if let Ok(pdata) = state.minecraft.get_players_data(wid).await {
+            if let Some(arr) = pdata["players"].as_array() {
+                let ql = query.to_lowercase();
+                for p in arr {
+                    if let Some(name) = p["name"].as_str() {
+                        if name.to_lowercase().contains(&ql)
+                            && !results
+                                .iter()
+                                .any(|r| r["name"].as_str().map(|s| s.eq_ignore_ascii_case(name)).unwrap_or(false))
+                        {
+                            results.push(json!({
+                                "name": name,
+                                "uuid": p["uuid"].as_str().unwrap_or(""),
+                                "source": "local",
+                            }));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Json(json!({ "results": results, "exactFound": exact_found }))
+}
+
+async fn post_player_add(
+    State(state): State<AppState>,
+    Json(body): Json<Value>,
+) -> impl IntoResponse {
+    let wid = body["worldId"].as_str().unwrap_or("");
+    let list = body["list"]
+        .as_str()
+        .or_else(|| body["listType"].as_str())
+        .unwrap_or("");
+    let ident = body["name"]
+        .as_str()
+        .or_else(|| body["nameOrIp"].as_str())
+        .or_else(|| body["identifier"].as_str())
+        .unwrap_or("");
+    let reason = body["reason"].as_str();
+    let uuid = body["uuid"].as_str();
+    match state.minecraft.add_player(wid, list, ident, reason, uuid).await {
+        Ok(v) => (StatusCode::OK, Json(v)),
+        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))),
+    }
+}
+
+async fn post_player_remove(
+    State(state): State<AppState>,
+    Json(body): Json<Value>,
+) -> impl IntoResponse {
+    let wid = body["worldId"].as_str().unwrap_or("");
+    let list = body["list"]
+        .as_str()
+        .or_else(|| body["listType"].as_str())
+        .unwrap_or("");
+    let ident = body["name"]
+        .as_str()
+        .or_else(|| body["identifier"].as_str())
+        .or_else(|| body["nameOrIp"].as_str())
+        .unwrap_or("");
+    match state.minecraft.remove_player(wid, list, ident).await {
+        Ok(v) => (StatusCode::OK, Json(v)),
+        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))),
+    }
+}
+
+async fn post_player_kick(
+    State(state): State<AppState>,
+    Json(body): Json<Value>,
+) -> impl IntoResponse {
+    let wid = body["worldId"].as_str().unwrap_or("");
+    let name = body["name"].as_str().unwrap_or("");
+    let reason = body["reason"].as_str();
+    match state.minecraft.kick_player(wid, name, reason).await {
+        Ok(v) => (StatusCode::OK, Json(v)),
+        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))),
+    }
+}
+
+#[derive(Deserialize)]
+struct PlayerDetailsQuery {
+    #[serde(rename = "worldId")]
+    world_id: Option<String>,
+    player: Option<String>,
+}
+
+async fn get_player_details(
+    State(state): State<AppState>,
+    Query(q): Query<PlayerDetailsQuery>,
+) -> impl IntoResponse {
+    let wid = q.world_id.unwrap_or_default();
+    let player = q.player.unwrap_or_default();
+    match player_data::get_player_details(&wid, &player, &state.minecraft).await {
+        Ok(v) => (StatusCode::OK, Json(v)),
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": e }))),
+    }
+}
+
+async fn post_player_action(
+    State(state): State<AppState>,
+    Json(body): Json<Value>,
+) -> impl IntoResponse {
+    let wid = body["worldId"].as_str().unwrap_or("");
+    let player = body["player"].as_str().unwrap_or("");
+    let action = body["action"].as_str().unwrap_or("");
+    let val = body.get("value").cloned();
+    match player_data::execute_player_action(wid, player, action, val, &state.minecraft).await {
+        Ok(v) => (StatusCode::OK, Json(v)),
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": e }))),
+    }
+}
+
+async fn post_player_delete_data(
+    State(state): State<AppState>,
+    Json(body): Json<Value>,
+) -> impl IntoResponse {
+    let wid = body["worldId"].as_str().unwrap_or("");
+    let player = body["player"].as_str().unwrap_or("");
+    match player_data::delete_player_data(wid, player, &state.minecraft).await {
+        Ok(v) => (StatusCode::OK, Json(v)),
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": e }))),
+    }
+}
+
+#[derive(Deserialize)]
+struct ItemTexQuery {
+    #[serde(rename = "worldId")]
+    world_id: Option<String>,
+    item: Option<String>,
+    color: Option<u32>,
+    face: Option<String>,
+}
+
+async fn get_item_texture(
+    State(state): State<AppState>,
+    Query(q): Query<ItemTexQuery>,
+) -> Response {
+    let Some(item) = q.item.as_deref().filter(|s| !s.trim().is_empty()) else {
+        return (StatusCode::BAD_REQUEST, Json(json!({ "error": "item manquant." }))).into_response();
+    };
+    let wid = match q.world_id.filter(|s| !s.is_empty()) {
+        Some(w) => w,
+        None => state.minecraft.get_state().await.active_world.unwrap_or_default(),
+    };
+    let wpath = if wid.is_empty() {
+        None
+    } else {
+        state.minecraft.resolve_world_path(&wid).ok()
+    };
+
+    let png = if let Some(face) = q.face.as_deref().filter(|s| !s.is_empty()) {
+        state
+            .textures
+            .get_block_face_texture(&wid, wpath.as_deref(), item, face)
+    } else {
+        state
+            .textures
+            .get_item_texture(&wid, wpath.as_deref(), item, q.color)
+    };
+
+    match png {
+        Some(bytes) => Response::builder()
+            .status(StatusCode::OK)
+            .header(header::CONTENT_TYPE, "image/png")
+            .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
+            .header(header::CACHE_CONTROL, "no-cache, no-store, must-revalidate")
+            .body(Body::from(bytes))
+            .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response()),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+#[derive(Deserialize)]
+struct ArmorTexQuery {
+    #[serde(rename = "worldId")]
+    world_id: Option<String>,
+    item: Option<String>,
+    layer: Option<u8>,
+    color: Option<u32>,
+    #[serde(rename = "assetId")]
+    asset_id: Option<String>,
+}
+
+async fn get_armor_texture(
+    State(state): State<AppState>,
+    Query(q): Query<ArmorTexQuery>,
+) -> Response {
+    let Some(item) = q.item.as_deref().filter(|s| !s.trim().is_empty()) else {
+        return (StatusCode::BAD_REQUEST, Json(json!({ "error": "item manquant." }))).into_response();
+    };
+    let wid = match q.world_id.filter(|s| !s.is_empty()) {
+        Some(w) => w,
+        None => state.minecraft.get_state().await.active_world.unwrap_or_default(),
+    };
+    let wpath = if wid.is_empty() {
+        None
+    } else {
+        state.minecraft.resolve_world_path(&wid).ok()
+    };
+
+    match state.textures.get_armor_texture(
+        &wid,
+        wpath.as_deref(),
+        item,
+        q.layer.unwrap_or(1),
+        q.color,
+        q.asset_id.as_deref(),
+    ) {
+        Some(bytes) => Response::builder()
+            .status(StatusCode::OK)
+            .header(header::CONTENT_TYPE, "image/png")
+            .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
+            .header(header::CACHE_CONTROL, "no-cache, no-store, must-revalidate")
+            .body(Body::from(bytes))
+            .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response()),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+#[derive(Deserialize)]
+struct SkinQuery {
+    name: Option<String>,
+    uuid: Option<String>,
+}
+
+async fn get_player_skin(
+    State(state): State<AppState>,
+    Query(q): Query<SkinQuery>,
+) -> Response {
+    let name = q.name.as_deref().unwrap_or("steve");
+    let bytes = state
+        .textures
+        .get_player_skin(name, q.uuid.as_deref(), state.minecraft.games_dir())
+        .await;
+    Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, "image/png")
+        .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
+        .header(header::CACHE_CONTROL, "no-cache, no-store, must-revalidate")
+        .body(Body::from(bytes))
+        .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
+}
+
+// ==================== TUNNEL, VERSIONS, MODS, LOGS ====================
+
+async fn post_tunnel_start(State(state): State<AppState>) -> Json<Value> {
+    Json(serde_json::to_value(state.tunnel.start(None).await).unwrap_or_default())
+}
+
+async fn post_tunnel_stop(State(state): State<AppState>) -> Json<Value> {
+    Json(serde_json::to_value(state.tunnel.stop().await).unwrap_or_default())
+}
+
+async fn get_tunnel_status(State(state): State<AppState>) -> Json<Value> {
+    Json(serde_json::to_value(state.tunnel.get_state().await).unwrap_or_default())
+}
+
+async fn post_tunnel_restart(
+    State(state): State<AppState>,
+    body: Option<Json<Value>>,
+) -> Json<Value> {
+    let force_new = body
+        .and_then(|Json(v)| v["forceNewPort"].as_bool())
+        .unwrap_or(false);
+    Json(serde_json::to_value(state.tunnel.restart(force_new).await).unwrap_or_default())
+}
+
+async fn get_vanilla_versions(State(state): State<AppState>) -> Json<Value> {
+    let versions = state.minecraft.installers().get_vanilla_versions().await;
+    Json(json!({ "versions": versions }))
+}
+
+#[derive(Deserialize)]
+struct ModloaderQuery {
+    loader: Option<String>,
+}
+
+async fn get_modloader_versions(
+    State(state): State<AppState>,
+    Query(q): Query<ModloaderQuery>,
+) -> impl IntoResponse {
+    let loader = q.loader.unwrap_or_else(|| "fabric".to_string());
+    match state.minecraft.installers().get_modloader_versions(&loader).await {
+        Ok(versions) => (StatusCode::OK, Json(json!({ "loader": loader, "versions": versions }))),
+        Err(e) => (
+            StatusCode::BAD_GATEWAY,
+            Json(json!({ "error": e, "versions": [] })),
+        ),
+    }
+}
+
+async fn post_mods_analyze(
+    State(state): State<AppState>,
+    Json(body): Json<Value>,
+) -> impl IntoResponse {
+    let raw = body["sourcePath"].as_str().unwrap_or("");
+    let src = expand_tilde(raw);
+    let sse = state.sse_tx.clone();
+    let cb = Box::new(move |pct: u32, msg: String, cur: usize, tot: usize| {
+        let _ = sse.send(json!({
+            "type": "mod_analyze_progress",
+            "data": { "progress": pct, "msg": msg, "current": cur, "total": tot },
+        }));
+    });
+    match mod_filter::analyze_mods(&src, Some(cb)) {
+        Ok(analysis) => (
+            StatusCode::OK,
+            Json(json!({ "sourcePath": src.to_string_lossy(), "analysis": analysis })),
+        ),
+        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))),
+    }
+}
+
+async fn post_mods_upload(
+    State(state): State<AppState>,
+    multipart: Multipart,
+) -> impl IntoResponse {
+    match stage_multipart(multipart).await {
+        Ok((src, orig_name)) => {
+            let sse = state.sse_tx.clone();
+            let cb = Box::new(move |pct: u32, msg: String, cur: usize, tot: usize| {
+                let _ = sse.send(json!({
+                    "type": "mod_analyze_progress",
+                    "data": { "progress": pct, "msg": msg, "current": cur, "total": tot },
+                }));
+            });
+            match mod_filter::analyze_mods(&src, Some(cb)) {
+                Ok(analysis) => (
+                    StatusCode::OK,
+                    Json(json!({
+                        "uploadedFile": src.to_string_lossy(),
+                        "originalFilename": orig_name,
+                        "analysis": analysis,
+                    })),
+                ),
+                Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))),
+            }
+        }
+        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))),
+    }
+}
+
+async fn post_mods_analyze_local(
+    State(state): State<AppState>,
+    Json(body): Json<Value>,
+) -> impl IntoResponse {
+    let mut paths: Vec<PathBuf> = Vec::new();
+    if let Some(arr) = body["paths"].as_array() {
+        for v in arr {
+            if let Some(s) = v.as_str() {
+                paths.push(expand_tilde(s));
+            }
+        }
+    } else if let Some(p) = body["path"].as_str() {
+        paths.push(expand_tilde(p));
+    }
+    if paths.is_empty() {
+        return (StatusCode::BAD_REQUEST, Json(json!({ "error": "Aucun chemin fourni." })));
+    }
+
+    let (target, orig_name) = if paths.len() == 1 {
+        let p = paths[0].clone();
+        let n = p
+            .file_name()
+            .map(|s| s.to_string_lossy().to_string())
+            .unwrap_or_default();
+        (p, n)
+    } else {
+        let staging = std::env::temp_dir().join(format!("mc_local_mods_{}", chrono::Utc::now().timestamp_millis()));
+        let mods_dir = staging.join("mods");
+        let _ = fs::create_dir_all(&mods_dir);
+        for p in &paths {
+            if p.is_file() {
+                if let Some(n) = p.file_name() {
+                    let _ = fs::copy(p, mods_dir.join(n));
+                }
+            }
+        }
+        (staging, format!("{} fichier(s)", paths.len()))
+    };
+
+    let sse = state.sse_tx.clone();
+    let cb = Box::new(move |pct: u32, msg: String, cur: usize, tot: usize| {
+        let _ = sse.send(json!({
+            "type": "mod_analyze_progress",
+            "data": { "progress": pct, "msg": msg, "current": cur, "total": tot },
+        }));
+    });
+    match mod_filter::analyze_mods(&target, Some(cb)) {
+        Ok(analysis) => (
+            StatusCode::OK,
+            Json(json!({
+                "uploadedFile": target.to_string_lossy(),
+                "originalFilename": orig_name,
+                "analysis": analysis,
+            })),
+        ),
+        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))),
+    }
+}
+
+async fn get_logs(
+    State(state): State<AppState>,
+    Query(q): Query<WorldIdQuery>,
+) -> Json<Value> {
+    let logs = state.minecraft.get_world_logs(q.world_id.as_deref()).await;
+    Json(json!({ "logs": logs, "worldId": q.world_id }))
+}
+
+async fn post_logs_clear(
+    State(state): State<AppState>,
+    body: Option<Json<Value>>,
+) -> Json<Value> {
+    let wid = body.and_then(|Json(v)| v["worldId"].as_str().map(|s| s.to_string()));
+    state.minecraft.clear_logs(wid.as_deref()).await;
+    Json(json!({ "success": true, "worldId": wid }))
+}
+
+// ==================== STATIC FILES & 404 FALLBACK ====================
+
+fn mime_for_path(p: &Path) -> &'static str {
+    match p.extension().and_then(|s| s.to_str()).unwrap_or("").to_lowercase().as_str() {
+        "html" => "text/html; charset=utf-8",
+        "css" => "text/css; charset=utf-8",
+        "js" => "text/javascript; charset=utf-8",
+        "json" => "application/json; charset=utf-8",
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "svg" => "image/svg+xml",
+        "ico" => "image/x-icon",
+        "woff2" => "font/woff2",
+        "woff" => "font/woff",
+        _ => "application/octet-stream",
+    }
+}
+
+async fn fallback_handler(State(state): State<AppState>, req: Request) -> Response {
+    let pathname = req.uri().path();
+    if pathname.starts_with("/api/") {
+        return (
+            StatusCode::NOT_FOUND,
+            Json(json!({ "error": format!("Route API introuvable: {}", pathname) })),
+        )
+            .into_response();
+    }
+
+    let rel = pathname.trim_start_matches('/');
+    let rel_path = if rel.is_empty() { "index.html" } else { rel };
+    let mut candidate = state.public_dir.join(rel_path);
+    if candidate.is_dir() {
+        candidate = candidate.join("index.html");
+    }
+
+    let Ok(canon_root) = state.public_dir.canonicalize() else {
+        return (StatusCode::NOT_FOUND, "404 Non trouvé").into_response();
+    };
+    let Ok(canon_file) = candidate.canonicalize() else {
+        return (StatusCode::NOT_FOUND, "404 Non trouvé").into_response();
+    };
+    if !canon_file.starts_with(&canon_root) {
+        return (StatusCode::FORBIDDEN, "Accès refusé").into_response();
+    }
+
+    match fs::read(&canon_file) {
+        Ok(bytes) => Response::builder()
+            .status(StatusCode::OK)
+            .header(header::CONTENT_TYPE, mime_for_path(&canon_file))
+            .header(header::CACHE_CONTROL, "no-cache, no-store, must-revalidate")
+            .header(header::PRAGMA, "no-cache")
+            .header(header::EXPIRES, "0")
+            .body(Body::from(bytes))
+            .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response()),
+        Err(_) => (StatusCode::NOT_FOUND, "404 Non trouvé").into_response(),
+    }
+}

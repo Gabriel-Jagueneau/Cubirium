@@ -1,0 +1,2520 @@
+use crate::services::config::{self, app_support_dir, legacy_app_support_dir, resolve_base_data_dir};
+use crate::services::installers::{compute_required_java, InstallOptions, InstallerService, ProgressFn};
+use crate::services::mod_filter;
+use crate::services::tunnel::{PublicWorldInfo, TunnelService, TunnelState};
+use chrono::Local;
+use once_cell::sync::Lazy;
+use regex::Regex;
+use serde::Serialize;
+use serde_json::{json, Value};
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::fs::{self, File};
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::process::{Child, ChildStdin, Command};
+use tokio::sync::{broadcast, Mutex, RwLock};
+use uuid::Uuid;
+use walkdir::WalkDir;
+use zip::write::SimpleFileOptions;
+use zip::{ZipArchive, ZipWriter};
+
+static ANSI_RE: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r"[\x1b\x9b]\[[0-9;?]*[a-zA-Z]").unwrap());
+static JOIN_RE: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r": ([A-Za-z0-9_]{1,16}) joined the game").unwrap());
+static LEAVE_RE: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r": ([A-Za-z0-9_]{1,16}) left the game").unwrap());
+static READY_RE: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r#"Done \([0-9.,]+s\)! For help, type "help""#).unwrap());
+static LIST_RE: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r"There are \d+ of a max of \d+ players online:(.*)").unwrap());
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MinecraftState {
+    pub status: String,
+    pub active_world: Option<String>,
+    pub start_time: Option<i64>,
+    pub base_runtime: i64,
+    pub runtime: i64,
+    pub uptime: i64,
+    pub players: Vec<String>,
+    pub tunnel: TunnelState,
+    pub is_downloading_java: bool,
+    pub java_download_step: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct JavaInfo {
+    pub exec_file: String,
+    pub java_home: Option<String>,
+    pub is_working: bool,
+    pub major: u32,
+    pub required_major: u32,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorldHealth {
+    pub status: String,
+    pub reason: Option<String>,
+    pub last_crash_at: Option<i64>,
+    pub code: Option<i32>,
+    pub diagnosis: Option<String>,
+}
+
+struct McInner {
+    status: String,
+    active_world: Option<String>,
+    start_time: Option<i64>,
+    base_runtime: i64,
+    players: Vec<String>,
+    is_downloading_java: bool,
+    java_download_step: String,
+    logs_by_world: HashMap<String, VecDeque<String>>,
+    world_health: HashMap<String, WorldHealth>,
+    migration_status: HashMap<String, Value>,
+    player_gamemodes: HashMap<String, (String, Instant)>,
+    pending_exports: HashMap<String, (PathBuf, String, Instant)>,
+    active_child_pid: Option<u32>,
+    stdin_tx: Option<Arc<Mutex<ChildStdin>>>,
+    was_stopping: bool,
+}
+
+pub struct MinecraftService {
+    inner: Arc<RwLock<McInner>>,
+    games_dir: PathBuf,
+    internal_backups_dir: PathBuf,
+    sse_tx: broadcast::Sender<Value>,
+    tunnel: Arc<TunnelService>,
+    installers: Arc<InstallerService>,
+}
+
+impl MinecraftService {
+    pub fn new(
+        sse_tx: broadcast::Sender<Value>,
+        tunnel: Arc<TunnelService>,
+        installers: Arc<InstallerService>,
+    ) -> Self {
+        let games_dir = Self::resolve_games_dir();
+        let _ = fs::create_dir_all(&games_dir);
+        let internal_backups_dir = games_dir
+            .parent()
+            .unwrap_or(&games_dir)
+            .join("world-backups");
+        let _ = fs::create_dir_all(&internal_backups_dir);
+
+        Self {
+            inner: Arc::new(RwLock::new(McInner {
+                status: "STOPPED".to_string(),
+                active_world: None,
+                start_time: None,
+                base_runtime: 0,
+                players: Vec::new(),
+                is_downloading_java: false,
+                java_download_step: String::new(),
+                logs_by_world: HashMap::new(),
+                world_health: HashMap::new(),
+                migration_status: HashMap::new(),
+                player_gamemodes: HashMap::new(),
+                pending_exports: HashMap::new(),
+                active_child_pid: None,
+                stdin_tx: None,
+                was_stopping: false,
+            })),
+            games_dir,
+            internal_backups_dir,
+            sse_tx,
+            tunnel,
+            installers,
+        }
+    }
+
+    fn resolve_games_dir() -> PathBuf {
+        if let Ok(env_dir) = std::env::var("GAMES_DIR") {
+            let p = PathBuf::from(env_dir);
+            if !p.as_os_str().is_empty() {
+                return p;
+            }
+        }
+        let support_games = app_support_dir().join("games");
+        let legacy_games = legacy_app_support_dir().join("games");
+        if !support_games.exists() && legacy_games.exists() {
+            let _ = copy_dir_recursive(&legacy_games, &support_games);
+        }
+        support_games
+    }
+
+    pub fn games_dir(&self) -> &Path {
+        &self.games_dir
+    }
+
+    pub fn installers(&self) -> &Arc<InstallerService> {
+        &self.installers
+    }
+
+    pub fn resolve_world_path(&self, world_id: &str) -> Result<PathBuf, String> {
+        let safe = Path::new(world_id)
+            .file_name()
+            .map(|s| s.to_string_lossy().to_string())
+            .ok_or_else(|| "Identifiant de monde invalide.".to_string())?;
+        if safe.is_empty() || safe == "." || safe == ".." || safe != world_id {
+            return Err("Identifiant de monde invalide.".to_string());
+        }
+        let p = self.games_dir.join(&safe);
+        if !p.exists() {
+            return Err(format!("Monde introuvable: {}", safe));
+        }
+        Ok(p)
+    }
+
+    fn now_ms() -> i64 {
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_millis() as i64)
+            .unwrap_or(0)
+    }
+
+    pub fn broadcast(&self, event_type: &str, data: Value) {
+        let _ = self.sse_tx.send(json!({
+            "type": event_type,
+            "data": data,
+            "timestamp": Self::now_ms(),
+        }));
+    }
+
+    pub async fn get_state(&self) -> MinecraftState {
+        let tunnel_state = self.tunnel.get_state().await;
+        let g = self.inner.read().await;
+        let uptime = match (g.status.as_str(), g.start_time) {
+            ("RUNNING" | "STARTING" | "STOPPING", Some(st)) => ((Self::now_ms() - st) / 1000).max(0),
+            _ => 0,
+        };
+        MinecraftState {
+            status: g.status.clone(),
+            active_world: g.active_world.clone(),
+            start_time: g.start_time,
+            base_runtime: g.base_runtime,
+            runtime: g.base_runtime + uptime,
+            uptime,
+            players: g.players.clone(),
+            tunnel: tunnel_state,
+            is_downloading_java: g.is_downloading_java,
+            java_download_step: g.java_download_step.clone(),
+        }
+    }
+
+    pub async fn set_recent_player_gamemode(&self, world_id: &str, player: &str, mode: &str) {
+        let key = format!("{}:{}", world_id, player.to_lowercase());
+        self.inner
+            .write()
+            .await
+            .player_gamemodes
+            .insert(key, (mode.to_string(), Instant::now()));
+    }
+
+    pub async fn get_recent_player_gamemode(&self, world_id: &str, player: &str) -> Option<String> {
+        let key = format!("{}:{}", world_id, player.to_lowercase());
+        let g = self.inner.read().await;
+        g.player_gamemodes.get(&key).and_then(|(m, ts)| {
+            if ts.elapsed() < Duration::from_secs(120) {
+                Some(m.clone())
+            } else {
+                None
+            }
+        })
+    }
+
+    pub async fn remove_online_player_from_state(&self, player: &str) {
+        let mut g = self.inner.write().await;
+        g.players.retain(|p| !p.eq_ignore_ascii_case(player));
+        let pl = g.players.clone();
+        drop(g);
+        self.broadcast("players", json!(pl));
+    }
+
+    pub fn read_world_properties_map(&self, world_path: &Path) -> HashMap<String, String> {
+        let mut map = HashMap::new();
+        if let Ok(raw) = fs::read_to_string(world_path.join("server.properties")) {
+            for line in raw.lines() {
+                let t = line.trim();
+                if t.is_empty() || t.starts_with('#') {
+                    continue;
+                }
+                if let Some((k, v)) = t.split_once('=') {
+                    map.insert(k.trim().to_string(), v.trim().to_string());
+                }
+            }
+        }
+        map
+    }
+
+    fn read_world_runtime(&self, world_path: &Path) -> (i64, i64) {
+        for fname in ["runtime.json", ".runtime.json", "world_info.json"] {
+            if let Ok(raw) = fs::read_to_string(world_path.join(fname)) {
+                if let Ok(v) = serde_json::from_str::<Value>(&raw) {
+                    let total = v["totalRuntime"].as_i64().unwrap_or(0);
+                    let last = v["lastStartedAt"].as_i64().unwrap_or(0);
+                    return (total, last);
+                }
+            }
+        }
+        (0, 0)
+    }
+
+    fn write_world_runtime(&self, world_path: &Path, total_runtime: i64, last_started_at: i64) {
+        let payload = json!({
+            "totalRuntime": total_runtime,
+            "lastStartedAt": last_started_at,
+            "updatedAt": Self::now_ms(),
+        });
+        let text = serde_json::to_string_pretty(&payload).unwrap_or_default();
+        let _ = fs::write(world_path.join("runtime.json"), &text);
+        let _ = fs::write(world_path.join(".runtime.json"), &text);
+    }
+
+    pub fn get_world_version(&self, world_path: &Path) -> String {
+        if let Ok(raw) = fs::read_to_string(world_path.join("version.txt")) {
+            let v = raw.trim();
+            if !v.is_empty() {
+                return v.to_string();
+            }
+        }
+        "1.21.1".to_string()
+    }
+
+    fn get_world_type(&self, world_path: &Path) -> String {
+        if let Ok(raw) = fs::read_to_string(world_path.join("type.txt")) {
+            match raw.trim().to_lowercase().as_str() {
+                "crossplay" => return "Crossplay".to_string(),
+                "modded" | "moddé" => return "Moddé".to_string(),
+                "vanilla" => return "Vanilla".to_string(),
+                _ => {}
+            }
+        }
+        if world_path.join("plugins").join("Geyser-Spigot.jar").exists() {
+            return "Crossplay".to_string();
+        }
+        if world_path.join("mods").exists()
+            && fs::read_dir(world_path.join("mods"))
+                .map(|mut d| d.next().is_some())
+                .unwrap_or(false)
+        {
+            return "Moddé".to_string();
+        }
+        "Vanilla".to_string()
+    }
+
+    fn dir_size_bytes(path: &Path) -> u64 {
+        if !path.exists() {
+            return 0;
+        }
+        WalkDir::new(path)
+            .into_iter()
+            .flatten()
+            .filter(|e| e.file_type().is_file())
+            .filter_map(|e| e.metadata().ok().map(|m| m.len()))
+            .sum()
+    }
+
+    fn format_bytes(bytes: u64) -> String {
+        if bytes >= 1024 * 1024 * 1024 {
+            format!("{:.2} Go", bytes as f64 / (1024.0 * 1024.0 * 1024.0))
+        } else if bytes >= 1024 * 1024 {
+            format!("{:.1} Mo", bytes as f64 / (1024.0 * 1024.0))
+        } else if bytes >= 1024 {
+            format!("{:.0} Ko", bytes as f64 / 1024.0)
+        } else {
+            format!("{} o", bytes)
+        }
+    }
+
+    fn can_launch_world(&self, world_path: &Path) -> bool {
+        world_path.join("server.jar").exists()
+            || world_path.join("run.sh").exists()
+            || world_path.join("run.bat").exists()
+            || world_path.join("quilt-server-launch.jar").exists()
+            || Self::find_args_file(world_path).is_some()
+            || Self::find_forge_shim(world_path).is_some()
+    }
+
+    pub async fn list_worlds(&self) -> Vec<Value> {
+        let mut worlds = Vec::new();
+        let Ok(entries) = fs::read_dir(&self.games_dir) else {
+            return worlds;
+        };
+
+        let (active_world, status, start_time, world_health) = {
+            let g = self.inner.read().await;
+            (
+                g.active_world.clone(),
+                g.status.clone(),
+                g.start_time,
+                g.world_health.clone(),
+            )
+        };
+
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if !path.is_dir() {
+                continue;
+            }
+            let id = entry.file_name().to_string_lossy().to_string();
+            if id.starts_with('.') || id.starts_with("__temp_rename_") {
+                continue;
+            }
+            // Purge empty dirs
+            let is_empty = fs::read_dir(&path)
+                .map(|mut d| d.next().is_none())
+                .unwrap_or(false);
+            if is_empty {
+                let _ = fs::remove_dir(&path);
+                continue;
+            }
+
+            let props = self.read_world_properties_map(&path);
+            let port = props
+                .get("server-port")
+                .cloned()
+                .unwrap_or_else(|| "25565".to_string());
+            let motd = props
+                .get("motd")
+                .cloned()
+                .unwrap_or_else(|| "A Minecraft Server".to_string());
+            let level_name = props
+                .get("level-name")
+                .cloned()
+                .unwrap_or_else(|| "world".to_string());
+
+            let version = self.get_world_version(&path);
+            let wtype = self.get_world_type(&path);
+            let launcher_ver = fs::read_to_string(path.join("loader.txt"))
+                .map(|s| s.trim().to_string())
+                .unwrap_or_else(|_| wtype.clone());
+            let mods_count = fs::read_dir(path.join("mods"))
+                .map(|rd| {
+                    rd.flatten()
+                        .filter(|e| {
+                            e.path()
+                                .extension()
+                                .map(|x| x.eq_ignore_ascii_case("jar"))
+                                .unwrap_or(false)
+                        })
+                        .count()
+                })
+                .unwrap_or(0);
+
+            let (base_runtime, last_started_at) = self.read_world_runtime(&path);
+            let is_running = active_world.as_deref() == Some(id.as_str())
+                && matches!(status.as_str(), "RUNNING" | "STARTING" | "STOPPING");
+            let uptime = if is_running {
+                start_time
+                    .map(|st| ((Self::now_ms() - st) / 1000).max(0))
+                    .unwrap_or(0)
+            } else {
+                0
+            };
+
+            let data_dir = path.join(&level_name);
+            let overworld_dir = data_dir.join("region");
+            let nether_dir = if data_dir.join("DIM-1").exists() {
+                data_dir.join("DIM-1")
+            } else {
+                path.join(format!("{}_nether", level_name))
+            };
+            let end_dir = if data_dir.join("DIM1").exists() {
+                data_dir.join("DIM1")
+            } else {
+                path.join(format!("{}_the_end", level_name))
+            };
+
+            let dimensions = json!([
+                {
+                    "id": "overworld",
+                    "name": "Overworld (Surface)",
+                    "folder": format!("{}/region", level_name),
+                    "size": Self::format_bytes(Self::dir_size_bytes(&overworld_dir)),
+                    "isLoaded": overworld_dir.exists(),
+                },
+                {
+                    "id": "nether",
+                    "name": "Le Nether",
+                    "folder": nether_dir.strip_prefix(&path).unwrap_or(&nether_dir).to_string_lossy(),
+                    "size": Self::format_bytes(Self::dir_size_bytes(&nether_dir)),
+                    "isLoaded": nether_dir.exists(),
+                },
+                {
+                    "id": "the_end",
+                    "name": "L'End",
+                    "folder": end_dir.strip_prefix(&path).unwrap_or(&end_dir).to_string_lossy(),
+                    "size": Self::format_bytes(Self::dir_size_bytes(&end_dir)),
+                    "isLoaded": end_dir.exists(),
+                }
+            ]);
+
+            let health = world_health.get(&id);
+            let health_status = health
+                .map(|h| h.status.as_str())
+                .unwrap_or("healthy");
+
+            let world_bytes = Self::dir_size_bytes(&data_dir);
+            worlds.push(json!({
+                "id": id,
+                "name": id,
+                "path": path.to_string_lossy(),
+                "type": wtype,
+                "version": version,
+                "launcherVersion": launcher_ver,
+                "modsCount": mods_count,
+                "port": port,
+                "motd": motd,
+                "worldSize": Self::format_bytes(world_bytes),
+                "canLaunch": self.can_launch_world(&path),
+                "needsRepair": health_status == "needs_repair",
+                "isCorrupted": health_status == "corrupted",
+                "healthStatus": health_status,
+                "crashReason": health.and_then(|h| h.reason.clone()),
+                "isRunning": is_running,
+                "startTime": if is_running { start_time } else { None },
+                "lastStartedAt": last_started_at,
+                "baseRuntime": base_runtime,
+                "runtime": base_runtime + uptime,
+                "uptime": uptime,
+                "dimensions": dimensions,
+            }));
+        }
+
+        worlds.sort_by(|a, b| {
+            let la = a["lastStartedAt"].as_i64().unwrap_or(0);
+            let lb = b["lastStartedAt"].as_i64().unwrap_or(0);
+            lb.cmp(&la).then_with(|| {
+                a["name"]
+                    .as_str()
+                    .unwrap_or("")
+                    .cmp(b["name"].as_str().unwrap_or(""))
+            })
+        });
+        worlds
+    }
+
+    // ==================== JAVA DETECTION & TEMURIN AUTO-INSTALL ====================
+
+    fn probe_java_major(exec_file: &str) -> Option<u32> {
+        let mut cmd = std::process::Command::new(exec_file);
+        cmd.arg("-version");
+        #[cfg(target_os = "windows")]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x08000000);
+        }
+        let out = cmd.output().ok()?;
+        let combined = format!(
+            "{}\n{}",
+            String::from_utf8_lossy(&out.stderr),
+            String::from_utf8_lossy(&out.stdout)
+        );
+        let re = Regex::new(r#"version "(\d+)(?:\.(\d+))?"#).ok()?;
+        let cap = re.captures(&combined)?;
+        let first: u32 = cap[1].parse().ok()?;
+        if first == 1 {
+            cap.get(2).and_then(|m| m.as_str().parse().ok())
+        } else {
+            Some(first)
+        }
+    }
+
+    pub fn is_java_compatible(major: u32, required: u32, is_modded: bool) -> bool {
+        match required {
+            8 => major == 8,
+            17 => major == 17,
+            21 => {
+                if is_modded {
+                    major == 21
+                } else {
+                    major >= 21
+                }
+            }
+            r if r >= 25 => major >= r,
+            _ => major >= required,
+        }
+    }
+
+    fn runtime_base_dir() -> PathBuf {
+        #[cfg(target_os = "windows")]
+        {
+            if let Ok(local) = std::env::var("LOCALAPPDATA") {
+                return PathBuf::from(local).join("Cubirium").join("runtime");
+            }
+        }
+        resolve_base_data_dir().join("runtime")
+    }
+
+    pub fn find_java_executable(&self, required_major: u32, is_modded: bool) -> Option<JavaInfo> {
+        let mut candidates: Vec<(bool, PathBuf)> = Vec::new();
+        let java_bin_name = if cfg!(target_os = "windows") {
+            "java.exe"
+        } else {
+            "java"
+        };
+
+        // 1. Local Cubirium runtimes
+        let mut rt_dirs = vec![Self::runtime_base_dir(), app_support_dir().join("runtime")];
+        rt_dirs.push(legacy_app_support_dir().join("runtime"));
+        for rt in rt_dirs {
+            if let Ok(entries) = fs::read_dir(&rt) {
+                for e in entries.flatten() {
+                    let p = e.path();
+                    for sub in [
+                        p.join("bin").join(java_bin_name),
+                        p.join("Contents/Home/bin").join(java_bin_name),
+                    ] {
+                        if sub.exists() {
+                            candidates.push((true, sub));
+                        }
+                    }
+                    // Also check one level deeper (extracted archive root dir)
+                    if let Ok(inner) = fs::read_dir(&p) {
+                        for ie in inner.flatten() {
+                            let ip = ie.path();
+                            for sub in [
+                                ip.join("bin").join(java_bin_name),
+                                ip.join("Contents/Home/bin").join(java_bin_name),
+                            ] {
+                                if sub.exists() {
+                                    candidates.push((true, sub));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2. System JDKs
+        #[cfg(target_os = "macos")]
+        {
+            if let Ok(entries) = fs::read_dir("/Library/Java/JavaVirtualMachines") {
+                for e in entries.flatten() {
+                    let b = e.path().join("Contents/Home/bin/java");
+                    if b.exists() {
+                        candidates.push((false, b));
+                    }
+                }
+            }
+            for prefix in ["/opt/homebrew/opt", "/usr/local/opt"] {
+                for pkg in [
+                    format!("openjdk@{}", required_major),
+                    "openjdk@25".into(),
+                    "openjdk@21".into(),
+                    "openjdk@17".into(),
+                    "openjdk".into(),
+                ] {
+                    let b = PathBuf::from(prefix).join(pkg).join("bin/java");
+                    if b.exists() {
+                        candidates.push((false, b));
+                    }
+                }
+            }
+        }
+        #[cfg(target_os = "windows")]
+        {
+            for root in ["C:\\Program Files", "C:\\Program Files (x86)"] {
+                for vendor in [
+                    "Eclipse Adoptium",
+                    "Microsoft",
+                    "Java",
+                    "BellSoft",
+                    "Zulu",
+                    "Amazon Corretto",
+                    "Oracle",
+                ] {
+                    let vdir = Path::new(root).join(vendor);
+                    if let Ok(entries) = fs::read_dir(&vdir) {
+                        for e in entries.flatten() {
+                            let b = e.path().join("bin").join("java.exe");
+                            if b.exists() {
+                                candidates.push((false, b));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if let Ok(jh) = std::env::var("JAVA_HOME") {
+            let b = PathBuf::from(jh).join("bin").join(java_bin_name);
+            if b.exists() {
+                candidates.push((false, b));
+            }
+        }
+        candidates.push((false, PathBuf::from(java_bin_name)));
+
+        let mut working: Vec<(bool, u32, PathBuf)> = Vec::new();
+        let mut seen = HashSet::new();
+        for (is_local, path) in candidates {
+            let key = path.to_string_lossy().to_string();
+            if !seen.insert(key.clone()) {
+                continue;
+            }
+            if let Some(maj) = Self::probe_java_major(&key) {
+                if Self::is_java_compatible(maj, required_major, is_modded) {
+                    working.push((is_local, maj, path));
+                }
+            }
+        }
+
+        working.sort_by(|a, b| {
+            b.0.cmp(&a.0)
+                .then_with(|| (b.1 == required_major).cmp(&(a.1 == required_major)))
+                .then_with(|| b.1.cmp(&a.1))
+        });
+
+        let (_, major, exec_path) = working.into_iter().next()?;
+        let java_home = exec_path
+            .parent()
+            .and_then(|p| p.parent())
+            .map(|p| p.to_string_lossy().to_string());
+        Some(JavaInfo {
+            exec_file: exec_path.to_string_lossy().to_string(),
+            java_home,
+            is_working: true,
+            major,
+            required_major,
+        })
+    }
+
+    pub async fn ensure_java_ready(
+        &self,
+        required_major: u32,
+        is_modded: bool,
+    ) -> Result<JavaInfo, String> {
+        if let Some(info) = self.find_java_executable(required_major, is_modded) {
+            return Ok(info);
+        }
+
+        {
+            let mut g = self.inner.write().await;
+            g.is_downloading_java = true;
+            g.java_download_step = format!("Téléchargement de Java {} (Eclipse Temurin)...", required_major);
+        }
+        self.broadcast("status", serde_json::to_value(self.get_state().await).unwrap_or_default());
+
+        let os_param = if cfg!(target_os = "windows") {
+            "windows"
+        } else if cfg!(target_os = "macos") {
+            "mac"
+        } else {
+            "linux"
+        };
+        let arch_param = if cfg!(target_os = "macos") && required_major == 8 {
+            "x64"
+        } else if cfg!(target_arch = "aarch64") {
+            "aarch64"
+        } else {
+            "x64"
+        };
+
+        let rt_base = Self::runtime_base_dir();
+        let _ = fs::create_dir_all(&rt_base);
+        let target_dir = rt_base.join(format!("java-{}", required_major));
+        let archive_ext = if cfg!(target_os = "windows") { "zip" } else { "tar.gz" };
+        let archive_path = rt_base.join(format!("temp-java-{}.{}", required_major, archive_ext));
+
+        let primary_url = format!(
+            "https://api.adoptium.net/v3/binary/latest/{}/ga/{}/{}/jdk/hotspot/normal/eclipse",
+            required_major, os_param, arch_param
+        );
+        let fallback_url = format!(
+            "https://api.adoptium.net/v3/binary/latest/{}/ga/{}/{}/jre/hotspot/normal/eclipse",
+            required_major, os_param, arch_param
+        );
+
+        let dl_res = match self.installers.download_file(&primary_url, &archive_path, None).await {
+            Ok(n) => Ok(n),
+            Err(_) => self.installers.download_file(&fallback_url, &archive_path, None).await,
+        };
+
+        let result: Result<JavaInfo, String> = match dl_res {
+            Ok(_) => {
+                let _ = fs::remove_dir_all(&target_dir);
+                let _ = fs::create_dir_all(&target_dir);
+                let extract_res = if archive_ext == "zip" {
+                    extract_zip_to_dir(&archive_path, &target_dir)
+                } else {
+                    extract_targz_to_dir(&archive_path, &target_dir)
+                };
+                let _ = fs::remove_file(&archive_path);
+                match extract_res {
+                    Ok(_) => self
+                        .find_java_executable(required_major, is_modded)
+                        .ok_or_else(|| format!("Java {} installé mais exécutable introuvable.", required_major)),
+                    Err(e) => Err(format!("Extraction Java {} échouée: {}", required_major, e)),
+                }
+            }
+            Err(e) => Err(format!("Téléchargement Java {} échoué: {}", required_major, e)),
+        };
+
+        {
+            let mut g = self.inner.write().await;
+            g.is_downloading_java = false;
+            g.java_download_step.clear();
+        }
+        self.broadcast("status", serde_json::to_value(self.get_state().await).unwrap_or_default());
+        result
+    }
+
+    // ==================== WORLD CREATION ====================
+
+    pub async fn create_world(&self, payload: Value) -> Result<Value, String> {
+        let raw_name = payload["name"].as_str().unwrap_or("").trim();
+        let mut clean_id: String = raw_name
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() || c == '_' || c == '-' { c } else { '-' })
+            .collect();
+        clean_id = clean_id.trim_matches('-').to_string();
+        if clean_id.is_empty() {
+            let mut n = 1;
+            while self.games_dir.join(format!("monde-{}", n)).exists() {
+                n += 1;
+            }
+            clean_id = format!("monde-{}", n);
+        }
+
+        let target_dir = self.games_dir.join(&clean_id);
+        if target_dir.exists() {
+            return Err(format!("Un monde nommé '{}' existe déjà.", clean_id));
+        }
+
+        let wtype = payload["type"].as_str().unwrap_or("vanilla").to_lowercase();
+        let version = payload["version"].as_str().unwrap_or("1.21.1").to_string();
+        let options = InstallOptions {
+            seed: payload["seed"].as_str().unwrap_or("").to_string(),
+            offline: payload["offline"].as_bool().unwrap_or(false),
+        };
+
+        let sse = self.sse_tx.clone();
+        let wid_c = clean_id.clone();
+        let on_progress: ProgressFn = Arc::new(move |pct: u32, msg: String| {
+            let _ = sse.send(json!({
+                "type": "install_progress",
+                "data": { "progress": pct, "msg": msg, "worldId": wid_c },
+                "timestamp": Self::now_ms(),
+            }));
+        });
+
+        let req_java = compute_required_java(&version);
+        let java_info = self.ensure_java_ready(req_java, wtype == "modded").await?;
+
+        if wtype == "crossplay" {
+            let res = self
+                .installers
+                .install_crossplay_server(&clean_id, &target_dir, &version, Some(on_progress), &options, false)
+                .await?;
+            let worlds = self.list_worlds().await;
+            self.broadcast("worlds", json!(worlds));
+            return Ok(json!({ "success": true, "world": res }));
+        }
+
+        if wtype == "modded" {
+            let source_path = payload["sourcePath"].as_str().map(config::expand_tilde);
+            let mut effective_loader = payload["loader"].as_str().unwrap_or("fabric").to_lowercase();
+            let mut effective_version = version.clone();
+            let mut effective_loader_ver = payload["loaderVersion"].as_str().map(|s| s.to_string());
+            let mut filter_report = Value::Null;
+
+            fs::create_dir_all(target_dir.join("mods")).map_err(|e| e.to_string())?;
+
+            if let Some(ref sp) = source_path {
+                if sp.exists() {
+                    let analysis = mod_filter::analyze_mods(sp, None)?;
+                    if payload["loader"].as_str().map(|s| s.is_empty()).unwrap_or(true) {
+                        effective_loader = analysis.detected_loader.clone();
+                    }
+                    if payload["version"].as_str().map(|s| s.is_empty()).unwrap_or(true) && analysis.mc_version_detected {
+                        effective_version = analysis.detected_mc_version.clone();
+                    }
+                    if effective_loader_ver.is_none() {
+                        effective_loader_ver = analysis.detected_loader_version.clone();
+                    }
+                    let sel: Option<Vec<String>> = payload["selectedMods"]
+                        .as_array()
+                        .or_else(|| payload["overrideMods"].as_array())
+                        .map(|arr| {
+                            arr.iter()
+                                .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                                .collect()
+                        });
+                    let keep_all = payload["keepAllMods"].as_bool().unwrap_or(false);
+                    filter_report = mod_filter::deploy_server_mods(
+                        &analysis,
+                        &target_dir.join("mods"),
+                        sel.as_deref(),
+                        keep_all,
+                    )?;
+                }
+            }
+
+            let install_res = self
+                .installers
+                .install_modloader_server(
+                    &effective_version,
+                    &effective_loader,
+                    effective_loader_ver.as_deref(),
+                    &java_info.exec_file,
+                    &target_dir,
+                    Some(on_progress.clone()),
+                )
+                .await?;
+
+            InstallerService::write_standard_server_files(
+                &target_dir,
+                &effective_version,
+                "Cubirium Moddé",
+                &options,
+                false,
+            )?;
+            let _ = fs::write(target_dir.join("type.txt"), "modded\n");
+            let loader_label = format!(
+                "{} {}",
+                effective_loader,
+                install_res["loaderVersion"].as_str().unwrap_or("")
+            );
+            let _ = fs::write(target_dir.join("loader.txt"), format!("{}\n", loader_label.trim()));
+            on_progress(100, "Monde moddé prêt !".to_string());
+
+            let worlds = self.list_worlds().await;
+            self.broadcast("worlds", json!(worlds));
+            return Ok(json!({
+                "success": true,
+                "worldId": clean_id,
+                "path": target_dir.to_string_lossy(),
+                "version": effective_version,
+                "loader": effective_loader,
+                "filterReport": filter_report,
+            }));
+        }
+
+        // Vanilla
+        let res = self
+            .installers
+            .install_vanilla_server(&clean_id, &version, &target_dir, Some(on_progress), &options, false)
+            .await?;
+        let worlds = self.list_worlds().await;
+        self.broadcast("worlds", json!(worlds));
+        Ok(json!({ "success": true, "world": res }))
+    }
+
+    // ==================== SERVER LIFECYCLE ====================
+
+    fn find_args_file(world_path: &Path) -> Option<PathBuf> {
+        let target_name = if cfg!(target_os = "windows") {
+            "win_args.txt"
+        } else {
+            "unix_args.txt"
+        };
+        let lib_dir = world_path.join("libraries");
+        if !lib_dir.exists() {
+            return None;
+        }
+        for e in WalkDir::new(&lib_dir).max_depth(8).into_iter().flatten() {
+            if e.file_type().is_file() && e.file_name().to_string_lossy() == target_name {
+                return Some(e.path().to_path_buf());
+            }
+        }
+        None
+    }
+
+    fn find_forge_shim(world_path: &Path) -> Option<PathBuf> {
+        if let Ok(rd) = fs::read_dir(world_path) {
+            for e in rd.flatten() {
+                let n = e.file_name().to_string_lossy().to_string();
+                if (n.starts_with("forge-") && n.ends_with("-shim.jar"))
+                    || n == "quilt-server-launch.jar"
+                {
+                    return Some(e.path());
+                }
+            }
+        }
+        None
+    }
+
+    fn remove_session_locks(world_path: &Path) {
+        for e in WalkDir::new(world_path).max_depth(4).into_iter().flatten() {
+            if e.file_type().is_file() && e.file_name().to_string_lossy() == "session.lock" {
+                let _ = fs::remove_file(e.path());
+            }
+        }
+    }
+
+    fn patch_property(world_path: &Path, key: &str, value: &str) {
+        let p = world_path.join("server.properties");
+        let raw = fs::read_to_string(&p).unwrap_or_default();
+        let mut found = false;
+        let mut lines: Vec<String> = raw
+            .lines()
+            .map(|l| {
+                if l.trim_start().starts_with(&format!("{}=", key)) {
+                    found = true;
+                    format!("{}={}", key, value)
+                } else {
+                    l.to_string()
+                }
+            })
+            .collect();
+        if !found {
+            lines.push(format!("{}={}", key, value));
+        }
+        let _ = fs::write(&p, lines.join("\n") + "\n");
+    }
+
+    pub async fn start_world(self: &Arc<Self>, world_id: &str, force: bool) -> Result<MinecraftState, String> {
+        let world_path = self.resolve_world_path(world_id)?;
+        {
+            let g = self.inner.read().await;
+            if g.status != "STOPPED" {
+                return Err("Un serveur est déjà en cours d'exécution.".to_string());
+            }
+        }
+
+        let version = self.get_world_version(&world_path);
+        let wtype = self.get_world_type(&world_path);
+        let is_modded = wtype == "Moddé";
+        let req_java = compute_required_java(&version);
+        let java_info = self.ensure_java_ready(req_java, is_modded).await?;
+
+        Self::remove_session_locks(&world_path);
+        let _ = fs::write(world_path.join("eula.txt"), "eula=true\n");
+        Self::patch_property(&world_path, "broadcast-console-to-ops", "false");
+        if force {
+            Self::patch_property(&world_path, "max-tick-time", "-1");
+            for e in WalkDir::new(&world_path).max_depth(5).into_iter().flatten() {
+                if e.file_type().is_file()
+                    && e.path().extension().map(|x| x == "mca").unwrap_or(false)
+                    && e.metadata().map(|m| m.len() == 0).unwrap_or(false)
+                {
+                    let _ = fs::remove_file(e.path());
+                }
+            }
+        }
+
+        let props = self.read_world_properties_map(&world_path);
+        let server_port: u16 = props
+            .get("server-port")
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(25565);
+        let max_players: u32 = props
+            .get("max-players")
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(20);
+        let gamemode = props
+            .get("gamemode")
+            .cloned()
+            .unwrap_or_else(|| "survival".to_string());
+
+        let (base_runtime, _) = self.read_world_runtime(&world_path);
+        let now = Self::now_ms();
+        self.write_world_runtime(&world_path, base_runtime, now);
+
+        // Build Java Command
+        let mem_flags: Vec<&str> = if req_java <= 8 {
+            vec!["-Xms2G", "-Xmx4G", "-XX:+UseG1GC"]
+        } else {
+            vec!["-Xms3G", "-Xmx6G", "-XX:+UseG1GC"]
+        };
+
+        let mut cmd = if let Some(args_file) = Self::find_args_file(&world_path) {
+            let mut c = Command::new(&java_info.exec_file);
+            for f in &mem_flags {
+                c.arg(f);
+            }
+            let user_jvm = world_path.join("user_jvm_args.txt");
+            if user_jvm.exists() {
+                c.arg(format!("@{}", user_jvm.to_string_lossy()));
+            }
+            c.arg(format!("@{}", args_file.to_string_lossy()));
+            c.arg("nogui");
+            c
+        } else if let Some(shim) = Self::find_forge_shim(&world_path) {
+            let mut c = Command::new(&java_info.exec_file);
+            for f in &mem_flags {
+                c.arg(f);
+            }
+            c.arg("-jar").arg(shim).arg("nogui");
+            c
+        } else if world_path.join("server.jar").exists() {
+            let mut c = Command::new(&java_info.exec_file);
+            for f in &mem_flags {
+                c.arg(f);
+            }
+            c.arg("-jar").arg("server.jar").arg("nogui");
+            c
+        } else if cfg!(target_os = "windows") && world_path.join("run.bat").exists() {
+            let mut c = Command::new("cmd.exe");
+            c.args(["/c", "run.bat", "nogui"]);
+            c
+        } else if world_path.join("run.sh").exists() {
+            let mut c = Command::new("/bin/sh");
+            c.args(["run.sh", "nogui"]);
+            c
+        } else {
+            return Err("Aucun fichier serveur (server.jar / run.sh) trouvé dans ce monde.".to_string());
+        };
+
+        cmd.current_dir(&world_path)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .env("JAVA_BIN", &java_info.exec_file)
+            .env("JAVA_EXEC", &java_info.exec_file);
+
+        if let Some(ref jh) = java_info.java_home {
+            cmd.env("JAVA_HOME", jh);
+        }
+
+        #[cfg(target_os = "windows")]
+        {
+            cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
+        }
+
+        let mut child: Child = cmd
+            .spawn()
+            .map_err(|e| format!("Impossible de lancer Java: {}", e))?;
+
+        let pid = child.id();
+        let stdin = child.stdin.take().map(|s| Arc::new(Mutex::new(s)));
+        let stdout = child.stdout.take();
+        let stderr = child.stderr.take();
+
+        {
+            let mut g = self.inner.write().await;
+            g.status = "STARTING".to_string();
+            g.active_world = Some(world_id.to_string());
+            g.start_time = Some(now);
+            g.base_runtime = base_runtime;
+            g.players.clear();
+            g.active_child_pid = pid;
+            g.stdin_tx = stdin;
+            g.was_stopping = false;
+            g.world_health.remove(world_id);
+        }
+
+        self.append_log(
+            Some(world_id),
+            &format!("Démarrage du serveur '{}' (Minecraft {} — Java {})...", world_id, version, java_info.major),
+        )
+        .await;
+
+        // Start public tunnel
+        let loader_label = fs::read_to_string(world_path.join("loader.txt"))
+            .map(|s| s.trim().to_string())
+            .unwrap_or_else(|_| wtype.clone());
+        self.tunnel
+            .set_public_world_info(Some(PublicWorldInfo {
+                world_name: world_id.to_string(),
+                mc_version: version.clone(),
+                loader: loader_label,
+                game_mode: gamemode,
+                max_players,
+            }))
+            .await;
+        let _ = self.tunnel.start(Some(server_port)).await;
+
+        let state_now = self.get_state().await;
+        self.broadcast("status", serde_json::to_value(&state_now).unwrap_or_default());
+
+        // Spawn stdout & stderr readers
+        let mc_stdout = Arc::clone(self);
+        let wid_out = world_id.to_string();
+        let ver_out = version.clone();
+        if let Some(out) = stdout {
+            tokio::spawn(async move {
+                let mut reader = BufReader::new(out).lines();
+                while let Ok(Some(line)) = reader.next_line().await {
+                    mc_stdout.handle_server_log_line(&wid_out, &ver_out, &line).await;
+                }
+            });
+        }
+
+        let mc_stderr = Arc::clone(self);
+        let wid_err = world_id.to_string();
+        let ver_err = version.clone();
+        if let Some(err) = stderr {
+            tokio::spawn(async move {
+                let mut reader = BufReader::new(err).lines();
+                while let Ok(Some(line)) = reader.next_line().await {
+                    mc_stderr.handle_server_log_line(&wid_err, &ver_err, &line).await;
+                }
+            });
+        }
+
+        // Spawn process exit monitor & periodic runtime saver
+        let mc_wait = Arc::clone(self);
+        let wid_wait = world_id.to_string();
+        let wpath_wait = world_path.clone();
+        let launched_at = Instant::now();
+        tokio::spawn(async move {
+            let mut runtime_tick = tokio::time::interval(Duration::from_secs(2));
+            let exit_code: Option<i32>;
+            loop {
+                tokio::select! {
+                    _ = runtime_tick.tick() => {
+                        let (st, active, base_rt, st_ms) = {
+                            let g = mc_wait.inner.read().await;
+                            (g.status.clone(), g.active_world.clone(), g.base_runtime, g.start_time)
+                        };
+                        if active.as_deref() == Some(wid_wait.as_str()) && st != "STOPPED" {
+                            if let Some(ms) = st_ms {
+                                let up = ((Self::now_ms() - ms) / 1000).max(0);
+                                mc_wait.write_world_runtime(&wpath_wait, base_rt + up, ms);
+                            }
+                        }
+                    }
+                    status_res = child.wait() => {
+                        exit_code = status_res.ok().and_then(|s| s.code());
+                        break;
+                    }
+                }
+            }
+
+            let (was_stopping, was_starting, final_rt, st_ms) = {
+                let mut g = mc_wait.inner.write().await;
+                let ws = g.was_stopping;
+                let wst = g.status == "STARTING";
+                let up = g
+                    .start_time
+                    .map(|ms| ((Self::now_ms() - ms) / 1000).max(0))
+                    .unwrap_or(0);
+                let total = g.base_runtime + up;
+                let sms = g.start_time.unwrap_or_else(Self::now_ms);
+                g.status = "STOPPED".to_string();
+                g.active_world = None;
+                g.start_time = None;
+                g.players.clear();
+                g.active_child_pid = None;
+                g.stdin_tx = None;
+                g.was_stopping = false;
+                (ws, wst, total, sms)
+            };
+
+            mc_wait.write_world_runtime(&wpath_wait, final_rt, st_ms);
+            mc_wait.tunnel.stop().await;
+            mc_wait
+                .append_log(
+                    Some(&wid_wait),
+                    &format!("Serveur arrêté (code {}).", exit_code.map(|c| c.to_string()).unwrap_or_else(|| "signal".into())),
+                )
+                .await;
+
+            let abnormal = !was_stopping
+                && (exit_code.map(|c| c != 0).unwrap_or(false)
+                    || was_starting
+                    || launched_at.elapsed() < Duration::from_secs(10));
+            if abnormal {
+                let reason = format!(
+                    "Arrêt inattendu du serveur (code {}).",
+                    exit_code.unwrap_or(-1)
+                );
+                let health = WorldHealth {
+                    status: "needs_repair".to_string(),
+                    reason: Some(reason.clone()),
+                    last_crash_at: Some(Self::now_ms()),
+                    code: exit_code,
+                    diagnosis: Some(reason),
+                };
+                mc_wait
+                    .inner
+                    .write()
+                    .await
+                    .world_health
+                    .insert(wid_wait.clone(), health.clone());
+                mc_wait.broadcast(
+                    "world_health_changed",
+                    json!({ "worldId": wid_wait, "health": health }),
+                );
+            }
+
+            let st = mc_wait.get_state().await;
+            mc_wait.broadcast("status", serde_json::to_value(&st).unwrap_or_default());
+            mc_wait.broadcast("players", json!([]));
+        });
+
+        Ok(state_now)
+    }
+
+    async fn handle_server_log_line(&self, world_id: &str, version: &str, raw_line: &str) {
+        let clean = ANSI_RE.replace_all(raw_line, "").to_string();
+        if READY_RE.is_match(&clean) {
+            let became_running = {
+                let mut g = self.inner.write().await;
+                if g.status == "STARTING" {
+                    g.status = "RUNNING".to_string();
+                    true
+                } else {
+                    false
+                }
+            };
+            if became_running {
+                let fb_cmd = if version.starts_with("25.") || version.starts_with("26.") || version.starts_with("1.21.11") {
+                    "gamerule send_command_feedback true"
+                } else {
+                    "gamerule sendCommandFeedback true"
+                };
+                let _ = self.send_command(fb_cmd, Some(world_id)).await;
+                let st = self.get_state().await;
+                self.broadcast("status", serde_json::to_value(&st).unwrap_or_default());
+            }
+        }
+
+        if let Some(cap) = JOIN_RE.captures(&clean) {
+            let name = cap[1].to_string();
+            let players = {
+                let mut g = self.inner.write().await;
+                if !g.players.iter().any(|p| p.eq_ignore_ascii_case(&name)) {
+                    g.players.push(name);
+                }
+                g.players.clone()
+            };
+            self.broadcast("players", json!(players));
+            let st = self.get_state().await;
+            self.broadcast("status", serde_json::to_value(&st).unwrap_or_default());
+        } else if let Some(cap) = LEAVE_RE.captures(&clean) {
+            let name = cap[1].to_string();
+            let players = {
+                let mut g = self.inner.write().await;
+                g.players.retain(|p| !p.eq_ignore_ascii_case(&name));
+                g.players.clone()
+            };
+            self.broadcast("players", json!(players));
+            let st = self.get_state().await;
+            self.broadcast("status", serde_json::to_value(&st).unwrap_or_default());
+        } else if let Some(cap) = LIST_RE.captures(&clean) {
+            let names: Vec<String> = cap[1]
+                .split(',')
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .collect();
+            let changed = {
+                let mut g = self.inner.write().await;
+                if g.players != names {
+                    g.players = names.clone();
+                    true
+                } else {
+                    false
+                }
+            };
+            if changed {
+                self.broadcast("players", json!(names));
+            }
+        }
+
+        self.append_log(Some(world_id), &clean).await;
+    }
+
+    pub async fn append_log(&self, world_id: Option<&str>, text: &str) {
+        let clean = ANSI_RE.replace_all(text, "").to_string();
+        let status = self.inner.read().await.status.clone();
+
+        // Filter internal noise (preserve game command feedback!)
+        let is_save_spam = clean.contains("Saved the game")
+            || clean.contains("Saved the world")
+            || clean.contains("Saving the game")
+            || clean.contains("Saving chunks for level");
+        if is_save_spam && status != "STOPPING" {
+            return;
+        }
+        if clean.contains("players online:")
+            || (clean.contains("There are") && clean.contains("players online"))
+            || clean.contains("sendCommandFeedback")
+            || clean.contains("send_command_feedback")
+            || clean.contains("logAdminCommands")
+            || clean.contains("log_admin_commands")
+        {
+            return;
+        }
+
+        let max_lines = config::get_settings().max_log_lines.clamp(100, 10000);
+        let key = world_id.unwrap_or("_global").to_string();
+        {
+            let mut g = self.inner.write().await;
+            let buf = g.logs_by_world.entry(key).or_insert_with(VecDeque::new);
+            while buf.len() >= max_lines {
+                buf.pop_front();
+            }
+            buf.push_back(clean.clone());
+        }
+        self.broadcast("log", json!({ "worldId": world_id, "text": clean }));
+    }
+
+    pub async fn get_world_logs(&self, world_id: Option<&str>) -> Vec<String> {
+        let key = world_id.unwrap_or("_global");
+        let existing: Vec<String> = {
+            let g = self.inner.read().await;
+            g.logs_by_world
+                .get(key)
+                .map(|q| q.iter().cloned().collect())
+                .unwrap_or_default()
+        };
+        if !existing.is_empty() {
+            return existing;
+        }
+        if let Some(wid) = world_id {
+            if let Ok(wp) = self.resolve_world_path(wid) {
+                if let Ok(raw) = fs::read_to_string(wp.join("logs/latest.log")) {
+                    let max_lines = config::get_settings().max_log_lines.clamp(100, 10000);
+                    let lines: Vec<String> = raw
+                        .lines()
+                        .filter(|l| {
+                            !l.contains("Saved the game")
+                                && !l.contains("Saving the game")
+                                && !l.contains("players online:")
+                                && !(l.contains("There are") && l.contains("players online"))
+                        })
+                        .map(|s| s.to_string())
+                        .collect();
+                    let start = lines.len().saturating_sub(max_lines);
+                    return lines[start..].to_vec();
+                }
+            }
+        }
+        Vec::new()
+    }
+
+    pub async fn clear_logs(&self, world_id: Option<&str>) {
+        let key = world_id.unwrap_or("_global");
+        self.inner.write().await.logs_by_world.remove(key);
+    }
+
+    pub async fn trigger_silent_save(&self, world_id: &str) {
+        let _ = self.send_command("save-all flush", Some(world_id)).await;
+    }
+
+    pub async fn send_command(
+        &self,
+        command: &str,
+        target_world_id: Option<&str>,
+    ) -> Result<Value, String> {
+        let clean_cmd = command.trim().trim_start_matches('/').to_string();
+        if clean_cmd.is_empty() {
+            return Err("Commande vide.".to_string());
+        }
+        let stdin = {
+            let g = self.inner.read().await;
+            if g.status == "STOPPED" {
+                return Err("Le serveur n'est pas en cours d'exécution.".to_string());
+            }
+            if let Some(tw) = target_world_id {
+                if g.active_world.as_deref() != Some(tw) {
+                    return Err("Ce monde n'est pas le monde actif.".to_string());
+                }
+            }
+            g.stdin_tx.clone()
+        };
+        let Some(stdin_arc) = stdin else {
+            return Err("Entrée standard du serveur indisponible.".to_string());
+        };
+        let mut guard = stdin_arc.lock().await;
+        guard
+            .write_all(format!("{}\n", clean_cmd).as_bytes())
+            .await
+            .map_err(|e| format!("Échec envoi commande: {}", e))?;
+        let _ = guard.flush().await;
+        Ok(json!({ "success": true, "command": clean_cmd }))
+    }
+
+    pub async fn stop_world(&self, force: bool, client_runtime: Option<i64>) -> Result<MinecraftState, String> {
+        let (is_dl, active_wid, pid, stdin) = {
+            let mut g = self.inner.write().await;
+            if g.is_downloading_java && !force {
+                return Err("Téléchargement de Java en cours.".to_string());
+            }
+            if g.status == "STOPPED" {
+                return Ok(self.get_state().await);
+            }
+            g.status = "STOPPING".to_string();
+            g.was_stopping = true;
+            if let Some(cr) = client_runtime {
+                if cr > g.base_runtime {
+                    g.base_runtime = cr;
+                }
+            }
+            (
+                g.is_downloading_java,
+                g.active_world.clone(),
+                g.active_child_pid,
+                g.stdin_tx.clone(),
+            )
+        };
+        let _ = is_dl;
+        self.broadcast("status", serde_json::to_value(self.get_state().await).unwrap_or_default());
+
+        if !force {
+            if let Some(stdin_arc) = stdin {
+                let mut guard = stdin_arc.lock().await;
+                let _ = guard.write_all(b"stop\n").await;
+                let _ = guard.flush().await;
+            }
+            for _ in 0..30 {
+                tokio::time::sleep(Duration::from_millis(500)).await;
+                if self.inner.read().await.status == "STOPPED" {
+                    break;
+                }
+            }
+        }
+
+        if self.inner.read().await.status != "STOPPED" {
+            if let Some(p) = pid {
+                Self::kill_pid(p);
+            }
+            for _ in 0..10 {
+                tokio::time::sleep(Duration::from_millis(200)).await;
+                if self.inner.read().await.status == "STOPPED" {
+                    break;
+                }
+            }
+        }
+
+        let _ = active_wid;
+        self.tunnel.stop().await;
+        Ok(self.get_state().await)
+    }
+
+    fn kill_pid(pid: u32) {
+        #[cfg(target_os = "windows")]
+        {
+            use std::os::windows::process::CommandExt;
+            let _ = std::process::Command::new("taskkill")
+                .args(["/PID", &pid.to_string(), "/T", "/F"])
+                .creation_flags(0x08000000)
+                .output();
+        }
+        #[cfg(unix)]
+        {
+            let _ = std::process::Command::new("kill")
+                .args(["-9", &pid.to_string()])
+                .output();
+        }
+    }
+
+    // ==================== PROPERTIES, RENAME, DELETE, DIMENSIONS ====================
+
+    pub fn get_world_properties(&self, world_id: &str) -> Result<Value, String> {
+        let wp = self.resolve_world_path(world_id)?;
+        let p = wp.join("server.properties");
+        if p.exists() {
+            let content = fs::read_to_string(&p).map_err(|e| e.to_string())?;
+            Ok(json!({ "exists": true, "content": content }))
+        } else {
+            Ok(json!({ "exists": false, "content": "" }))
+        }
+    }
+
+    pub fn save_world_properties(&self, world_id: &str, content: &str) -> Result<Value, String> {
+        let wp = self.resolve_world_path(world_id)?;
+        fs::write(wp.join("server.properties"), content).map_err(|e| e.to_string())?;
+        Ok(json!({ "success": true }))
+    }
+
+    pub async fn rename_world(&self, world_id: &str, new_name: &str) -> Result<Value, String> {
+        let wp = self.resolve_world_path(world_id)?;
+        if self.inner.read().await.active_world.as_deref() == Some(world_id) {
+            return Err("Arrêtez le serveur avant de renommer le monde.".to_string());
+        }
+        let clean: String = new_name
+            .trim()
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() || c == '_' || c == '-' { c } else { '-' })
+            .collect::<String>()
+            .trim_matches('-')
+            .to_string();
+        if clean.is_empty() {
+            return Err("Nom de monde invalide.".to_string());
+        }
+        let dst = self.games_dir.join(&clean);
+        if world_id.eq_ignore_ascii_case(&clean) && world_id != clean {
+            let tmp = self.games_dir.join(format!("__temp_rename_{}_{}", Self::now_ms(), clean));
+            fs::rename(&wp, &tmp).map_err(|e| e.to_string())?;
+            fs::rename(&tmp, &dst).map_err(|e| e.to_string())?;
+        } else {
+            if dst.exists() {
+                return Err(format!("Un monde nommé '{}' existe déjà.", clean));
+            }
+            fs::rename(&wp, &dst).map_err(|e| e.to_string())?;
+        }
+        Ok(json!({ "success": true, "oldId": world_id, "newId": clean }))
+    }
+
+    pub async fn delete_world(&self, world_id: &str) -> Result<Value, String> {
+        let wp = self.resolve_world_path(world_id)?;
+        if self.inner.read().await.active_world.as_deref() == Some(world_id) {
+            return Err("Arrêtez le serveur avant de supprimer ce monde.".to_string());
+        }
+        fs::remove_dir_all(&wp).map_err(|e| e.to_string())?;
+        Ok(json!({ "success": true, "deletedId": world_id }))
+    }
+
+    pub async fn reset_dimension(&self, world_id: &str, dimension_id: &str) -> Result<Value, String> {
+        let wp = self.resolve_world_path(world_id)?;
+        if self.inner.read().await.active_world.as_deref() == Some(world_id) {
+            return Err("Arrêtez le serveur avant de réinitialiser une dimension.".to_string());
+        }
+        let props = self.read_world_properties_map(&wp);
+        let level_name = props.get("level-name").cloned().unwrap_or_else(|| "world".into());
+        let data_dir = wp.join(&level_name);
+
+        match dimension_id {
+            "overworld" => {
+                for sub in ["region", "entities", "poi"] {
+                    let _ = fs::remove_dir_all(data_dir.join(sub));
+                }
+            }
+            "nether" => {
+                let _ = fs::remove_dir_all(data_dir.join("DIM-1"));
+                let _ = fs::remove_dir_all(wp.join(format!("{}_nether", level_name)));
+                let _ = fs::remove_dir_all(wp.join("world_nether"));
+            }
+            "the_end" => {
+                let _ = fs::remove_dir_all(data_dir.join("DIM1"));
+                let _ = fs::remove_dir_all(wp.join(format!("{}_the_end", level_name)));
+                let _ = fs::remove_dir_all(wp.join("world_the_end"));
+            }
+            _ => return Err(format!("Dimension inconnue: {}", dimension_id)),
+        }
+
+        Ok(json!({ "success": true, "message": format!("Dimension '{}' réinitialisée.", dimension_id) }))
+    }
+
+    // ==================== PLAYERS LISTS (OPS / WHITELIST / BANNED) ====================
+
+    fn read_json_array(path: &Path) -> Vec<Value> {
+        fs::read_to_string(path)
+            .ok()
+            .and_then(|s| serde_json::from_str::<Vec<Value>>(&s).ok())
+            .unwrap_or_default()
+    }
+
+    pub async fn get_players_data(&self, world_id: &str) -> Result<Value, String> {
+        let wp = self.resolve_world_path(world_id)?;
+        let props = self.read_world_properties_map(&wp);
+        let whitelist_enabled = props
+            .get("white-list")
+            .map(|v| v.eq_ignore_ascii_case("true"))
+            .unwrap_or(false);
+
+        let ops = Self::read_json_array(&wp.join("ops.json"));
+        let whitelist = Self::read_json_array(&wp.join("whitelist.json"));
+        let banned_players = Self::read_json_array(&wp.join("banned-players.json"));
+        let banned_ips = Self::read_json_array(&wp.join("banned-ips.json"));
+        let usercache = Self::read_json_array(&wp.join("usercache.json"));
+
+        let online: Vec<String> = {
+            let g = self.inner.read().await;
+            if g.active_world.as_deref() == Some(world_id) {
+                g.players.clone()
+            } else {
+                Vec::new()
+            }
+        };
+
+        let mut by_name: HashMap<String, (String, String)> = HashMap::new();
+        for arr in [&usercache, &ops, &whitelist, &banned_players] {
+            for e in arr {
+                if let Some(name) = e["name"].as_str() {
+                    let uuid = e["uuid"].as_str().unwrap_or("").to_string();
+                    let key = name.to_lowercase();
+                    by_name
+                        .entry(key)
+                        .and_modify(|(_, u)| {
+                            if u.is_empty() && !uuid.is_empty() {
+                                *u = uuid.clone();
+                            }
+                        })
+                        .or_insert_with(|| (name.to_string(), uuid));
+                }
+            }
+        }
+        for name in &online {
+            by_name
+                .entry(name.to_lowercase())
+                .or_insert_with(|| (name.clone(), String::new()));
+        }
+
+        let is_in = |arr: &[Value], name: &str| -> bool {
+            arr.iter()
+                .any(|e| e["name"].as_str().map(|s| s.eq_ignore_ascii_case(name)).unwrap_or(false))
+        };
+
+        let mut players: Vec<Value> = by_name
+            .into_values()
+            .map(|(name, uuid)| {
+                let is_online = online.iter().any(|p| p.eq_ignore_ascii_case(&name));
+                json!({
+                    "name": name,
+                    "uuid": uuid,
+                    "isOnline": is_online,
+                    "isOp": is_in(&ops, &name),
+                    "isWhitelisted": is_in(&whitelist, &name),
+                    "isBanned": is_in(&banned_players, &name),
+                })
+            })
+            .collect();
+
+        players.sort_by(|a, b| {
+            let oa = a["isOnline"].as_bool().unwrap_or(false);
+            let ob = b["isOnline"].as_bool().unwrap_or(false);
+            ob.cmp(&oa).then_with(|| {
+                a["name"]
+                    .as_str()
+                    .unwrap_or("")
+                    .to_lowercase()
+                    .cmp(&b["name"].as_str().unwrap_or("").to_lowercase())
+            })
+        });
+
+        Ok(json!({
+            "worldId": world_id,
+            "whitelistEnabled": whitelist_enabled,
+            "players": players,
+            "ops": ops,
+            "whitelist": whitelist,
+            "bannedPlayers": banned_players,
+            "bannedIps": banned_ips,
+            "online": online,
+        }))
+    }
+
+    pub async fn add_player(
+        &self,
+        world_id: &str,
+        list_type: &str,
+        name_or_ip: &str,
+        reason: Option<&str>,
+        explicit_uuid: Option<&str>,
+    ) -> Result<Value, String> {
+        let wp = self.resolve_world_path(world_id)?;
+        let target = name_or_ip.trim();
+        if target.is_empty() {
+            return Err("Identifiant joueur requis.".to_string());
+        }
+
+        let resolved_uuid = explicit_uuid
+            .filter(|s| !s.trim().is_empty())
+            .map(|s| s.to_string())
+            .or_else(|| crate::services::player_data::find_player_uuid(&wp, target))
+            .unwrap_or_else(|| Uuid::new_v4().to_string());
+
+        let (file_name, entry, live_cmd) = match list_type {
+            "ops" => (
+                "ops.json",
+                json!({ "uuid": resolved_uuid, "name": target, "level": 4, "bypassesPlayerLimit": false }),
+                format!("op {}", target),
+            ),
+            "whitelist" => (
+                "whitelist.json",
+                json!({ "uuid": resolved_uuid, "name": target }),
+                format!("whitelist add {}", target),
+            ),
+            "bannedPlayers" => {
+                let r = reason.filter(|s| !s.trim().is_empty()).unwrap_or("Banni par un administrateur");
+                (
+                    "banned-players.json",
+                    json!({
+                        "uuid": resolved_uuid,
+                        "name": target,
+                        "created": chrono::Utc::now().to_rfc3339(),
+                        "source": "Server Manager",
+                        "expires": "forever",
+                        "reason": r,
+                    }),
+                    format!("ban {} {}", target, r),
+                )
+            }
+            "bannedIps" => {
+                let r = reason.filter(|s| !s.trim().is_empty()).unwrap_or("Banni par un administrateur");
+                (
+                    "banned-ips.json",
+                    json!({
+                        "ip": target,
+                        "created": chrono::Utc::now().to_rfc3339(),
+                        "source": "Server Manager",
+                        "expires": "forever",
+                        "reason": r,
+                    }),
+                    format!("ban-ip {} {}", target, r),
+                )
+            }
+            _ => return Err(format!("Liste inconnue: {}", list_type)),
+        };
+
+        let p = wp.join(file_name);
+        let mut arr = Self::read_json_array(&p);
+        let key_field = if list_type == "bannedIps" { "ip" } else { "name" };
+        arr.retain(|e| {
+            !e[key_field]
+                .as_str()
+                .map(|s| s.eq_ignore_ascii_case(target))
+                .unwrap_or(false)
+        });
+        arr.push(entry);
+        fs::write(&p, serde_json::to_string_pretty(&arr).unwrap_or_default())
+            .map_err(|e| e.to_string())?;
+
+        let is_running = {
+            let g = self.inner.read().await;
+            g.status == "RUNNING" && g.active_world.as_deref() == Some(world_id)
+        };
+        if is_running {
+            let _ = self.send_command(&live_cmd, Some(world_id)).await;
+            if list_type == "whitelist" {
+                let _ = self.send_command("whitelist reload", Some(world_id)).await;
+            }
+        }
+
+        Ok(json!({ "success": true, "list": list_type, "item": target }))
+    }
+
+    pub async fn remove_player(
+        &self,
+        world_id: &str,
+        list_type: &str,
+        identifier: &str,
+    ) -> Result<Value, String> {
+        let wp = self.resolve_world_path(world_id)?;
+        let target = identifier.trim();
+        let (file_name, key_field, live_cmd) = match list_type {
+            "ops" => ("ops.json", "name", format!("deop {}", target)),
+            "whitelist" => ("whitelist.json", "name", format!("whitelist remove {}", target)),
+            "bannedPlayers" => ("banned-players.json", "name", format!("pardon {}", target)),
+            "bannedIps" => ("banned-ips.json", "ip", format!("pardon-ip {}", target)),
+            _ => return Err(format!("Liste inconnue: {}", list_type)),
+        };
+
+        let p = wp.join(file_name);
+        let mut arr = Self::read_json_array(&p);
+        arr.retain(|e| {
+            !e[key_field]
+                .as_str()
+                .map(|s| s.eq_ignore_ascii_case(target))
+                .unwrap_or(false)
+        });
+        fs::write(&p, serde_json::to_string_pretty(&arr).unwrap_or_default())
+            .map_err(|e| e.to_string())?;
+
+        let is_running = {
+            let g = self.inner.read().await;
+            g.status == "RUNNING" && g.active_world.as_deref() == Some(world_id)
+        };
+        if is_running {
+            let _ = self.send_command(&live_cmd, Some(world_id)).await;
+            if list_type == "whitelist" {
+                let _ = self.send_command("whitelist reload", Some(world_id)).await;
+            }
+        }
+
+        Ok(json!({ "success": true, "list": list_type, "item": target }))
+    }
+
+    pub async fn kick_player(&self, world_id: &str, name: &str, reason: Option<&str>) -> Result<Value, String> {
+        let r = reason
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or("Expulsé par un opérateur");
+        self.send_command(&format!("kick {} {}", name.trim(), r), Some(world_id))
+            .await?;
+        Ok(json!({ "success": true, "name": name.trim(), "reason": r }))
+    }
+
+    // ==================== EXPORT / IMPORT / INSPECT ZIP ====================
+
+    pub async fn export_world_zip(&self, world_id: &str, dest_dir: Option<&str>) -> Result<Value, String> {
+        let wp = self.resolve_world_path(world_id)?;
+        if self.inner.read().await.active_world.as_deref() == Some(world_id) {
+            self.trigger_silent_save(world_id).await;
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
+        let (rt, last) = self.read_world_runtime(&wp);
+        let info = json!({
+            "worldId": world_id,
+            "totalRuntime": rt,
+            "lastStartedAt": last,
+            "exportedAt": Self::now_ms(),
+        });
+        let _ = fs::write(wp.join("world_info.json"), serde_json::to_string_pretty(&info).unwrap_or_default());
+
+        let target_dir = dest_dir
+            .filter(|s| !s.trim().is_empty())
+            .map(config::expand_tilde)
+            .unwrap_or_else(|| PathBuf::from(config::get_settings().download_path));
+        let _ = fs::create_dir_all(&target_dir);
+
+        let stamp = Local::now().format("%Y-%m-%d_%Hh%M");
+        let file_name = format!("{}_sauvegarde_{}.zip", world_id, stamp);
+        let zip_path = target_dir.join(&file_name);
+
+        zip_directory(&wp, &zip_path, Some(world_id))?;
+        let bytes = fs::metadata(&zip_path).map(|m| m.len()).unwrap_or(0);
+
+        Ok(json!({
+            "success": true,
+            "filePath": zip_path.to_string_lossy(),
+            "fileName": file_name,
+            "destDir": target_dir.to_string_lossy(),
+            "size": Self::format_bytes(bytes),
+            "bytes": bytes,
+            "needsBrowserDownload": false,
+        }))
+    }
+
+    pub async fn export_all_worlds_zip(&self, dest_dir: Option<&str>) -> Result<Value, String> {
+        let worlds = self.list_worlds().await;
+        let target_dir = dest_dir
+            .filter(|s| !s.trim().is_empty())
+            .map(config::expand_tilde)
+            .unwrap_or_else(|| PathBuf::from(config::get_settings().download_path));
+        let _ = fs::create_dir_all(&target_dir);
+
+        let stamp = Local::now().format("%Y-%m-%d_%Hh%M");
+        let file_name = format!("Sauvegarde_Tous_Les_Mondes_{}.zip", stamp);
+        let zip_path = target_dir.join(&file_name);
+
+        zip_directory(&self.games_dir, &zip_path, None)?;
+        let bytes = fs::metadata(&zip_path).map(|m| m.len()).unwrap_or(0);
+
+        Ok(json!({
+            "success": true,
+            "count": worlds.len(),
+            "filePath": zip_path.to_string_lossy(),
+            "fileName": file_name,
+            "destDir": target_dir.to_string_lossy(),
+            "size": Self::format_bytes(bytes),
+            "bytes": bytes,
+            "needsBrowserDownload": false,
+        }))
+    }
+
+    pub async fn take_pending_export(&self, token: &str) -> Option<(PathBuf, String)> {
+        let mut g = self.inner.write().await;
+        let (path, name, ts) = g.pending_exports.remove(token)?;
+        if ts.elapsed() > Duration::from_secs(600) {
+            return None;
+        }
+        Some((path, name))
+    }
+
+    pub fn inspect_world_zip(&self, source_path: &Path) -> Result<Value, String> {
+        if !source_path.exists() {
+            return Err("Chemin source introuvable.".to_string());
+        }
+        let stem = source_path
+            .file_stem()
+            .map(|s| s.to_string_lossy().to_string())
+            .unwrap_or_else(|| "monde-importe".to_string());
+        let mut mods_count = 0usize;
+        let mut launcher = "Vanilla".to_string();
+        let mut version = "1.21.1".to_string();
+
+        if source_path.is_file() {
+            let f = File::open(source_path).map_err(|e| e.to_string())?;
+            let mut archive = ZipArchive::new(f).map_err(|e| format!("ZIP invalide: {}", e))?;
+            for i in 0..archive.len() {
+                if let Ok(mut entry) = archive.by_index(i) {
+                    let n = entry.name().to_string();
+                    if n.contains("/mods/") && n.ends_with(".jar") {
+                        mods_count += 1;
+                    }
+                    if n.ends_with("version.txt") {
+                        let mut s = String::new();
+                        if entry.read_to_string(&mut s).is_ok() && !s.trim().is_empty() {
+                            version = s.trim().to_string();
+                        }
+                    }
+                    let nl = n.to_lowercase();
+                    if nl.contains("neoforge") {
+                        launcher = "NeoForge".into();
+                    } else if nl.contains("fabric") && launcher == "Vanilla" {
+                        launcher = "Fabric".into();
+                    } else if nl.contains("forge") && launcher == "Vanilla" {
+                        launcher = "Forge".into();
+                    }
+                }
+            }
+        } else {
+            for e in WalkDir::new(source_path).max_depth(4).into_iter().flatten() {
+                let n = e.file_name().to_string_lossy().to_lowercase();
+                if n.ends_with(".jar") && e.path().to_string_lossy().contains("mods") {
+                    mods_count += 1;
+                }
+                if n == "version.txt" {
+                    if let Ok(s) = fs::read_to_string(e.path()) {
+                        if !s.trim().is_empty() {
+                            version = s.trim().to_string();
+                        }
+                    }
+                }
+                if n.contains("neoforge") {
+                    launcher = "NeoForge".into();
+                } else if n.contains("fabric") && launcher == "Vanilla" {
+                    launcher = "Fabric".into();
+                } else if n.contains("forge") && launcher == "Vanilla" {
+                    launcher = "Forge".into();
+                }
+            }
+        }
+
+        let wtype = if mods_count > 0 || launcher != "Vanilla" {
+            "modded"
+        } else {
+            "vanilla"
+        };
+
+        Ok(json!({
+            "success": true,
+            "launcher": launcher,
+            "version": version,
+            "type": wtype,
+            "suggestedName": stem,
+            "modsCount": mods_count,
+        }))
+    }
+
+    pub async fn import_world_zip(
+        &self,
+        source_path: &Path,
+        world_name: Option<&str>,
+        wtype: &str,
+        version: &str,
+    ) -> Result<Value, String> {
+        if !source_path.exists() {
+            return Err("Source d'import introuvable.".to_string());
+        }
+        let raw_name = world_name
+            .filter(|s| !s.trim().is_empty())
+            .map(|s| s.to_string())
+            .or_else(|| {
+                source_path
+                    .file_stem()
+                    .map(|s| s.to_string_lossy().to_string())
+            })
+            .unwrap_or_else(|| "monde-importe".to_string());
+        let mut clean_id: String = raw_name
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() || c == '_' || c == '-' { c } else { '-' })
+            .collect::<String>()
+            .trim_matches('-')
+            .to_string();
+        if clean_id.is_empty() {
+            clean_id = format!("monde-{}", Self::now_ms() % 10000);
+        }
+        let mut final_id = clean_id.clone();
+        let mut suffix = 2;
+        while self.games_dir.join(&final_id).exists() {
+            final_id = format!("{}-{}", clean_id, suffix);
+            suffix += 1;
+        }
+
+        let staging = std::env::temp_dir().join(format!("cubirium_import_{}", Self::now_ms()));
+        fs::create_dir_all(&staging).map_err(|e| e.to_string())?;
+        if source_path.is_file() {
+            extract_zip_to_dir(source_path, &staging)?;
+        } else {
+            copy_dir_recursive(source_path, &staging)?;
+        }
+
+        let _ = fs::remove_dir_all(staging.join("__MACOSX"));
+        // Unwrap single root container
+        let mut content_root = staging.clone();
+        let top_entries: Vec<PathBuf> = fs::read_dir(&staging)
+            .map(|rd| {
+                rd.flatten()
+                    .map(|e| e.path())
+                    .filter(|p| {
+                        let n = p.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+                        !n.starts_with('.') && n != "__MACOSX"
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        if top_entries.len() == 1 && top_entries[0].is_dir() {
+            content_root = top_entries[0].clone();
+        }
+
+        let target_dir = self.games_dir.join(&final_id);
+        fs::create_dir_all(&target_dir).map_err(|e| e.to_string())?;
+
+        // Solo Minecraft save (has level.dat directly at root, no server.properties)
+        let is_solo_map = content_root.join("level.dat").exists()
+            && !content_root.join("server.properties").exists();
+        if is_solo_map {
+            copy_dir_recursive(&content_root, &target_dir.join("world"))?;
+        } else {
+            copy_dir_recursive(&content_root, &target_dir)?;
+        }
+        let _ = fs::remove_dir_all(&staging);
+
+        if !self.can_launch_world(&target_dir) {
+            let opts = InstallOptions::default();
+            if wtype == "crossplay" {
+                let _ = self
+                    .installers
+                    .install_crossplay_server(&final_id, &target_dir, version, None, &opts, true)
+                    .await;
+            } else {
+                let _ = self
+                    .installers
+                    .install_vanilla_server(&final_id, version, &target_dir, None, &opts, true)
+                    .await;
+            }
+        } else {
+            let _ = fs::write(target_dir.join("eula.txt"), "eula=true\n");
+            if !target_dir.join("version.txt").exists() {
+                let _ = fs::write(target_dir.join("version.txt"), format!("{}\n", version));
+            }
+        }
+
+        let worlds = self.list_worlds().await;
+        self.broadcast("worlds", json!(worlds));
+        Ok(json!({ "success": true, "worldId": final_id }))
+    }
+
+    // ==================== INTERNAL BACKUPS ====================
+
+    pub fn create_internal_backup(&self, world_id: &str, reason: &str) -> Result<Value, String> {
+        let wp = self.resolve_world_path(world_id)?;
+        let safe_reason: String = reason
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
+            .collect();
+        let backup_id = format!("{}_{}", Local::now().format("%Y%m%dT%H%M%S"), safe_reason);
+        let world_backup_root = self.internal_backups_dir.join(world_id);
+        let dst = world_backup_root.join(&backup_id);
+        fs::create_dir_all(&dst).map_err(|e| e.to_string())?;
+
+        copy_dir_filtered(&wp, &dst, &["logs", "crash-reports", "session.lock", "cache"])?;
+        let size_bytes = Self::dir_size_bytes(&dst);
+        let meta = json!({
+            "backupId": backup_id,
+            "worldId": world_id,
+            "reason": reason,
+            "version": self.get_world_version(&wp),
+            "createdAt": Self::now_ms(),
+            "sizeBytes": size_bytes,
+            "sizeFormatted": Self::format_bytes(size_bytes),
+        });
+        let _ = fs::write(
+            dst.join("backup-meta.json"),
+            serde_json::to_string_pretty(&meta).unwrap_or_default(),
+        );
+
+        // Keep only latest 5 backups per world
+        if let Ok(rd) = fs::read_dir(&world_backup_root) {
+            let mut dirs: Vec<PathBuf> = rd
+                .flatten()
+                .map(|e| e.path())
+                .filter(|p| p.is_dir())
+                .collect();
+            dirs.sort();
+            while dirs.len() > 5 {
+                let oldest = dirs.remove(0);
+                let _ = fs::remove_dir_all(oldest);
+            }
+        }
+
+        Ok(meta)
+    }
+
+    pub fn get_latest_internal_backup(&self, world_id: &str) -> Option<Value> {
+        let root = self.internal_backups_dir.join(world_id);
+        let mut dirs: Vec<PathBuf> = fs::read_dir(&root)
+            .ok()?
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.is_dir())
+            .collect();
+        dirs.sort();
+        let latest = dirs.last()?;
+        let raw = fs::read_to_string(latest.join("backup-meta.json")).ok()?;
+        serde_json::from_str(&raw).ok()
+    }
+
+    pub async fn restore_internal_backup(
+        &self,
+        world_id: &str,
+        backup_id: Option<&str>,
+    ) -> Result<Value, String> {
+        let wp = self.resolve_world_path(world_id)?;
+        if self.inner.read().await.active_world.as_deref() == Some(world_id) {
+            let _ = self.stop_world(false, None).await;
+        }
+        let root = self.internal_backups_dir.join(world_id);
+        let chosen_id = match backup_id.filter(|s| !s.trim().is_empty()) {
+            Some(id) => id.to_string(),
+            None => self
+                .get_latest_internal_backup(world_id)
+                .and_then(|v| v["backupId"].as_str().map(|s| s.to_string()))
+                .ok_or_else(|| "Aucune sauvegarde interne trouvée.".to_string())?,
+        };
+        let src = root.join(&chosen_id);
+        if !src.exists() {
+            return Err("Sauvegarde introuvable.".to_string());
+        }
+
+        if let Ok(rd) = fs::read_dir(&wp) {
+            for e in rd.flatten() {
+                let n = e.file_name().to_string_lossy().to_string();
+                if n == "logs" {
+                    continue;
+                }
+                let p = e.path();
+                if p.is_dir() {
+                    let _ = fs::remove_dir_all(&p);
+                } else {
+                    let _ = fs::remove_file(&p);
+                }
+            }
+        }
+        copy_dir_filtered(&src, &wp, &["backup-meta.json", "session.lock"])?;
+        self.inner.write().await.world_health.remove(world_id);
+        let worlds = self.list_worlds().await;
+        self.broadcast("worlds", json!(worlds));
+        Ok(json!({ "success": true, "worldId": world_id, "backupId": chosen_id }))
+    }
+
+    // ==================== REPAIR & MIGRATION ====================
+
+    pub async fn repair_world(&self, world_id: &str) -> Result<Value, String> {
+        let wp = self.resolve_world_path(world_id)?;
+        if self.inner.read().await.active_world.as_deref() == Some(world_id) {
+            let _ = self.stop_world(true, None).await;
+        }
+
+        let mut fixes: Vec<String> = Vec::new();
+        let mut report: Vec<String> = Vec::new();
+
+        // 1. Pre-repair safety backup
+        if let Ok(meta) = self.create_internal_backup(world_id, "pre-repair") {
+            let bid = meta["backupId"].as_str().unwrap_or("");
+            fixes.push(format!("Sauvegarde de sécurité créée ({})", bid));
+        }
+
+        // 2. Remove session.lock & 0-byte corrupted files
+        Self::remove_session_locks(&wp);
+        fixes.push("Verrous session.lock nettoyés".to_string());
+
+        let mut purged_zero = 0usize;
+        for e in WalkDir::new(&wp).max_depth(5).into_iter().flatten() {
+            if e.file_type().is_file() && e.metadata().map(|m| m.len() == 0).unwrap_or(false) {
+                if let Some(ext) = e.path().extension().and_then(|s| s.to_str()) {
+                    if matches!(ext, "mca" | "dat" | "tmp" | "lock") && fs::remove_file(e.path()).is_ok() {
+                        purged_zero += 1;
+                    }
+                }
+            }
+        }
+        if purged_zero > 0 {
+            fixes.push(format!("{} fichier(s) vide(s) corrompu(s) supprimé(s)", purged_zero));
+        }
+
+        // 3. Recover level.dat from level.dat_old if broken
+        let props = self.read_world_properties_map(&wp);
+        let level_name = props.get("level-name").cloned().unwrap_or_else(|| "world".into());
+        let data_dir = wp.join(&level_name);
+        let level_dat = data_dir.join("level.dat");
+        let level_old = data_dir.join("level.dat_old");
+        let level_broken = !level_dat.exists() || fs::metadata(&level_dat).map(|m| m.len() < 16).unwrap_or(true);
+        if level_broken && level_old.exists() {
+            let _ = fs::copy(&level_old, &level_dat);
+            fixes.push("level.dat restauré depuis level.dat_old".to_string());
+        }
+
+        // 4. Patch server.properties & EULA & corrupt JSONs
+        let _ = fs::write(wp.join("eula.txt"), "eula=true\n");
+        Self::patch_property(&wp, "max-tick-time", "-1");
+        Self::patch_property(&wp, "sync-chunk-writes", "false");
+        Self::patch_property(&wp, "allow-flight", "true");
+        fixes.push("eula.txt et server.properties normalisés".to_string());
+
+        for jf in ["ops.json", "whitelist.json", "banned-players.json", "banned-ips.json", "usercache.json"] {
+            let jp = wp.join(jf);
+            if jp.exists() {
+                let valid = fs::read_to_string(&jp)
+                    .ok()
+                    .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+                    .is_some();
+                if !valid {
+                    let _ = fs::write(&jp, "[]\n");
+                    fixes.push(format!("{} corrompu réinitialisé", jf));
+                }
+            }
+        }
+
+        // 5. Ensure launch binary exists
+        let version = self.get_world_version(&wp);
+        if !self.can_launch_world(&wp) {
+            let _ = self
+                .installers
+                .install_vanilla_server(world_id, &version, &wp, None, &InstallOptions::default(), true)
+                .await;
+            fixes.push(format!("server.jar Vanilla {} réinstallé", version));
+        }
+
+        // 6. Archive crash reports
+        let crash_dir = wp.join("crash-reports");
+        if let Ok(rd) = fs::read_dir(&crash_dir) {
+            for e in rd.flatten() {
+                let p = e.path();
+                if p.extension().map(|x| x == "txt").unwrap_or(false) {
+                    let renamed = p.with_extension("txt.repaired");
+                    let _ = fs::rename(&p, &renamed);
+                }
+            }
+        }
+
+        self.inner.write().await.world_health.remove(world_id);
+        self.broadcast(
+            "world_health_changed",
+            json!({ "worldId": world_id, "health": { "status": "healthy" } }),
+        );
+        report.extend(fixes.clone());
+
+        Ok(json!({
+            "success": true,
+            "corrupted": false,
+            "diagnosis": "Diagnostic et réparation terminés.",
+            "suspectedMod": Value::Null,
+            "fixes": fixes,
+            "message": "Le monde a été réparé et est prêt à redémarrer.",
+            "report": report,
+        }))
+    }
+
+    pub async fn get_migration_status(&self, world_id: &str) -> Value {
+        self.inner
+            .read()
+            .await
+            .migration_status
+            .get(world_id)
+            .cloned()
+            .unwrap_or_else(|| json!({ "status": "IDLE", "progress": 0, "message": "" }))
+    }
+
+    pub async fn migrate_world_version(
+        self: &Arc<Self>,
+        world_id: String,
+        target_version: String,
+        create_backup: bool,
+    ) {
+        let mc = Arc::clone(self);
+        tokio::spawn(async move {
+            let set_status = |status: &str, progress: u32, msg: &str, has_backup: bool| {
+                let inner = Arc::clone(&mc.inner);
+                let wid = world_id.clone();
+                let tv = target_version.clone();
+                let s = status.to_string();
+                let m = msg.to_string();
+                async move {
+                    inner.write().await.migration_status.insert(
+                        wid.clone(),
+                        json!({
+                            "status": s,
+                            "progress": progress,
+                            "message": m,
+                            "worldId": wid,
+                            "targetVersion": tv,
+                            "hasBackup": has_backup,
+                        }),
+                    );
+                }
+            };
+
+            set_status("RUNNING", 5, "Arrêt du serveur...", false).await;
+            if mc.inner.read().await.active_world.as_deref() == Some(world_id.as_str()) {
+                let _ = mc.stop_world(false, None).await;
+            }
+
+            let wp = match mc.resolve_world_path(&world_id) {
+                Ok(p) => p,
+                Err(e) => {
+                    set_status("ERROR", 0, &e, false).await;
+                    return;
+                }
+            };
+
+            let mut has_backup = false;
+            if create_backup {
+                set_status("RUNNING", 15, "Sauvegarde de sécurité avant migration...", false).await;
+                if mc.create_internal_backup(&world_id, "upgrade").is_ok() {
+                    has_backup = true;
+                }
+            }
+
+            set_status("RUNNING", 30, &format!("Vérification Java pour {}...", target_version), has_backup).await;
+            let wtype = mc.get_world_type(&wp);
+            let req_java = compute_required_java(&target_version);
+            let java_info = match mc.ensure_java_ready(req_java, wtype == "Moddé").await {
+                Ok(j) => j,
+                Err(e) => {
+                    set_status("ERROR", 30, &e, has_backup).await;
+                    return;
+                }
+            };
+
+            set_status("RUNNING", 50, &format!("Installation de {}...", target_version), has_backup).await;
+            let opts = InstallOptions::default();
+            let res = if wtype == "Crossplay" {
+                mc.installers
+                    .install_crossplay_server(&world_id, &wp, &target_version, None, &opts, true)
+                    .await
+            } else if wtype == "Moddé" {
+                let loader = fs::read_to_string(wp.join("loader.txt"))
+                    .ok()
+                    .and_then(|s| s.split_whitespace().next().map(|l| l.to_lowercase()))
+                    .unwrap_or_else(|| "fabric".to_string());
+                mc.installers
+                    .install_modloader_server(&target_version, &loader, None, &java_info.exec_file, &wp, None)
+                    .await
+            } else {
+                mc.installers
+                    .install_vanilla_server(&world_id, &target_version, &wp, None, &opts, true)
+                    .await
+            };
+
+            match res {
+                Ok(_) => {
+                    let _ = fs::write(wp.join("version.txt"), format!("{}\n", target_version));
+                    set_status("DONE", 100, &format!("Migration vers {} terminée.", target_version), has_backup).await;
+                    let worlds = mc.list_worlds().await;
+                    mc.broadcast("worlds", json!(worlds));
+                }
+                Err(e) => {
+                    set_status("ERROR", 0, &e, has_backup).await;
+                }
+            }
+        });
+    }
+
+    pub fn get_command_suggestions(&self, query: &str) -> Vec<Value> {
+        let q = query.trim().trim_start_matches('/').to_lowercase();
+        let catalog = [
+            ("list", "Afficher les joueurs connectés"),
+            ("say <message>", "Envoyer un message global dans le chat"),
+            ("tp <joueur> <cible>", "Téléporter un joueur"),
+            ("gamemode <mode> <joueur>", "Changer le mode de jeu (survival, creative, adventure, spectator)"),
+            ("time set <day|night|noon>", "Changer l'heure du monde"),
+            ("weather <clear|rain|thunder>", "Changer la météo"),
+            ("difficulty <peaceful|easy|normal|hard>", "Changer la difficulté"),
+            ("give <joueur> <item> [qté]", "Donner un objet à un joueur"),
+            ("op <joueur>", "Donner les droits d'opérateur"),
+            ("deop <joueur>", "Retirer les droits d'opérateur"),
+            ("whitelist add <joueur>", "Ajouter un joueur à la liste blanche"),
+            ("ban <joueur> [raison]", "Bannir un joueur"),
+            ("pardon <joueur>", "Débannir un joueur"),
+            ("kick <joueur> [raison]", "Expulser un joueur"),
+            ("save-all", "Sauvegarder immédiatement le monde"),
+            ("seed", "Afficher la graine (seed) du monde"),
+            ("gamerule <règle> <valeur>", "Modifier une règle du jeu"),
+            ("locate structure <id>", "Localiser une structure"),
+            ("stop", "Arrêter proprement le serveur"),
+        ];
+        catalog
+            .iter()
+            .filter(|(cmd, desc)| {
+                q.is_empty()
+                    || cmd.to_lowercase().contains(&q)
+                    || desc.to_lowercase().contains(&q)
+            })
+            .take(5)
+            .map(|(cmd, desc)| json!({ "cmd": cmd, "desc": desc }))
+            .collect()
+    }
+}
+
+// ==================== FILESYSTEM & ARCHIVE HELPERS ====================
+
+pub fn copy_dir_recursive(src: &Path, dst: &Path) -> Result<(), String> {
+    copy_dir_filtered(src, dst, &[])
+}
+
+pub fn copy_dir_filtered(src: &Path, dst: &Path, skip_names: &[&str]) -> Result<(), String> {
+    fs::create_dir_all(dst).map_err(|e| e.to_string())?;
+    let entries = fs::read_dir(src).map_err(|e| e.to_string())?;
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().to_string();
+        if skip_names.iter().any(|s| *s == name) {
+            continue;
+        }
+        let sp = entry.path();
+        let dp = dst.join(&name);
+        if sp.is_dir() {
+            copy_dir_filtered(&sp, &dp, skip_names)?;
+        } else if sp.is_file() {
+            let _ = fs::copy(&sp, &dp);
+        }
+    }
+    Ok(())
+}
+
+pub fn zip_directory(src_dir: &Path, zip_path: &Path, root_prefix: Option<&str>) -> Result<(), String> {
+    let file = File::create(zip_path).map_err(|e| e.to_string())?;
+    let mut zip = ZipWriter::new(file);
+    let opts = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+
+    for entry in WalkDir::new(src_dir).into_iter().flatten() {
+        let path = entry.path();
+        let Ok(rel) = path.strip_prefix(src_dir) else {
+            continue;
+        };
+        if rel.as_os_str().is_empty() {
+            continue;
+        }
+        let name = rel.to_string_lossy().replace('\\', "/");
+        if name.ends_with("session.lock") {
+            continue;
+        }
+        let zip_name = match root_prefix {
+            Some(pref) => format!("{}/{}", pref, name),
+            None => name,
+        };
+        if path.is_dir() {
+            let _ = zip.add_directory(format!("{}/", zip_name), opts);
+        } else if path.is_file() {
+            if zip.start_file(zip_name, opts).is_ok() {
+                if let Ok(mut f) = File::open(path) {
+                    let _ = std::io::copy(&mut f, &mut zip);
+                }
+            }
+        }
+    }
+    zip.finish().map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+pub fn extract_zip_to_dir(zip_path: &Path, dest: &Path) -> Result<(), String> {
+    let file = File::open(zip_path).map_err(|e| e.to_string())?;
+    let mut archive = ZipArchive::new(file).map_err(|e| format!("Archive ZIP invalide: {}", e))?;
+    for i in 0..archive.len() {
+        let mut entry = archive.by_index(i).map_err(|e| e.to_string())?;
+        let Some(enclosed) = entry.enclosed_name().map(|p| p.to_path_buf()) else {
+            continue;
+        };
+        let out_path = dest.join(enclosed);
+        if entry.is_dir() {
+            let _ = fs::create_dir_all(&out_path);
+        } else {
+            if let Some(parent) = out_path.parent() {
+                let _ = fs::create_dir_all(parent);
+            }
+            let mut out_f = File::create(&out_path).map_err(|e| e.to_string())?;
+            std::io::copy(&mut entry, &mut out_f).map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
+}
+
+pub fn extract_targz_to_dir(archive_path: &Path, dest: &Path) -> Result<(), String> {
+    let file = File::open(archive_path).map_err(|e| e.to_string())?;
+    let dec = flate2::read::GzDecoder::new(file);
+    let mut archive = tar::Archive::new(dec);
+    archive.unpack(dest).map_err(|e| e.to_string())?;
+    Ok(())
+}

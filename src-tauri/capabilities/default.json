@@ -1,0 +1,20 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Capabilities for Cubirium main and about windows",
+  "windows": ["main", "about"],
+  "remote": {
+    "urls": ["http://127.0.0.1:4567/*", "http://localhost:4567/*"]
+  },
+  "permissions": [
+    "core:default",
+    "core:window:allow-start-dragging",
+    "core:window:allow-close",
+    "core:window:allow-hide",
+    "core:window:allow-show",
+    "core:window:allow-set-focus",
+    "core:window:allow-center",
+    "dialog:default",
+    "opener:default"
+  ]
+}

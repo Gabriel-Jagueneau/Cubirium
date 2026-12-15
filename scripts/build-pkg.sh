@@ -16,52 +16,31 @@ PKG_OUT="$DIST_DIR/mac-Cubirium.pkg"
 rm -rf "$BUILD_TMP"
 mkdir -p "$BUILD_TMP" "$DIST_DIR"
 
-# 2. Compilation de l'exécutable natif Swift
-echo "-> Compilation de l'exécutable natif Swift..."
-mkdir -p "$PROJECT_ROOT/.swift-cache"
+# 2. Compilation de l'exécutable natif 100 % Rust (Tauri v2)
+echo "-> Compilation de l'exécutable natif Rust (cargo build --release)..."
+(cd "$PROJECT_ROOT/src-tauri" && cargo build --release)
 mkdir -p "$PROJECT_ROOT/Cubirium.app/Contents/MacOS"
-swiftc -module-cache-path "$PROJECT_ROOT/.swift-cache" \
-  -O -framework Cocoa -framework WebKit \
-  "$PROJECT_ROOT/manager/src/native-app/main.swift" \
-  -o "$PROJECT_ROOT/Cubirium.app/Contents/MacOS/Cubirium"
+cp "$PROJECT_ROOT/src-tauri/target/release/cubirium" "$PROJECT_ROOT/Cubirium.app/Contents/MacOS/Cubirium"
+chmod +x "$PROJECT_ROOT/Cubirium.app/Contents/MacOS/Cubirium"
 
-# 2.1 Synchronisation des sources, icônes et métadonnées dans le bundle local
+# 2.1 Synchronisation des assets web, icônes et métadonnées (zéro Node.js embarqué)
 LOCAL_RESOURCES="$PROJECT_ROOT/Cubirium.app/Contents/Resources"
 mkdir -p "$LOCAL_RESOURCES/manager"
-rm -rf "$LOCAL_RESOURCES/manager/src" "$LOCAL_RESOURCES/manager/public"
-cp -R "$PROJECT_ROOT/manager/src" "$LOCAL_RESOURCES/manager/"
+rm -rf "$LOCAL_RESOURCES/bin" "$LOCAL_RESOURCES/manager/src" "$LOCAL_RESOURCES/manager/public"
 cp -R "$PROJECT_ROOT/manager/public" "$LOCAL_RESOURCES/manager/"
-cp "$PROJECT_ROOT/manager/package.json" "$LOCAL_RESOURCES/manager/"
 rm -rf "$LOCAL_RESOURCES/manager/logs" "$LOCAL_RESOURCES/manager/app-settings.json" "$LOCAL_RESOURCES/manager/cache" "$LOCAL_RESOURCES/manager/public/cache"
 rm -f "$LOCAL_RESOURCES/manager/.welcome-completed"
-find "$LOCAL_RESOURCES/bin" -type f ! -name "node" -delete 2>/dev/null || true
 
 # Intégration de l'icône macOS (.icns)
 if [ -f "$PROJECT_ROOT/AppIcon.icns" ]; then
   cp "$PROJECT_ROOT/AppIcon.icns" "$LOCAL_RESOURCES/AppIcon.icns"
 fi
 
-# Intégration du binaire autonome Node.js dans le bundle local
-mkdir -p "$LOCAL_RESOURCES/bin"
-NODE_CANDIDATE="$(which node 2>/dev/null || true)"
-if [ -z "$NODE_CANDIDATE" ] || [ ! -x "$NODE_CANDIDATE" ]; then
-  for cand in "$HOME/.nvm/versions/node/"*/bin/node /opt/homebrew/bin/node /usr/local/bin/node /usr/bin/node; do
-    if [ -x "$cand" ]; then
-      NODE_CANDIDATE="$cand"
-      break
-    fi
-  done
-fi
-if [ -n "$NODE_CANDIDATE" ] && [ -x "$NODE_CANDIDATE" ]; then
-  cp "$NODE_CANDIDATE" "$LOCAL_RESOURCES/bin/node"
-  chmod +x "$LOCAL_RESOURCES/bin/node"
-fi
-
 # Création du fichier standard PkgInfo
 echo -n "APPL????" > "$PROJECT_ROOT/Cubirium.app/Contents/PkgInfo"
 
-# Mise à jour automatique de Info.plist avec la version de package.json
-APP_VERSION=$(node -e "try{console.log(require('$PROJECT_ROOT/manager/package.json').version)}catch(_){console.log('1.3.0')}")
+# Mise à jour automatique de Info.plist avec la version de Cargo.toml
+APP_VERSION=$(grep -m1 '^version' "$PROJECT_ROOT/src-tauri/Cargo.toml" | sed -E 's/.*"([^"]+)".*/\1/' || echo "1.7.1")
 PLIST_FILE="$PROJECT_ROOT/Cubirium.app/Contents/Info.plist"
 if [ -f "$PROJECT_ROOT/manager/src/native-app/Info.plist" ]; then
   cp "$PROJECT_ROOT/manager/src/native-app/Info.plist" "$PLIST_FILE"
@@ -70,43 +49,14 @@ if [ -f "$PLIST_FILE" ]; then
   sed -i '' "s/<string>[0-9]*\.[0-9]*\.[0-9]*<\/string>/<string>$APP_VERSION<\/string>/g" "$PLIST_FILE" 2>/dev/null || true
 fi
 
-# 3. Préparation du bundle .app
+# 3. Préparation du bundle .app (100 % Rust)
 echo "-> Préparation du bundle .app..."
 cp -R "$PROJECT_ROOT/Cubirium.app" "$STAGING_APP"
-
 RESOURCES_DIR="$STAGING_APP/Contents/Resources"
-BIN_DIR="$RESOURCES_DIR/bin"
-mkdir -p "$BIN_DIR"
 
 if [ -f "$PROJECT_ROOT/AppIcon.icns" ]; then
   cp "$PROJECT_ROOT/AppIcon.icns" "$RESOURCES_DIR/AppIcon.icns"
 fi
-
-# 4. Intégration du binaire autonome Node.js
-NODE_SRC="$(which node 2>/dev/null || true)"
-if [ -z "$NODE_SRC" ] || [ ! -x "$NODE_SRC" ]; then
-  for cand in "$HOME/.nvm/versions/node/"*/bin/node /opt/homebrew/bin/node /usr/local/bin/node /usr/bin/node; do
-    if [ -x "$cand" ]; then
-      NODE_SRC="$cand"
-      break
-    fi
-  done
-fi
-
-echo "-> Intégration du binaire Node.js..."
-cp "$NODE_SRC" "$BIN_DIR/node"
-chmod +x "$BIN_DIR/node"
-
-# 5. Intégration des fichiers web et backend
-echo "-> Intégration des fichiers web et backend..."
-mkdir -p "$RESOURCES_DIR/manager"
-cp -R "$PROJECT_ROOT/manager/src" "$RESOURCES_DIR/manager/"
-cp -R "$PROJECT_ROOT/manager/public" "$RESOURCES_DIR/manager/"
-cp "$PROJECT_ROOT/manager/package.json" "$RESOURCES_DIR/manager/"
-
-rm -rf "$RESOURCES_DIR/manager/logs" "$RESOURCES_DIR/manager/cache" "$RESOURCES_DIR/manager/public/cache"
-rm -f "$RESOURCES_DIR/manager/app-settings.json"
-rm -f "$RESOURCES_DIR/manager/.welcome-completed"
 
 # 6. Signature de code ad-hoc
 echo "-> Signature ad-hoc du bundle..."
