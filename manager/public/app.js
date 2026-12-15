@@ -9761,10 +9761,18 @@ function resetMorphDeleteButton(btn = activeMorphDeleteBtn) {
 }
 
 document.addEventListener('click', (e) => {
-  if (activeMorphDeleteBtn && !activeMorphDeleteBtn.contains(e.target)) {
-    resetMorphDeleteButton(activeMorphDeleteBtn);
+  if (!activeMorphDeleteBtn) return;
+  if (activeMorphDeleteBtn.contains(e.target)) return;
+  const card = activeMorphDeleteBtn.closest('.world-card');
+  if (card && card.contains(e.target)) {
+    const otherBtn = e.target.closest('button, [role="button"]');
+    if (otherBtn && otherBtn !== activeMorphDeleteBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
   }
-});
+  resetMorphDeleteButton(activeMorphDeleteBtn);
+}, true);
 
 function executeDeferredDeleteWorld(target) {
   if (!target) return;

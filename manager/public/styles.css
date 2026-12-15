@@ -112,6 +112,58 @@ body {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  cursor: default;
+}
+
+button:not(:disabled),
+[role="button"]:not([aria-disabled="true"]),
+a[href],
+summary,
+label[for] {
+  cursor: pointer;
+}
+
+button:disabled,
+button:disabled *,
+input:disabled,
+select:disabled,
+textarea:disabled,
+[role="button"][aria-disabled="true"],
+.disabled,
+.is-disabled {
+  cursor: not-allowed !important;
+}
+
+input[type="text"]:not(:disabled),
+input[type="number"]:not(:disabled),
+input[type="search"]:not(:disabled),
+input[type="password"]:not(:disabled),
+input[type="email"]:not(:disabled),
+input[type="url"]:not(:disabled),
+textarea:not(:disabled) {
+  cursor: text;
+}
+
+input[type="range"]:not(:disabled) {
+  cursor: ew-resize;
+}
+
+input[type="checkbox"]:not(:disabled),
+input[type="radio"]:not(:disabled),
+select:not(:disabled) {
+  cursor: pointer;
+}
+
+.drag-handle-right {
+  cursor: grab;
+}
+
+.world-card.dragging .drag-handle-right {
+  cursor: grabbing;
+}
+
+.terminal-body {
+  cursor: text;
 }
 
 .app-container {
@@ -903,7 +955,7 @@ body.welcome-standalone-window .app-titlebar {
 }
 
 .btn-card-delete.is-confirming {
-  width: 116px !important;
+  width: 128px !important;
   padding: 0 12px !important;
   gap: 6px !important;
   background: #dc2626 !important;
@@ -917,7 +969,7 @@ body.welcome-standalone-window .app-titlebar {
 }
 
 .btn-card-delete.is-confirming .btn-delete-morph-label {
-  max-width: 96px;
+  max-width: 108px;
   opacity: 1;
 }
 
@@ -925,8 +977,16 @@ body.welcome-standalone-window .app-titlebar {
 .world-header-actions.is-delete-confirming > :not(.btn-card-delete),
 .world-card.is-delete-confirming .world-header-actions > :not(.btn-card-delete) {
   opacity: 0.4;
-  pointer-events: none;
   transition: opacity 0.2s ease;
+}
+
+.world-actions.is-delete-confirming > :not(.btn-card-delete),
+.world-actions.is-delete-confirming > :not(.btn-card-delete) *,
+.world-header-actions.is-delete-confirming > :not(.btn-card-delete),
+.world-header-actions.is-delete-confirming > :not(.btn-card-delete) *,
+.world-card.is-delete-confirming .world-header-actions > :not(.btn-card-delete),
+.world-card.is-delete-confirming .world-header-actions > :not(.btn-card-delete) * {
+  cursor: not-allowed !important;
 }
 
 .world-actions .primary-action-container > button {
@@ -6300,7 +6360,7 @@ select option {
   min-width: 196px;
   background: rgba(15, 23, 42, 0.85) !important;
   border-color: rgba(99, 102, 241, 0.45) !important;
-  cursor: default;
+  cursor: progress !important;
   opacity: 1 !important;
 }
 
