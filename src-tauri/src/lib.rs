@@ -51,6 +51,32 @@ impl AppState {
     }
 }
 
+#[cfg(target_os = "macos")]
+fn restore_macos_bundle_dock_icon() {
+    use std::ffi::{c_char, c_void};
+    extern "C" {
+        fn objc_getClass(name: *const c_char) -> *mut c_void;
+        fn sel_registerName(name: *const c_char) -> *mut c_void;
+        fn objc_msgSend();
+    }
+    unsafe {
+        let cls = objc_getClass(c"NSApplication".as_ptr());
+        if cls.is_null() {
+            return;
+        }
+        let shared_sel = sel_registerName(c"sharedApplication".as_ptr());
+        let set_icon_sel = sel_registerName(c"setApplicationIconImage:".as_ptr());
+        let msg_shared: extern "C" fn(*mut c_void, *mut c_void) -> *mut c_void =
+            std::mem::transmute(objc_msgSend as *const ());
+        let msg_set_icon: extern "C" fn(*mut c_void, *mut c_void, *mut c_void) =
+            std::mem::transmute(objc_msgSend as *const ());
+        let ns_app = msg_shared(cls, shared_sel);
+        if !ns_app.is_null() {
+            msg_set_icon(ns_app, set_icon_sel, std::ptr::null_mut());
+        }
+    }
+}
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -60,6 +86,18 @@ pub fn run() {
             let public_dir = resolve_public_dir(res_dir.as_deref());
             let app_state = AppState::with_handle(public_dir, Some(app.handle().clone()));
             app.manage(app_state.clone());
+
+            #[cfg(target_os = "macos")]
+            {
+                restore_macos_bundle_dock_icon();
+                let icon_handle = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+                    let _ = icon_handle.run_on_main_thread(|| {
+                        restore_macos_bundle_dock_icon();
+                    });
+                });
+            }
 
             // Start embedded Axum HTTP + SSE server on 127.0.0.1:4567
             let router = api::build_router(app_state.clone());
