@@ -115,7 +115,7 @@ body {
 }
 
 .app-container {
-  --titlebar-h: 30px;
+  --titlebar-h: 28px;
   display: flex;
   flex-direction: column;
   height: 100vh;
@@ -123,6 +123,7 @@ body {
 
 /* Custom Discord-style Top Titlebar */
 .app-titlebar {
+  box-sizing: border-box;
   height: var(--titlebar-h);
   min-height: var(--titlebar-h);
   flex-shrink: 0;
@@ -148,7 +149,7 @@ body {
 .app-titlebar-brand-btn {
   background: transparent;
   border: none;
-  padding: 3px 7px;
+  padding: 2px 7px;
   border-radius: 6px;
   cursor: pointer;
   pointer-events: auto;
@@ -164,15 +165,16 @@ body {
 }
 
 .app-titlebar-logo {
-  width: 16px;
-  height: 16px;
+  width: 15px;
+  height: 15px;
   object-fit: contain;
   flex-shrink: 0;
 }
 
 .app-titlebar-brand {
-  font-size: 0.76rem;
+  font-size: 0.75rem;
   font-weight: 600;
+  line-height: 1;
   color: #94a3b8;
   letter-spacing: 0.01em;
 }
