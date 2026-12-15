@@ -930,16 +930,23 @@ body.welcome-standalone-window .app-titlebar {
 }
 
 .world-actions .primary-action-container > button {
-  transition: gap 0.22s ease, padding 0.22s ease;
+  overflow: hidden;
+  transition: gap 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    padding 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.world-actions .primary-action-container > button svg {
+  flex-shrink: 0;
 }
 
 .world-actions .primary-action-container > button > span {
   display: inline-block;
-  max-width: 120px;
+  max-width: 56px;
   opacity: 1;
   overflow: hidden;
   white-space: nowrap;
-  transition: max-width 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.16s ease;
+  transition: max-width 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.12s ease-out;
 }
 
 .world-actions.is-delete-confirming .primary-action-container > button {
