@@ -9,6 +9,8 @@ Ce document recense les règles d'architecture technique, d'ergonomie et de conc
 * **Intégrité absolue des assets visuels** :
   * Ne jamais incruster, peindre ou forcer manuellement un fond sombre ou un cadre dans les fichiers images sources (`AppIcon.png`, `AppIcon.icns`, `AppIcon.ico`).
   * Les logos, badges et illustrations doivent impérativement conserver leur transparence native (sans fond artificiel).
+* **Jamais de cache-bust manuel sur les assets** :
+  * Ne jamais ajouter ni incrémenter de paramètres `?v=...` ou `?t=...` sur les URLs d'assets statiques (images, favicons, CSS, JS). Conserver des URLs propres.
 * **Gestion native macOS du Dock et des tuiles d'icône** :
   * Laisser macOS gérer nativement la tuile, l'habillage et l'adaptation chromatique (mode sombre, teinté, transparent) sans hack de dessin en dur ni injection de composants de vibration (`NSVisualEffectView`) dans `NSDockTile`.
   * Ne pas surcharger `NSDockTile.contentView` avec des fonds opaques ou des vues arbitraires qui cassent l'harmonie du Dock.
