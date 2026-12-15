@@ -2218,7 +2218,7 @@ function buildWorldCardHtml(w, opts) {
                <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
                  <polygon points="5 3 19 12 5 21 5 3"></polygon>
                </svg>
-               Lancer
+               <span class="btn-launch-label">Lancer</span>
              </button>`
     }
         </div>
@@ -2667,7 +2667,7 @@ function renderWorlds(worlds) {
           expectedBtnHtml = `<button class="btn-repair" ${isServerRunning ? 'disabled' : ''} onclick="triggerWorldRepair('${w.id}')" title="Incident détecté. Cliquez pour lancer la réparation."><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path></svg><span>Réparer</span></button>`;
         } else {
           expectedType = 'launch';
-          expectedBtnHtml = `<button type="button" class="btn-launch" ${isServerRunning ? 'disabled' : ''} onclick="startWorld('${w.id}', false, this)" title="Lancer le serveur"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>Lancer</button>`;
+          expectedBtnHtml = `<button type="button" class="btn-launch" ${isServerRunning ? 'disabled' : ''} onclick="startWorld('${w.id}', false, this)" title="Lancer le serveur"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg><span class="btn-launch-label">Lancer</span></button>`;
         }
 
         if (primaryWrap) {
