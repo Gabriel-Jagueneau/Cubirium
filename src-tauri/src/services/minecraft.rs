@@ -266,6 +266,27 @@ impl MinecraftService {
         map
     }
 
+    fn read_level_dat_runtime_secs(level_dat_path: &Path) -> i64 {
+        use std::io::Read;
+        let Ok(file) = File::open(level_dat_path) else {
+            return 0;
+        };
+        let mut decoder = flate2::read::GzDecoder::new(file);
+        let mut raw = Vec::new();
+        if decoder.read_to_end(&mut raw).is_err() {
+            return 0;
+        }
+        let Ok(nbt) = fastnbt::from_bytes::<Value>(&raw) else {
+            return 0;
+        };
+        let ticks = nbt
+            .get("Data")
+            .and_then(|d| d.get("Time"))
+            .and_then(|t| t.as_i64())
+            .unwrap_or(0);
+        (ticks / 20).max(0)
+    }
+
     fn read_world_runtime(&self, world_path: &Path) -> (i64, i64) {
         for fname in ["runtime.json", ".runtime.json", "world_info.json"] {
             if let Ok(raw) = fs::read_to_string(world_path.join(fname)) {
@@ -901,7 +922,31 @@ impl MinecraftService {
                 .installers
                 .install_crossplay_server(&clean_id, &target_dir, &version, Some(on_progress), &options, false)
                 .await?;
-            let worlds = self.list_worlds().await;
+            let (existing_rt, existing_last) = self.read_world_runtime(&target_dir);
+        if existing_rt > 0 {
+            self.write_world_runtime(&target_dir, existing_rt, existing_last);
+        } else {
+            let props = self.read_world_properties_map(&target_dir);
+            let lvl_name = props
+                .get("level-name")
+                .map(|s| s.as_str())
+                .unwrap_or("world");
+            let candidates = [
+                target_dir.join(lvl_name).join("level.dat"),
+                target_dir.join("world").join("level.dat"),
+                target_dir.join("level.dat"),
+            ];
+            let recovered_secs = candidates
+                .iter()
+                .map(|p| Self::read_level_dat_runtime_secs(p))
+                .find(|&s| s > 0)
+                .unwrap_or(0);
+            if recovered_secs > 0 {
+                self.write_world_runtime(&target_dir, recovered_secs, 0);
+            }
+        }
+
+        let worlds = self.list_worlds().await;
             self.broadcast("worlds", json!(worlds));
             return Ok(json!({ "success": true, "world": res }));
         }
@@ -973,7 +1018,31 @@ impl MinecraftService {
             let _ = fs::write(target_dir.join("loader.txt"), format!("{}\n", loader_label.trim()));
             on_progress(100, "Monde moddé prêt !".to_string());
 
-            let worlds = self.list_worlds().await;
+            let (existing_rt, existing_last) = self.read_world_runtime(&target_dir);
+        if existing_rt > 0 {
+            self.write_world_runtime(&target_dir, existing_rt, existing_last);
+        } else {
+            let props = self.read_world_properties_map(&target_dir);
+            let lvl_name = props
+                .get("level-name")
+                .map(|s| s.as_str())
+                .unwrap_or("world");
+            let candidates = [
+                target_dir.join(lvl_name).join("level.dat"),
+                target_dir.join("world").join("level.dat"),
+                target_dir.join("level.dat"),
+            ];
+            let recovered_secs = candidates
+                .iter()
+                .map(|p| Self::read_level_dat_runtime_secs(p))
+                .find(|&s| s > 0)
+                .unwrap_or(0);
+            if recovered_secs > 0 {
+                self.write_world_runtime(&target_dir, recovered_secs, 0);
+            }
+        }
+
+        let worlds = self.list_worlds().await;
             self.broadcast("worlds", json!(worlds));
             return Ok(json!({
                 "success": true,
@@ -990,6 +1059,30 @@ impl MinecraftService {
             .installers
             .install_vanilla_server(&clean_id, &version, &target_dir, Some(on_progress), &options, false)
             .await?;
+        let (existing_rt, existing_last) = self.read_world_runtime(&target_dir);
+        if existing_rt > 0 {
+            self.write_world_runtime(&target_dir, existing_rt, existing_last);
+        } else {
+            let props = self.read_world_properties_map(&target_dir);
+            let lvl_name = props
+                .get("level-name")
+                .map(|s| s.as_str())
+                .unwrap_or("world");
+            let candidates = [
+                target_dir.join(lvl_name).join("level.dat"),
+                target_dir.join("world").join("level.dat"),
+                target_dir.join("level.dat"),
+            ];
+            let recovered_secs = candidates
+                .iter()
+                .map(|p| Self::read_level_dat_runtime_secs(p))
+                .find(|&s| s > 0)
+                .unwrap_or(0);
+            if recovered_secs > 0 {
+                self.write_world_runtime(&target_dir, recovered_secs, 0);
+            }
+        }
+
         let worlds = self.list_worlds().await;
         self.broadcast("worlds", json!(worlds));
         Ok(json!({ "success": true, "world": res }))
@@ -2187,6 +2280,30 @@ impl MinecraftService {
             let _ = fs::write(target_dir.join("eula.txt"), "eula=true\n");
             if !target_dir.join("version.txt").exists() {
                 let _ = fs::write(target_dir.join("version.txt"), format!("{}\n", version));
+            }
+        }
+
+        let (existing_rt, existing_last) = self.read_world_runtime(&target_dir);
+        if existing_rt > 0 {
+            self.write_world_runtime(&target_dir, existing_rt, existing_last);
+        } else {
+            let props = self.read_world_properties_map(&target_dir);
+            let lvl_name = props
+                .get("level-name")
+                .map(|s| s.as_str())
+                .unwrap_or("world");
+            let candidates = [
+                target_dir.join(lvl_name).join("level.dat"),
+                target_dir.join("world").join("level.dat"),
+                target_dir.join("level.dat"),
+            ];
+            let recovered_secs = candidates
+                .iter()
+                .map(|p| Self::read_level_dat_runtime_secs(p))
+                .find(|&s| s > 0)
+                .unwrap_or(0);
+            if recovered_secs > 0 {
+                self.write_world_runtime(&target_dir, recovered_secs, 0);
             }
         }
 

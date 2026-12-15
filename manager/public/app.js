@@ -3915,6 +3915,8 @@ cmdForm.addEventListener('submit', (e) => {
 function openCreateModal() {
   if (globalDropOverlay) globalDropOverlay.classList.remove('visible');
   globalDragCounter = 0;
+  const vanillaTabBtn = document.querySelector('.tab-btn[data-tab="tab-vanilla"]');
+  if (vanillaTabBtn) vanillaTabBtn.click();
   const suggested = getSuggestedWorldName();
   if (vanillaName) vanillaName.placeholder = `ex: ${suggested}`;
   if (moddedName) moddedName.placeholder = `ex: ${suggested}`;
@@ -3928,6 +3930,8 @@ function closeCreateModal() {
   if (globalDropOverlay) globalDropOverlay.classList.remove('visible');
   globalDragCounter = 0;
   createModal.style.display = 'none';
+  const vanillaTabBtn = document.querySelector('.tab-btn[data-tab="tab-vanilla"]');
+  if (vanillaTabBtn) vanillaTabBtn.click();
 
   // 1. Réinitialisation Onglet Vanilla
   const vName = document.getElementById('vanillaName');
@@ -5070,11 +5074,11 @@ window.onNativeFilesDropped = async function (paths) {
 
     if (typeof openCreateModal === 'function') openCreateModal();
     if (kind === 'mods') {
-      const moddedTabBtn = document.querySelector('.tab-btn[data-tab="modded"]');
+      const moddedTabBtn = document.querySelector('.tab-btn[data-tab="tab-modded"]');
       if (moddedTabBtn) moddedTabBtn.click();
       window.onModsPathsChosen(paths);
     } else {
-      const importTabBtn = document.querySelector('.tab-btn[data-tab="import"]');
+      const importTabBtn = document.querySelector('.tab-btn[data-tab="tab-import"]');
       if (importTabBtn) importTabBtn.click();
       window.onImportPathChosen(paths[0]);
     }
