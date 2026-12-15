@@ -96,14 +96,40 @@ const excludedModsList = document.getElementById('excludedModsList');
 const btnSubmitModded = document.getElementById('btnSubmitModded');
 const btnCancelModded = document.getElementById('btnCancelModded');
 
-const toast = document.getElementById('toast');
+const toastContainer = document.getElementById('toastContainer');
+const MAX_VISIBLE_TOASTS = 3;
+const activeToasts = [];
+const pendingDeletedWorlds = new Set();
+const pendingDeletedBackupIds = new Set();
+let pendingDeleteAllBackups = false;
+let pendingClearTemp = false;
+let worldsListRawCache = [];
 
-// Toast Helper avec icônes Flat SVG thématiques et contextuelles
-function showToast(msg, type = 'info') {
+window.addEventListener('beforeunload', () => {
+  // Exécuter immédiatement toute suppression en attente si l'utilisateur ferme l'application
+  activeToasts.slice().forEach(t => {
+    if (t.isUndo && typeof t.commitNow === 'function') {
+      t.commitNow();
+    }
+  });
+});
+
+// Toast Helper empilable (jusqu'à 3) avec barre de temps restant, bouton fermer (×) ou Annuler (undo)
+function showToast(msg, type = 'info', options = {}) {
+  if (!toastContainer) return null;
+
+  const isUndo = typeof options.onUndo === 'function';
+  const duration = typeof options.duration === 'number'
+    ? options.duration
+    : (isUndo ? 8000 : 4200);
+  const effectiveType = isUndo && type === 'info' ? 'undo' : type;
+
   let iconSvg = '';
   const lower = (msg || '').toLowerCase();
 
-  if (lower.includes('copi') || lower.includes('presse-papier')) {
+  if (isUndo) {
+    iconSvg = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>`;
+  } else if (lower.includes('copi') || lower.includes('presse-papier')) {
     iconSvg = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>`;
   } else if (lower.includes('sauvegarde') || lower.includes('export') || lower.includes('enregistré')) {
     iconSvg = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>`;
@@ -117,21 +143,116 @@ function showToast(msg, type = 'info') {
     iconSvg = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"></rect><rect x="9" y="9" width="6" height="6"></rect><line x1="9" y1="1" x2="9" y2="4"></line><line x1="15" y1="1" x2="15" y2="4"></line><line x1="9" y1="20" x2="9" y2="23"></line><line x1="15" y1="20" x2="15" y2="23"></line><line x1="20" y1="9" x2="23" y2="9"></line><line x1="20" y1="14" x2="23" y2="14"></line><line x1="1" y1="9" x2="4" y2="9"></line><line x1="1" y1="14" x2="4" y2="14"></line></svg>`;
   } else if (lower.includes('répar') || lower.includes('diagnostic')) {
     iconSvg = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path></svg>`;
-  } else if (type === 'success') {
+  } else if (effectiveType === 'success') {
     iconSvg = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>`;
-  } else if (type === 'error') {
+  } else if (effectiveType === 'error') {
     iconSvg = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="15" y1="9" x2="9" y2="15"></line><line x1="9" y1="9" x2="15" y2="15"></line></svg>`;
-  } else if (type === 'warning') {
+  } else if (effectiveType === 'warning') {
     iconSvg = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>`;
   } else {
     iconSvg = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>`;
   }
 
-  toast.innerHTML = `<span class="toast-icon">${iconSvg}</span><span class="toast-text">${escapeHtml(msg)}</span>`;
-  toast.className = `toast show ${type}`;
-  setTimeout(() => {
-    toast.className = 'toast';
-  }, 3500);
+  // Respecter la pile max de 3 notifications (éviction de la plus ancienne non-undo en priorité)
+  while (activeToasts.length >= MAX_VISIBLE_TOASTS) {
+    const evict = activeToasts.find(t => !t.isUndo) || activeToasts[0];
+    if (!evict) break;
+    if (evict.isUndo && typeof evict.commitNow === 'function') {
+      evict.commitNow();
+    } else {
+      evict.dismiss();
+    }
+  }
+
+  const el = document.createElement('div');
+  el.className = `toast ${effectiveType}`;
+  el.style.setProperty('--toast-duration', `${duration}ms`);
+
+  const actionHtml = isUndo
+    ? `<button type="button" class="toast-undo-btn">${escapeHtml(options.undoLabel || 'Annuler')}</button>`
+    : `<button type="button" class="toast-close-btn" aria-label="Fermer la notification" title="Fermer">
+         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+           <line x1="18" y1="6" x2="6" y2="18"></line>
+           <line x1="6" y1="6" x2="18" y2="18"></line>
+         </svg>
+       </button>`;
+
+  el.innerHTML = `
+    <div class="toast-body">
+      <span class="toast-icon">${iconSvg}</span>
+      <span class="toast-text">${escapeHtml(msg)}</span>
+      ${actionHtml}
+    </div>
+    <div class="toast-progress-track">
+      <div class="toast-progress-bar"></div>
+    </div>
+  `;
+
+  let settled = false;
+  let timer = null;
+
+  const removeFromDom = () => {
+    const idx = activeToasts.indexOf(entry);
+    if (idx !== -1) activeToasts.splice(idx, 1);
+    el.classList.remove('show');
+    el.classList.add('hiding');
+    setTimeout(() => {
+      if (el.parentNode) el.parentNode.removeChild(el);
+    }, 260);
+  };
+
+  const dismiss = () => {
+    if (settled) return;
+    settled = true;
+    clearTimeout(timer);
+    removeFromDom();
+  };
+
+  const commitNow = () => {
+    if (settled) return;
+    settled = true;
+    clearTimeout(timer);
+    removeFromDom();
+    if (typeof options.onCommit === 'function') {
+      try { options.onCommit(); } catch (_) { }
+    }
+  };
+
+  const entry = { el, isUndo, dismiss, commitNow };
+  activeToasts.push(entry);
+
+  if (isUndo) {
+    const undoBtn = el.querySelector('.toast-undo-btn');
+    if (undoBtn) {
+      undoBtn.addEventListener('click', () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        removeFromDom();
+        try { options.onUndo(); } catch (_) { }
+      });
+    }
+  } else {
+    const closeBtn = el.querySelector('.toast-close-btn');
+    if (closeBtn) {
+      closeBtn.addEventListener('click', dismiss);
+    }
+  }
+
+  toastContainer.appendChild(el);
+  requestAnimationFrame(() => {
+    el.classList.add('show');
+  });
+
+  timer = setTimeout(() => {
+    if (isUndo) {
+      commitNow();
+    } else {
+      dismiss();
+    }
+  }, duration);
+
+  return entry;
 }
 
 // ----------------------------------------------------
@@ -1327,6 +1448,7 @@ async function clearTerminalDirectFromContextMenu() {
   if (!selectedTerminalWorldId) return;
   if (typeof resetClearButton === 'function') resetClearButton();
   const targetWorld = selectedTerminalWorldId;
+  const previousLogs = Array.isArray(terminalBuffers[targetWorld]) ? terminalBuffers[targetWorld].slice() : [];
   terminalBuffers[targetWorld] = [];
   if (terminalOutput) {
     terminalOutput.innerHTML = `
@@ -1334,18 +1456,24 @@ async function clearTerminalDirectFromContextMenu() {
         <p>Logs effacés pour le monde <strong>${escapeHtml(targetWorld)}</strong>.</p>
       </div>`;
   }
-  if (typeof showToast === 'function') {
-    showToast(`Logs de '${targetWorld}' effacés avec succès.`, 'info');
-  }
-  try {
-    await fetch('/api/logs/clear', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ worldId: targetWorld })
-    });
-  } catch (err) {
-    console.error('Erreur clear logs:', err);
-  }
+  showToast(`Logs de '${targetWorld}' effacés.`, 'undo', {
+    duration: 8000,
+    onUndo: () => {
+      terminalBuffers[targetWorld] = previousLogs;
+      if (selectedTerminalWorldId === targetWorld && previousLogs.length > 0) {
+        renderTerminalLogs(previousLogs);
+      }
+      showToast(`Logs de '${targetWorld}' restaurés.`, 'info');
+    },
+    onCommit: () => {
+      fetch('/api/logs/clear', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ worldId: targetWorld }),
+        keepalive: true
+      }).catch(err => console.error('Erreur clear logs:', err));
+    }
+  });
 }
 
 function closeWorldContextMenu() {
@@ -2196,7 +2324,8 @@ function showNoWorldSelectedTerminal() {
 }
 
 function renderWorlds(worlds) {
-  worldsListCache = worlds || [];
+  worldsListRawCache = worlds || [];
+  worldsListCache = worldsListRawCache.filter(w => !pendingDeletedWorlds.has(w.id));
   worldsCountBadge.textContent = worldsListCache.length;
 
   // Supprimer immédiatement l'indicateur initial de chargement
@@ -9334,9 +9463,10 @@ async function executeDimensionReset(worldId, dimensionId, dimName) {
   }
 
   const execBtn = document.getElementById(`btn-exec-reset-${dimensionId}`);
+  const origBtnText = execBtn ? execBtn.textContent : 'Oui, Réinitialiser Définitivement';
   if (execBtn) {
     execBtn.disabled = true;
-    execBtn.textContent = 'Réinitialisation en cours...';
+    execBtn.textContent = 'En attente...';
   }
 
   const statusBox = document.getElementById('dimResetStatusBox');
@@ -9345,42 +9475,55 @@ async function executeDimensionReset(worldId, dimensionId, dimName) {
     statusBox.className = 'action-status-box loading';
     statusBox.innerHTML = `
       <div class="action-spinner"></div>
-      <span>Réinitialisation de ${escapeHtml(dimName)} en cours...</span>
+      <span>Réinitialisation de ${escapeHtml(dimName)} programmée...</span>
     `;
   }
 
-  showToast(`Réinitialisation de ${dimName}...`, 'info');
+  showToast(`Réinitialisation de ${dimName} (${worldId})`, 'undo', {
+    duration: 8000,
+    onUndo: () => {
+      if (execBtn) {
+        execBtn.disabled = false;
+        execBtn.textContent = origBtnText;
+      }
+      if (statusBox) statusBox.style.display = 'none';
+      showToast(`Réinitialisation de ${dimName} annulée.`, 'info');
+    },
+    onCommit: async () => {
+      if (execBtn) execBtn.textContent = 'Réinitialisation en cours...';
+      try {
+        const res = await fetch('/api/worlds/reset-dimension', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ worldId, dimensionId }),
+          keepalive: true
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Erreur lors de la réinitialisation');
 
-  try {
-    const res = await fetch('/api/worlds/reset-dimension', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ worldId, dimensionId })
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Erreur lors de la réinitialisation');
-
-    if (statusBox) {
-      statusBox.className = 'action-status-box success';
-      statusBox.innerHTML = `
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"></polyline></svg>
-        <span>${escapeHtml(data.message || `${dimName} réinitialisé avec succès !`)}</span>
-      `;
+        if (statusBox) {
+          statusBox.className = 'action-status-box success';
+          statusBox.innerHTML = `
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"></polyline></svg>
+            <span>${escapeHtml(data.message || `${dimName} réinitialisé avec succès !`)}</span>
+          `;
+        }
+        showToast(data.message || `${dimName} réinitialisé avec succès !`, 'success');
+        await fetchWorlds();
+        renderManageDimensions(worldId);
+      } catch (err) {
+        if (statusBox) {
+          statusBox.className = 'action-status-box error';
+          statusBox.innerHTML = `<span>Erreur : ${escapeHtml(err.message)}</span>`;
+        }
+        showToast(err.message, 'error');
+        if (execBtn) {
+          execBtn.disabled = false;
+          execBtn.textContent = 'Oui, Réinitialiser Définitivement';
+        }
+      }
     }
-    showToast(data.message || `${dimName} réinitialisé avec succès !`, 'success');
-    await fetchWorlds();
-    renderManageDimensions(worldId);
-  } catch (err) {
-    if (statusBox) {
-      statusBox.className = 'action-status-box error';
-      statusBox.innerHTML = `<span>Erreur : ${escapeHtml(err.message)}</span>`;
-    }
-    showToast(err.message, 'error');
-    if (execBtn) {
-      execBtn.disabled = false;
-      execBtn.textContent = 'Oui, Réinitialiser Définitivement';
-    }
-  }
+  });
 }
 window.executeDimensionReset = executeDimensionReset;
 
@@ -9650,29 +9793,58 @@ if (btnCancelDelete) btnCancelDelete.addEventListener('click', closeDeleteWorld)
 if (btnCloseDeleteModal) btnCloseDeleteModal.addEventListener('click', closeDeleteWorld);
 
 if (btnConfirmDelete) {
-  btnConfirmDelete.addEventListener('click', async () => {
+  btnConfirmDelete.addEventListener('click', () => {
     if (!deletingWorldId) return;
     const target = deletingWorldId;
     closeDeleteWorld();
-    showToast(`Suppression définitive de ${target}...`, 'info');
 
-    try {
-      const res = await fetch('/api/worlds/delete', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ worldId: target })
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Erreur lors de la suppression');
-      showToast(`Le monde '${target}' a été supprimé définitivement.`, 'success');
-      delete terminalBuffers[target];
-      delete terminalUnread[target];
+    const wasSelected = (selectedTerminalWorldId === target);
+    const savedLogs = terminalBuffers[target] ? terminalBuffers[target].slice() : null;
+    const savedUnread = terminalUnread[target] || 0;
+
+    // Masquer immédiatement le monde dans la liste (suppression réelle différée)
+    pendingDeletedWorlds.add(target);
+    if (wasSelected) {
       suppressAutoSelectWorld = true;
       showNoWorldSelectedTerminal();
-      fetchWorlds();
-    } catch (err) {
-      showToast(err.message, 'error');
     }
+    lastRenderedWorldsSignature = null;
+    renderWorlds(worldsListRawCache);
+
+    showToast(`Monde '${target}' supprimé`, 'undo', {
+      duration: 8000,
+      onUndo: () => {
+        pendingDeletedWorlds.delete(target);
+        if (savedLogs) terminalBuffers[target] = savedLogs;
+        terminalUnread[target] = savedUnread;
+        lastRenderedWorldsSignature = null;
+        renderWorlds(worldsListRawCache);
+        if (wasSelected) {
+          selectTerminalWorld(target);
+        }
+        showToast(`Suppression de '${target}' annulée.`, 'info');
+      },
+      onCommit: async () => {
+        try {
+          const res = await fetch('/api/worlds/delete', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ worldId: target }),
+            keepalive: true
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || 'Erreur lors de la suppression');
+          delete terminalBuffers[target];
+          delete terminalUnread[target];
+        } catch (err) {
+          showToast(err.message, 'error');
+        } finally {
+          pendingDeletedWorlds.delete(target);
+          lastRenderedWorldsSignature = null;
+          fetchWorlds();
+        }
+      }
+    });
   });
 }
 
@@ -11361,16 +11533,19 @@ async function refreshStorageSummary() {
       }
     }
 
-    if (totalEl) totalEl.textContent = data.backupsTotalFormatted || '0 o';
+    const rawItems = Array.isArray(data.backups) ? data.backups : [];
+    const items = pendingDeleteAllBackups
+      ? []
+      : rawItems.filter(item => !pendingDeletedBackupIds.has(item.id));
+    if (totalEl) totalEl.textContent = items.length === 0 ? '0 o' : (data.backupsTotalFormatted || '0 o');
     if (countEl) {
-      const c = data.backupsCount || 0;
+      const c = items.length;
       countEl.textContent = c <= 1 ? `${c} sauvegarde interne` : `${c} sauvegardes internes`;
     }
     if (delAllBtn) {
-      delAllBtn.style.display = (data.backupsCount || 0) > 0 ? 'inline-flex' : 'none';
+      delAllBtn.style.display = items.length > 0 ? 'inline-flex' : 'none';
     }
     if (listEl) {
-      const items = Array.isArray(data.backups) ? data.backups : [];
       if (items.length === 0) {
         listEl.innerHTML = `<div class="storage-empty-row">Aucune sauvegarde interne enregistrée.</div>`;
       } else {
@@ -11391,13 +11566,13 @@ async function refreshStorageSummary() {
       }
     }
 
-    if (tempSizeEl) tempSizeEl.textContent = data.tempTotalFormatted || '0 o';
+    if (tempSizeEl) tempSizeEl.textContent = pendingClearTemp ? '0 o' : (data.tempTotalFormatted || '0 o');
     if (tempCountEl) {
-      const tc = data.tempItemsCount || 0;
+      const tc = pendingClearTemp ? 0 : (data.tempItemsCount || 0);
       tempCountEl.textContent = tc <= 1 ? `${tc} élément temporaire` : `${tc} éléments temporaires`;
     }
     if (clearTempBtn) {
-      clearTempBtn.disabled = (data.tempTotalBytes || 0) === 0 && (data.tempItemsCount || 0) === 0;
+      clearTempBtn.disabled = pendingClearTemp || ((data.tempTotalBytes || 0) === 0 && (data.tempItemsCount || 0) === 0);
     }
   } catch (err) {
     if (listEl) listEl.innerHTML = `<div class="storage-empty-row">Impossible de lire le stockage (${escapeHtml(err.message)}).</div>`;
@@ -11407,52 +11582,89 @@ window.refreshStorageSummary = refreshStorageSummary;
 
 function deleteInternalBackup(id, all = false, btnEl = null) {
   const targetBtn = btnEl || (all ? document.getElementById('btnDeleteAllBackups') : null);
-  const executeDelete = async () => {
-    if (targetBtn) targetBtn.disabled = true;
-    try {
-      const res = await fetch('/api/storage/backups/delete', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(all ? { all: true } : { id })
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Suppression impossible');
-      showToast(`Espace libéré : ${data.freedFormatted || '0 o'}`, 'success');
-      refreshStorageSummary();
-    } catch (err) {
-      showToast(err.message, 'error');
-    } finally {
-      if (targetBtn) targetBtn.disabled = false;
+  const scheduleDelete = () => {
+    if (all) {
+      pendingDeleteAllBackups = true;
+    } else if (id) {
+      pendingDeletedBackupIds.add(id);
     }
+    refreshStorageSummary();
+
+    showToast(all ? 'Toutes les sauvegardes internes supprimées' : 'Sauvegarde interne supprimée', 'undo', {
+      duration: 8000,
+      onUndo: () => {
+        if (all) {
+          pendingDeleteAllBackups = false;
+        } else if (id) {
+          pendingDeletedBackupIds.delete(id);
+        }
+        refreshStorageSummary();
+        showToast('Suppression de la sauvegarde annulée.', 'info');
+      },
+      onCommit: async () => {
+        try {
+          const res = await fetch('/api/storage/backups/delete', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(all ? { all: true } : { id }),
+            keepalive: true
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || 'Suppression impossible');
+          showToast(`Espace libéré : ${data.freedFormatted || '0 o'}`, 'success');
+        } catch (err) {
+          showToast(err.message, 'error');
+        } finally {
+          if (all) {
+            pendingDeleteAllBackups = false;
+          } else if (id) {
+            pendingDeletedBackupIds.delete(id);
+          }
+          refreshStorageSummary();
+        }
+      }
+    });
   };
   if (targetBtn) {
-    requireDoubleClickConfirm(targetBtn, 'Vous êtes sûr ?', executeDelete);
+    requireDoubleClickConfirm(targetBtn, 'Vous êtes sûr ?', scheduleDelete);
   } else {
-    executeDelete();
+    scheduleDelete();
   }
 }
 window.deleteInternalBackup = deleteInternalBackup;
 
 function clearTempStorageFiles(btnEl = null) {
   const btn = btnEl || document.getElementById('btnClearTempFiles');
-  const executeClear = async () => {
-    if (btn) btn.disabled = true;
-    try {
-      const res = await fetch('/api/storage/clear-temp', { method: 'POST' });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Nettoyage impossible');
-      showToast(`Fichiers temporaires vidés (${data.freedFormatted || '0 o'} libérés)`, 'success');
-      refreshStorageSummary();
-    } catch (err) {
-      showToast(err.message, 'error');
-    } finally {
-      if (btn) btn.disabled = false;
-    }
+  const scheduleClear = () => {
+    pendingClearTemp = true;
+    refreshStorageSummary();
+
+    showToast('Fichiers temporaires supprimés', 'undo', {
+      duration: 8000,
+      onUndo: () => {
+        pendingClearTemp = false;
+        refreshStorageSummary();
+        showToast('Suppression des fichiers temporaires annulée.', 'info');
+      },
+      onCommit: async () => {
+        try {
+          const res = await fetch('/api/storage/clear-temp', { method: 'POST', keepalive: true });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || 'Nettoyage impossible');
+          showToast(`Fichiers temporaires vidés (${data.freedFormatted || '0 o'} libérés)`, 'success');
+        } catch (err) {
+          showToast(err.message, 'error');
+        } finally {
+          pendingClearTemp = false;
+          refreshStorageSummary();
+        }
+      }
+    });
   };
   if (btn) {
-    requireDoubleClickConfirm(btn, 'Vous êtes sûr ?', executeClear);
+    requireDoubleClickConfirm(btn, 'Vous êtes sûr ?', scheduleClear);
   } else {
-    executeClear();
+    scheduleClear();
   }
 }
 window.clearTempStorageFiles = clearTempStorageFiles;
