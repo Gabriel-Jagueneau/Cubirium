@@ -318,11 +318,46 @@ impl MinecraftService {
         let _ = fs::write(world_path.join(".runtime.json"), &text);
     }
 
+    fn read_level_dat_version_bytes(raw_gz: &[u8]) -> Option<String> {
+        use std::io::Read;
+        let mut decoder = flate2::read::GzDecoder::new(raw_gz);
+        let mut raw = Vec::new();
+        decoder.read_to_end(&mut raw).ok()?;
+        let nbt = fastnbt::from_bytes::<Value>(&raw).ok()?;
+        let v = nbt
+            .get("Data")
+            .and_then(|d| d.get("Version"))
+            .and_then(|ver| ver.get("Name"))
+            .and_then(|n| n.as_str())
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+        v
+    }
+
+    fn read_level_dat_version(level_dat_path: &Path) -> Option<String> {
+        let raw_gz = fs::read(level_dat_path).ok()?;
+        Self::read_level_dat_version_bytes(&raw_gz)
+    }
+
     pub fn get_world_version(&self, world_path: &Path) -> String {
         if let Ok(raw) = fs::read_to_string(world_path.join("version.txt")) {
             let v = raw.trim();
             if !v.is_empty() {
                 return v.to_string();
+            }
+        }
+        let props = self.read_world_properties_map(world_path);
+        let lvl_name = props
+            .get("level-name")
+            .map(|s| s.as_str())
+            .unwrap_or("world");
+        for cand in [
+            world_path.join(lvl_name).join("level.dat"),
+            world_path.join("world").join("level.dat"),
+            world_path.join("level.dat"),
+        ] {
+            if let Some(v) = Self::read_level_dat_version(&cand) {
+                return v;
             }
         }
         "1.21.1".to_string()
@@ -2141,7 +2176,8 @@ impl MinecraftService {
             .unwrap_or_else(|| "monde-importe".to_string());
         let mut mods_count = 0usize;
         let mut launcher = "Vanilla".to_string();
-        let mut version = "1.21.1".to_string();
+        let mut detected_version: Option<String> = None;
+        let mut level_dat_version: Option<String> = None;
 
         if source_path.is_file() {
             let f = File::open(source_path).map_err(|e| e.to_string())?;
@@ -2149,16 +2185,21 @@ impl MinecraftService {
             for i in 0..archive.len() {
                 if let Ok(mut entry) = archive.by_index(i) {
                     let n = entry.name().to_string();
-                    if n.contains("/mods/") && n.ends_with(".jar") {
+                    let nl = n.to_lowercase();
+                    if (nl.contains("/mods/") || nl.starts_with("mods/")) && nl.ends_with(".jar") {
                         mods_count += 1;
                     }
-                    if n.ends_with("version.txt") {
+                    if nl == "version.txt" || nl.ends_with("/version.txt") {
                         let mut s = String::new();
                         if entry.read_to_string(&mut s).is_ok() && !s.trim().is_empty() {
-                            version = s.trim().to_string();
+                            detected_version = Some(s.trim().to_string());
+                        }
+                    } else if (nl == "level.dat" || nl.ends_with("/level.dat")) && level_dat_version.is_none() {
+                        let mut buf = Vec::new();
+                        if entry.read_to_end(&mut buf).is_ok() {
+                            level_dat_version = Self::read_level_dat_version_bytes(&buf);
                         }
                     }
-                    let nl = n.to_lowercase();
                     if nl.contains("neoforge") {
                         launcher = "NeoForge".into();
                     } else if nl.contains("fabric") && launcher == "Vanilla" {
@@ -2177,9 +2218,11 @@ impl MinecraftService {
                 if n == "version.txt" {
                     if let Ok(s) = fs::read_to_string(e.path()) {
                         if !s.trim().is_empty() {
-                            version = s.trim().to_string();
+                            detected_version = Some(s.trim().to_string());
                         }
                     }
+                } else if n == "level.dat" && level_dat_version.is_none() {
+                    level_dat_version = Self::read_level_dat_version(e.path());
                 }
                 if n.contains("neoforge") {
                     launcher = "NeoForge".into();
@@ -2190,6 +2233,27 @@ impl MinecraftService {
                 }
             }
         }
+
+        if detected_version.is_none() {
+            detected_version = level_dat_version;
+        }
+        if (detected_version.is_none() || launcher == "Vanilla") && mods_count > 0 {
+            if let Ok(analysis) = crate::services::mod_filter::analyze_mods(source_path, None) {
+                if detected_version.is_none() && analysis.mc_version_detected {
+                    detected_version = Some(analysis.detected_mc_version);
+                }
+                if launcher == "Vanilla" {
+                    launcher = match analysis.detected_loader.as_str() {
+                        "neoforge" => "NeoForge".into(),
+                        "fabric" => "Fabric".into(),
+                        "forge" => "Forge".into(),
+                        "quilt" => "Quilt".into(),
+                        _ => launcher,
+                    };
+                }
+            }
+        }
+        let version = detected_version.unwrap_or_else(|| "1.21.1".to_string());
 
         let wtype = if mods_count > 0 || launcher != "Vanilla" {
             "modded"
@@ -2714,6 +2778,19 @@ impl MinecraftService {
         let original_bytes = Self::dir_size_bytes(&world_path);
 
         let wp = world_path.clone();
+        let sse = self.sse_tx.clone();
+        let wid = world_id.to_string();
+        let total_bytes = original_bytes.max(1);
+        let _ = sse.send(json!({
+            "type": "compact_progress",
+            "data": {
+                "worldId": wid,
+                "percent": 2,
+                "etaSeconds": null,
+                "status": "Préparation du compactage Zstandard...",
+            }
+        }));
+
         let compacted_bytes = tokio::task::spawn_blocking(move || -> Result<u64, String> {
             let tmp_archive = wp.join(".cubirium-archive.tar.zst.tmp");
             let final_archive = wp.join(".cubirium-archive.tar.zst");
@@ -2729,6 +2806,10 @@ impl MinecraftService {
                 .unwrap_or(4);
             let _ = encoder.multithread(threads);
             let _ = encoder.long_distance_matching(true);
+
+            let started = std::time::Instant::now();
+            let mut last_emit = std::time::Instant::now();
+            let mut processed_bytes: u64 = 0;
 
             {
                 let mut tar = tar::Builder::new(&mut encoder);
@@ -2748,8 +2829,32 @@ impl MinecraftService {
                         continue;
                     }
                     if p.is_file() {
+                        let fsz = fs::metadata(p).map(|m| m.len()).unwrap_or(0);
                         tar.append_path_with_name(p, rel)
                             .map_err(|e| format!("Erreur archivage {}: {}", name_str, e))?;
+                        processed_bytes = processed_bytes.saturating_add(fsz);
+                        if last_emit.elapsed().as_millis() >= 150 {
+                            last_emit = std::time::Instant::now();
+                            let ratio = (processed_bytes as f64 / total_bytes as f64).min(0.92);
+                            let pct = ((ratio * 90.0).round() as u32).clamp(2, 92);
+                            let elapsed = started.elapsed().as_secs_f64();
+                            let eta_secs = if processed_bytes > 0 && elapsed > 0.3 {
+                                let rem_bytes = total_bytes.saturating_sub(processed_bytes) as f64;
+                                let speed = processed_bytes as f64 / elapsed;
+                                Some(((rem_bytes / speed) + 0.8).ceil() as u64)
+                            } else {
+                                None
+                            };
+                            let _ = sse.send(json!({
+                                "type": "compact_progress",
+                                "data": {
+                                    "worldId": wid,
+                                    "percent": pct,
+                                    "etaSeconds": eta_secs,
+                                    "status": "Compression Zstandard en cours...",
+                                }
+                            }));
+                        }
                     } else if p.is_dir() {
                         let _ = tar.append_dir(rel, p);
                     }
@@ -2757,6 +2862,15 @@ impl MinecraftService {
                 tar.finish()
                     .map_err(|e| format!("Erreur finalisation tar: {}", e))?;
             }
+            let _ = sse.send(json!({
+                "type": "compact_progress",
+                "data": {
+                    "worldId": wid,
+                    "percent": 95,
+                    "etaSeconds": 1,
+                    "status": "Finalisation et nettoyage des fichiers...",
+                }
+            }));
             let out_f = encoder
                 .finish()
                 .map_err(|e| format!("Erreur finalisation Zstandard: {}", e))?;
@@ -2780,6 +2894,15 @@ impl MinecraftService {
 
             fs::rename(&tmp_archive, &final_archive)
                 .map_err(|e| format!("Erreur renommage archive: {}", e))?;
+            let _ = sse.send(json!({
+                "type": "compact_progress",
+                "data": {
+                    "worldId": wid,
+                    "percent": 100,
+                    "etaSeconds": 0,
+                    "status": "Compactage terminé",
+                }
+            }));
             let sz = fs::metadata(&final_archive).map(|m| m.len()).unwrap_or(0);
             Ok(sz)
         })

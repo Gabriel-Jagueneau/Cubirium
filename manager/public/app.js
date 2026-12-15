@@ -3174,6 +3174,8 @@ function initSSE() {
         const overall = 35 + Math.round(progress * 0.65);
         const countText = (current && total) ? `${current} / ${total} mods triés` : '';
         updateModLoadingProgress(overall, statusMsg, countText);
+      } else if (msg.type === 'compact_progress') {
+        updateCompactProgressUI(msg.data);
       }
     } catch (e) {
       console.error('SSE parse error', e);
@@ -9437,6 +9439,11 @@ function openRenameWorld(worldId) {
     btnCompact.disabled = isThisRunning;
     btnCompact.title = isThisRunning ? 'Arrêtez le monde avant de le compacter' : 'Compacter les fichiers du monde';
   }
+  const compactProg = document.getElementById('compactProgressContainer');
+  if (compactProg) {
+    compactProg.style.display = 'none';
+    compactProg.classList.remove('done');
+  }
 
   renameModal.style.display = 'flex';
   renameNewName.focus();
@@ -11301,16 +11308,41 @@ async function clearTempStorageFiles() {
 }
 window.clearTempStorageFiles = clearTempStorageFiles;
 
+function formatEtaShort(secs) {
+  if (typeof secs !== 'number' || !isFinite(secs) || secs < 0) return 'Estimation en cours...';
+  if (secs <= 1) return 'Quelques secondes restantes';
+  if (secs < 60) return `Temps estimé : ~${secs} s`;
+  const m = Math.floor(secs / 60);
+  const s = secs % 60;
+  return `Temps estimé : ~${m} min ${s < 10 ? '0' : ''}${s} s`;
+}
+
+function updateCompactProgressUI(d) {
+  if (!d) return;
+  const cont = document.getElementById('compactProgressContainer');
+  const bar = document.getElementById('compactProgressBar');
+  const pct = document.getElementById('compactProgressPct');
+  const txt = document.getElementById('compactProgressText');
+  const sub = document.getElementById('compactProgressSub');
+  if (!cont) return;
+  cont.style.display = 'block';
+  const p = Math.max(0, Math.min(100, Number(d.percent) || 0));
+  if (bar) bar.style.width = `${p}%`;
+  if (pct) pct.textContent = `${p}%`;
+  if (txt && d.status) txt.textContent = d.status;
+  if (sub) {
+    sub.textContent = p >= 100 ? 'Archive Zstandard prête' : formatEtaShort(d.etaSeconds);
+  }
+  if (p >= 100) cont.classList.add('done');
+  else cont.classList.remove('done');
+}
+
 async function compactCurrentManageWorld() {
   const worldId = renamingWorldId;
   if (!worldId) return;
   const btn = document.getElementById('btnCompactWorldFromManage');
-  const origHtml = btn ? btn.innerHTML : null;
-  if (btn) {
-    btn.disabled = true;
-    btn.innerHTML = `<div class="action-spinner" style="width:13px;height:13px;border-width:2px;"></div><span>Compactage...</span>`;
-  }
-  showToast(`Compactage de ${worldId} en cours...`, 'info');
+  if (btn) btn.disabled = true;
+  updateCompactProgressUI({ percent: 2, etaSeconds: null, status: 'Préparation du compactage...' });
   try {
     const res = await fetch('/api/worlds/compact', {
       method: 'POST',
@@ -11327,12 +11359,11 @@ async function compactCurrentManageWorld() {
     await fetchWorlds();
     showToast(`Monde compacté : ${data.compactedSize} (-${data.savedPercent}%)`, 'success');
   } catch (err) {
+    const cont = document.getElementById('compactProgressContainer');
+    if (cont) cont.style.display = 'none';
     showToast(err.message, 'error');
   } finally {
-    if (btn && origHtml) {
-      btn.disabled = false;
-      btn.innerHTML = origHtml;
-    }
+    if (btn) btn.disabled = false;
   }
 }
 window.compactCurrentManageWorld = compactCurrentManageWorld;

@@ -1804,6 +1804,20 @@
                 <span>Compacter</span>
               </button>
             </div>
+
+            <div class="export-progress-container" id="compactProgressContainer" style="display: none;">
+              <div class="export-progress-header">
+                <span class="export-progress-status">
+                  <span class="action-spinner" id="compactProgressSpinner"></span>
+                  <span id="compactProgressText">Compactage en cours...</span>
+                </span>
+                <span class="export-progress-pct" id="compactProgressPct">0%</span>
+              </div>
+              <div class="export-progress-track">
+                <div class="export-progress-bar" id="compactProgressBar" style="width: 0%;"></div>
+              </div>
+              <div class="export-progress-sub" id="compactProgressSub">Estimation du temps restant...</div>
+            </div>
           </div>
         </div>
         <div class="modal-footer">
