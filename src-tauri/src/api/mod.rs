@@ -147,6 +147,9 @@ pub fn build_router(state: AppState) -> Router {
         // Settings & domain
         .route("/api/settings", get(get_settings).post(post_settings))
         .route("/api/settings/choose-folder", post(post_choose_folder))
+        .route("/api/storage/summary", get(get_storage_summary))
+        .route("/api/storage/backups/delete", post(post_storage_delete_backup))
+        .route("/api/storage/clear-temp", post(post_storage_clear_temp))
         .route("/api/domain/status", get(get_domain_status))
         .route("/api/domain/check", get(get_domain_check))
         .route("/api/domain/generate", get(get_domain_generate).post(get_domain_generate))
@@ -167,6 +170,8 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/worlds/properties", get(get_world_properties).post(post_world_properties))
         .route("/api/worlds/rename", post(post_world_rename))
         .route("/api/worlds/delete", post(post_world_delete))
+        .route("/api/worlds/compact", post(post_world_compact))
+        .route("/api/worlds/uncompact", post(post_world_uncompact))
         .route("/api/worlds/open-folder", post(post_world_open_folder))
         .route("/api/worlds/reset-dimension", post(post_reset_dimension))
         .route("/api/worlds/export-destination", get(get_export_destination))
@@ -588,6 +593,250 @@ async fn get_settings() -> Json<Value> {
     Json(config::get_settings().to_public_json())
 }
 
+fn dir_or_file_size(p: &Path) -> u64 {
+    if p.is_file() {
+        return fs::metadata(p).map(|m| m.len()).unwrap_or(0);
+    }
+    let mut total = 0u64;
+    for entry in walkdir::WalkDir::new(p).into_iter().filter_map(|e| e.ok()) {
+        if entry.path().is_file() {
+            total = total.saturating_add(entry.metadata().map(|m| m.len()).unwrap_or(0));
+        }
+    }
+    total
+}
+
+fn format_storage_bytes(bytes: u64) -> String {
+    if bytes >= 1024 * 1024 * 1024 {
+        format!("{:.2} Go", bytes as f64 / (1024.0 * 1024.0 * 1024.0))
+    } else if bytes >= 1024 * 1024 {
+        format!("{:.1} Mo", bytes as f64 / (1024.0 * 1024.0))
+    } else if bytes >= 1024 {
+        format!("{:.0} Ko", bytes as f64 / 1024.0)
+    } else {
+        format!("{} o", bytes)
+    }
+}
+
+fn collect_temp_targets() -> Vec<PathBuf> {
+    let support = app_support_dir();
+    let mut targets = Vec::new();
+    for name in ["tmp", "temp", "cache", "exports-tmp", "imports-tmp"] {
+        let p = support.join(name);
+        if p.exists() {
+            targets.push(p);
+        }
+    }
+    if let Ok(rd) = fs::read_dir(&support) {
+        for entry in rd.flatten() {
+            let p = entry.path();
+            if p.is_file() {
+                let n = entry.file_name().to_string_lossy().to_lowercase();
+                if n.ends_with(".tmp") || n.ends_with(".part") || n.ends_with(".download") {
+                    targets.push(p);
+                }
+            }
+        }
+    }
+    let games = support.join("games");
+    if let Ok(rd) = fs::read_dir(&games) {
+        for entry in rd.flatten() {
+            let wp = entry.path();
+            if !wp.is_dir() {
+                continue;
+            }
+            let wname = entry.file_name().to_string_lossy().to_string();
+            if wname.starts_with("__temp_rename_") {
+                targets.push(wp);
+                continue;
+            }
+            let crash_dir = wp.join("crash-reports");
+            if crash_dir.exists() {
+                targets.push(crash_dir);
+            }
+            let logs_dir = wp.join("logs");
+            if let Ok(lrd) = fs::read_dir(&logs_dir) {
+                for lentry in lrd.flatten() {
+                    let lp = lentry.path();
+                    if lp.is_file() {
+                        let ln = lentry.file_name().to_string_lossy().to_lowercase();
+                        if ln.ends_with(".log.gz") {
+                            targets.push(lp);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    targets
+}
+
+async fn get_storage_summary() -> Json<Value> {
+    let mut sys = System::new();
+    sys.refresh_memory();
+    let total_ram_gb = ((sys.total_memory() as f64) / (1024.0 * 1024.0 * 1024.0)).round() as u32;
+
+    let support = app_support_dir();
+    let mut backups: Vec<Value> = Vec::new();
+    let mut backups_total_bytes = 0u64;
+
+    for (folder_name, kind_label) in [("world-backups", "Sauvegarde interne"), ("backups", "Archive")] {
+        let dir = support.join(folder_name);
+        if let Ok(rd) = fs::read_dir(&dir) {
+            for entry in rd.flatten() {
+                let p = entry.path();
+                let fname = entry.file_name().to_string_lossy().to_string();
+                if fname.starts_with('.') {
+                    continue;
+                }
+                let sz = dir_or_file_size(&p);
+                backups_total_bytes = backups_total_bytes.saturating_add(sz);
+                let modified_ms = entry
+                    .metadata()
+                    .ok()
+                    .and_then(|m| m.modified().ok())
+                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map(|d| d.as_millis() as u64)
+                    .unwrap_or(0);
+                let id = format!("{}/{}", folder_name, fname);
+                let world_name = fname
+                    .trim_end_matches(".zip")
+                    .trim_end_matches(".tar.gz")
+                    .trim_end_matches(".tar.zst")
+                    .split("__")
+                    .next()
+                    .unwrap_or(&fname)
+                    .to_string();
+                backups.push(json!({
+                    "id": id,
+                    "name": fname,
+                    "worldName": world_name,
+                    "kind": kind_label,
+                    "sizeBytes": sz,
+                    "sizeFormatted": format_storage_bytes(sz),
+                    "modifiedAt": modified_ms,
+                }));
+            }
+        }
+    }
+    backups.sort_by(|a, b| {
+        b["modifiedAt"]
+            .as_u64()
+            .unwrap_or(0)
+            .cmp(&a["modifiedAt"].as_u64().unwrap_or(0))
+    });
+
+    let temp_targets = collect_temp_targets();
+    let mut temp_total_bytes = 0u64;
+    for t in &temp_targets {
+        temp_total_bytes = temp_total_bytes.saturating_add(dir_or_file_size(t));
+    }
+
+    Json(json!({
+        "totalSystemRamGb": total_ram_gb.max(4),
+        "backups": backups,
+        "backupsCount": backups.len(),
+        "backupsTotalBytes": backups_total_bytes,
+        "backupsTotalFormatted": format_storage_bytes(backups_total_bytes),
+        "tempItemsCount": temp_targets.len(),
+        "tempTotalBytes": temp_total_bytes,
+        "tempTotalFormatted": format_storage_bytes(temp_total_bytes),
+    }))
+}
+
+async fn post_storage_delete_backup(Json(body): Json<Value>) -> (StatusCode, Json<Value>) {
+    let support = app_support_dir();
+    let delete_all = body.get("all").and_then(|v| v.as_bool()).unwrap_or(false);
+    let mut freed = 0u64;
+
+    if delete_all {
+        for folder_name in ["world-backups", "backups"] {
+            let dir = support.join(folder_name);
+            if let Ok(rd) = fs::read_dir(&dir) {
+                for entry in rd.flatten() {
+                    let p = entry.path();
+                    freed = freed.saturating_add(dir_or_file_size(&p));
+                    if p.is_dir() {
+                        let _ = fs::remove_dir_all(&p);
+                    } else {
+                        let _ = fs::remove_file(&p);
+                    }
+                }
+            }
+        }
+        return (
+            StatusCode::OK,
+            Json(json!({
+                "success": true,
+                "freedBytes": freed,
+                "freedFormatted": format_storage_bytes(freed),
+            })),
+        );
+    }
+
+    let id = body.get("id").and_then(|v| v.as_str()).unwrap_or("");
+    let mut parts = id.splitn(2, '/');
+    let folder = parts.next().unwrap_or("");
+    let name = parts.next().unwrap_or("");
+    if !matches!(folder, "world-backups" | "backups")
+        || name.is_empty()
+        || name.contains('/')
+        || name.contains('\\')
+        || name.contains("..")
+    {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "Identifiant de sauvegarde invalide." })),
+        );
+    }
+
+    let target = support.join(folder).join(name);
+    if !target.exists() {
+        return (
+            StatusCode::NOT_FOUND,
+            Json(json!({ "error": "Sauvegarde introuvable." })),
+        );
+    }
+    freed = dir_or_file_size(&target);
+    let res = if target.is_dir() {
+        fs::remove_dir_all(&target)
+    } else {
+        fs::remove_file(&target)
+    };
+    match res {
+        Ok(()) => (
+            StatusCode::OK,
+            Json(json!({
+                "success": true,
+                "freedBytes": freed,
+                "freedFormatted": format_storage_bytes(freed),
+            })),
+        ),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": e.to_string() })),
+        ),
+    }
+}
+
+async fn post_storage_clear_temp() -> Json<Value> {
+    let targets = collect_temp_targets();
+    let mut freed = 0u64;
+    for t in targets {
+        freed = freed.saturating_add(dir_or_file_size(&t));
+        if t.is_dir() {
+            let _ = fs::remove_dir_all(&t);
+        } else {
+            let _ = fs::remove_file(&t);
+        }
+    }
+    Json(json!({
+        "success": true,
+        "freedBytes": freed,
+        "freedFormatted": format_storage_bytes(freed),
+    }))
+}
+
 async fn post_settings(
     State(state): State<AppState>,
     Json(mut body): Json<Value>,
@@ -869,6 +1118,28 @@ async fn post_world_delete(
 ) -> impl IntoResponse {
     let wid = body["worldId"].as_str().unwrap_or("");
     match state.minecraft.delete_world(wid).await {
+        Ok(v) => (StatusCode::OK, Json(v)),
+        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))),
+    }
+}
+
+async fn post_world_compact(
+    State(state): State<AppState>,
+    Json(body): Json<Value>,
+) -> impl IntoResponse {
+    let wid = body["worldId"].as_str().unwrap_or("");
+    match state.minecraft.compact_world(wid).await {
+        Ok(v) => (StatusCode::OK, Json(v)),
+        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))),
+    }
+}
+
+async fn post_world_uncompact(
+    State(state): State<AppState>,
+    Json(body): Json<Value>,
+) -> impl IntoResponse {
+    let wid = body["worldId"].as_str().unwrap_or("");
+    match state.minecraft.uncompact_world(wid).await {
         Ok(v) => (StatusCode::OK, Json(v)),
         Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))),
     }

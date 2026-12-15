@@ -1861,6 +1861,36 @@ window.addEventListener('blur', closeWorldContextMenu);
 
 function buildWorldCardHtml(w, opts) {
   const { isRunning, typeClass, isSelected, isActionDisabled, isServerRunning, isPinned, isCollapsed, displayRuntime, baseRuntimeSecs, runtimeSecs, effectiveStartTime } = opts;
+
+  if (w.isCompacted) {
+    const sizeInfo = w.worldSize ? ` (${w.worldSize})` : '';
+    return `
+      <div class="world-card collapsed compacted" data-id="${w.id}">
+        <div class="world-header">
+          <div class="world-title-box">
+            <div class="world-title-row">
+              <span class="world-name">${escapeHtml(w.name)}</span>
+              <span class="status-dot status-offline" title="Monde compacté${escapeHtml(sizeInfo)}"></span>
+            </div>
+            <span class="world-type-badge compacted-badge">${escapeHtml(w.type || 'Vanilla')}${w.worldSize ? ` · ${escapeHtml(w.worldSize)}` : ''}</span>
+          </div>
+
+          <div class="world-header-actions" onclick="event.stopPropagation()">
+            <button type="button" class="btn-uncompact-world" onclick="uncompactWorld('${w.id}', this)" title="Décompacter ce monde">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="15 3 21 3 21 9"></polyline>
+                <polyline points="9 21 3 21 3 15"></polyline>
+                <line x1="21" y1="3" x2="14" y2="10"></line>
+                <line x1="3" y1="21" x2="10" y2="14"></line>
+              </svg>
+              <span>Décompacter</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
   const lockAttr = isActionDisabled ? 'disabled class="btn-card-action disabled"' : 'class="btn-card-action"';
   const lockDeleteAttr = isActionDisabled ? 'disabled class="btn-card-action btn-card-delete disabled"' : 'class="btn-card-action btn-card-delete"';
 
@@ -2126,22 +2156,27 @@ function renderWorlds(worlds) {
   const pinnedIds = getPinnedWorldIds();
   const collapsedIds = getCollapsedWorldIds();
 
-  // 1. Mondes épinglés ordonnés manuellement
+  const activePool = worldsListCache.filter(w => !w.isCompacted);
+  const compactedWorlds = worldsListCache.filter(w => !!w.isCompacted);
+  compactedWorlds.sort((a, b) => (a.name || a.id).localeCompare(b.name || b.id));
+
+  // 1. Mondes épinglés ordonnés manuellement (non compactés)
   const pinnedWorlds = [];
   pinnedIds.forEach(id => {
-    const found = worldsListCache.find(w => w.id === id);
+    const found = activePool.find(w => w.id === id);
     if (found) pinnedWorlds.push(found);
   });
 
   // 2. Mondes non épinglés triés par dernier allumage serveur (lastStartedAt décroissant)
-  const unpinnedWorlds = worldsListCache.filter(w => !pinnedIds.includes(w.id));
+  const unpinnedWorlds = activePool.filter(w => !pinnedIds.includes(w.id));
   unpinnedWorlds.sort((a, b) => {
     const timeA = typeof a.lastStartedAt === 'number' ? a.lastStartedAt : 0;
     const timeB = typeof b.lastStartedAt === 'number' ? b.lastStartedAt : 0;
     return timeB - timeA;
   });
 
-  const sortedWorlds = [...pinnedWorlds, ...unpinnedWorlds];
+  // 3. Mondes compactés toujours en bas de la liste
+  const sortedWorlds = [...pinnedWorlds, ...unpinnedWorlds, ...compactedWorlds];
 
   const stateSignature = JSON.stringify({
     worlds: sortedWorlds.map(w => {
@@ -2156,6 +2191,7 @@ function renderWorlds(worlds) {
         worldSize: w.worldSize,
         lastStartedAt: w.lastStartedAt,
         isRunning,
+        isCompacted: !!w.isCompacted,
         isCorrupted: !!w.isCorrupted,
         needsRepair: !!w.needsRepair,
         runtime: isRunning ? 0 : (w.runtime || w.uptime || 0)
@@ -2211,6 +2247,11 @@ function renderWorlds(worlds) {
 
   sortedWorlds.forEach(w => {
     let card = existingCardsMap.get(w.id);
+    if (card && card.classList.contains('compacted') !== !!w.isCompacted) {
+      card.remove();
+      existingCardsMap.delete(w.id);
+      card = null;
+    }
     const isRunning = w.isRunning || (w.id === activeWorld && (serverStatus === 'RUNNING' || serverStatus === 'STARTING'));
     const typeClass = w.type === 'Moddé' ? 'modded' : (w.type === 'Crossplay' ? 'crossplay' : 'vanilla');
     const isSelected = (w.id === selectedTerminalWorldId);
@@ -2244,7 +2285,7 @@ function renderWorlds(worlds) {
       });
       card = wrapper.firstElementChild;
       existingCardsMap.set(w.id, card);
-    } else {
+    } else if (!w.isCompacted) {
       // Mise à jour chirurgicale in-place sur le noeud existant
       const isCardRunning = (w.id === activeWorld && serverStatus === 'RUNNING');
       const isCardStarting = (w.id === activeWorld && serverStatus === 'STARTING');
@@ -9301,6 +9342,14 @@ function openRenameWorld(worldId) {
     }
   }).catch(() => { });
 
+  // Bouton Compacter depuis la gestion du monde
+  const btnCompact = document.getElementById('btnCompactWorldFromManage');
+  if (btnCompact) {
+    const isThisRunning = (worldId === activeWorld && serverStatus !== 'STOPPED');
+    btnCompact.disabled = isThisRunning;
+    btnCompact.title = isThisRunning ? 'Arrêtez le monde avant de le compacter' : 'Compacter les fichiers du monde';
+  }
+
   // Bouton de Démarrage Forcé depuis la gestion du monde (actif uniquement si le monde est cassé)
   const btnForceStart = document.getElementById('btnForceStartFromManage');
   if (btnForceStart) {
@@ -9684,6 +9733,12 @@ function applySettingsState(state) {
     maxTerminalLogLines = Math.min(10000, Math.max(100, parseInt(state.maxLogLines, 10) || 1000));
   }
   if (settingsMaxLogLines) settingsMaxLogLines.value = maxTerminalLogLines;
+  const maxRamSlider = document.getElementById('settingsMaxRamGb');
+  if (maxRamSlider) {
+    const ramVal = Math.max(0, parseInt(state.maxRamGb, 10) || 0);
+    maxRamSlider.value = ramVal;
+    onSettingsMaxRamInput(ramVal);
+  }
   if (settingsCustomDomainPrefix) settingsCustomDomainPrefix.value = state.customDomainPrefix || '';
   if (settingsTunnelRelayHost) settingsTunnelRelayHost.value = state.tunnelRelayHost || '141.253.126.241';
   if (settingsTunnelRelayPort) settingsTunnelRelayPort.value = state.tunnelRelayPort || 80;
@@ -9702,6 +9757,10 @@ function getSettingsFromInputs() {
     defaultGamemode: settingsDefaultGamemode ? settingsDefaultGamemode.value : 'survival',
     defaultDifficulty: settingsDefaultDifficulty ? settingsDefaultDifficulty.value : 'normal',
     maxLogLines: settingsMaxLogLines ? Math.min(10000, Math.max(100, parseInt(settingsMaxLogLines.value, 10) || 1000)) : maxTerminalLogLines,
+    maxRamGb: (() => {
+      const el = document.getElementById('settingsMaxRamGb');
+      return el ? Math.max(0, parseInt(el.value, 10) || 0) : 0;
+    })(),
     customDomainPrefix: settingsCustomDomainPrefix ? settingsCustomDomainPrefix.value.trim().toLowerCase() : '',
     tunnelRelayHost: settingsTunnelRelayHost ? settingsTunnelRelayHost.value.trim() : '141.253.126.241',
     tunnelRelayPort: settingsTunnelRelayPort ? parseInt(settingsTunnelRelayPort.value, 10) : 80,
@@ -9764,7 +9823,9 @@ function resetAppSettingsModalUI() {
 async function openAppSettingsModal() {
   if (!appSettingsModal) return;
   resetAppSettingsModalUI();
+  switchSettingsTab('general');
   appSettingsModal.style.display = 'flex';
+  refreshStorageSummary();
   requestAnimationFrame(() => {
     switchLegalTab('privacy');
   });
@@ -9780,6 +9841,7 @@ async function openAppSettingsModal() {
         defaultGamemode: data.defaultGamemode || 'survival',
         defaultDifficulty: data.defaultDifficulty || 'normal',
         maxLogLines: Math.min(10000, Math.max(100, parseInt(data.maxLogLines, 10) || 1000)),
+        maxRamGb: Math.max(0, parseInt(data.maxRamGb, 10) || 0),
         customDomainPrefix: data.customDomainPrefix || '',
         tunnelRelayHost: data.tunnelRelayHost || '141.253.126.241',
         tunnelRelayPort: Number(data.tunnelRelayPort) || 80,
@@ -9834,6 +9896,7 @@ async function closeAppSettingsModal() {
     current.defaultGamemode !== initialSettingsState.defaultGamemode ||
     current.defaultDifficulty !== initialSettingsState.defaultDifficulty ||
     current.maxLogLines !== initialSettingsState.maxLogLines ||
+    current.maxRamGb !== initialSettingsState.maxRamGb ||
     (domainChanged && settingsDomainLastValid);
 
   resetAppSettingsModalUI();
@@ -11022,25 +11085,217 @@ async function runSystemBenchmark() {
 }
 window.runSystemBenchmark = runSystemBenchmark;
 
+function closePcBenchmarkModal() {
+  const modal = document.getElementById('pcBenchmarkModal');
+  if (modal) modal.style.display = 'none';
+}
+window.closePcBenchmarkModal = closePcBenchmarkModal;
+
+function switchSettingsTab(tabId) {
+  document.querySelectorAll('.settings-tab-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.getAttribute('data-settings-tab') === tabId);
+  });
+  document.querySelectorAll('.settings-tab-pane').forEach(pane => {
+    pane.classList.toggle('active', pane.id === `settingsTabPane-${tabId}`);
+  });
+  if (tabId === 'storage') {
+    refreshStorageSummary();
+  }
+}
+window.switchSettingsTab = switchSettingsTab;
+
+function onSettingsMaxRamInput(val) {
+  const n = parseInt(val, 10) || 0;
+  const badge = document.getElementById('settingsMaxRamGbVal');
+  if (badge) {
+    badge.textContent = n <= 0 ? 'Automatique' : `${n} Go`;
+  }
+}
+window.onSettingsMaxRamInput = onSettingsMaxRamInput;
+
+async function refreshStorageSummary() {
+  const totalEl = document.getElementById('settingsBackupsTotalLabel');
+  const countEl = document.getElementById('settingsBackupsCountLabel');
+  const listEl = document.getElementById('settingsBackupsList');
+  const delAllBtn = document.getElementById('btnDeleteAllBackups');
+  const tempSizeEl = document.getElementById('settingsTempSizeLabel');
+  const tempCountEl = document.getElementById('settingsTempCountLabel');
+  const clearTempBtn = document.getElementById('btnClearTempFiles');
+
+  try {
+    const res = await fetch('/api/storage/summary');
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Erreur lecture stockage');
+
+    // Adapter la borne max du slider RAM à la RAM système détectée
+    if (data.totalSystemRamGb) {
+      const slider = document.getElementById('settingsMaxRamGb');
+      const hint = document.getElementById('settingsSystemRamHint');
+      const maxAllowed = Math.max(4, Math.min(64, data.totalSystemRamGb - 2));
+      if (slider) slider.max = String(maxAllowed);
+      if (hint) hint.textContent = `PC : ${data.totalSystemRamGb} Go détectés`;
+    }
+
+    if (totalEl) totalEl.textContent = data.backupsTotalFormatted || '0 o';
+    if (countEl) {
+      const c = data.backupsCount || 0;
+      countEl.textContent = c <= 1 ? `${c} sauvegarde interne` : `${c} sauvegardes internes`;
+    }
+    if (delAllBtn) {
+      delAllBtn.style.display = (data.backupsCount || 0) > 0 ? 'inline-flex' : 'none';
+    }
+    if (listEl) {
+      const items = Array.isArray(data.backups) ? data.backups : [];
+      if (items.length === 0) {
+        listEl.innerHTML = `<div class="storage-empty-row">Aucune sauvegarde interne enregistrée.</div>`;
+      } else {
+        listEl.innerHTML = items.map(item => {
+          const dt = item.modifiedAt ? new Date(item.modifiedAt).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' }) : '';
+          return `
+            <div class="storage-backup-row">
+              <div class="storage-backup-info">
+                <strong title="${escapeHtml(item.name)}">${escapeHtml(item.worldName || item.name)}</strong>
+                <span>${escapeHtml(item.kind)}${dt ? ` · ${dt}` : ''} · ${escapeHtml(item.sizeFormatted)}</span>
+              </div>
+              <button type="button" class="btn-secondary storage-backup-del" onclick="deleteInternalBackup('${escapeHtml(item.id)}', false)" title="Supprimer cette sauvegarde">
+                Supprimer
+              </button>
+            </div>
+          `;
+        }).join('');
+      }
+    }
+
+    if (tempSizeEl) tempSizeEl.textContent = data.tempTotalFormatted || '0 o';
+    if (tempCountEl) {
+      const tc = data.tempItemsCount || 0;
+      tempCountEl.textContent = tc <= 1 ? `${tc} élément temporaire` : `${tc} éléments temporaires`;
+    }
+    if (clearTempBtn) {
+      clearTempBtn.disabled = (data.tempTotalBytes || 0) === 0 && (data.tempItemsCount || 0) === 0;
+    }
+  } catch (err) {
+    if (listEl) listEl.innerHTML = `<div class="storage-empty-row">Impossible de lire le stockage (${escapeHtml(err.message)}).</div>`;
+  }
+}
+window.refreshStorageSummary = refreshStorageSummary;
+
+async function deleteInternalBackup(id, all = false) {
+  try {
+    const res = await fetch('/api/storage/backups/delete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(all ? { all: true } : { id })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Suppression impossible');
+    showToast(`Espace libéré : ${data.freedFormatted || '0 o'}`, 'success');
+    refreshStorageSummary();
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+window.deleteInternalBackup = deleteInternalBackup;
+
+async function clearTempStorageFiles() {
+  const btn = document.getElementById('btnClearTempFiles');
+  if (btn) btn.disabled = true;
+  try {
+    const res = await fetch('/api/storage/clear-temp', { method: 'POST' });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Nettoyage impossible');
+    showToast(`Fichiers temporaires vidés (${data.freedFormatted || '0 o'} libérés)`, 'success');
+    refreshStorageSummary();
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+window.clearTempStorageFiles = clearTempStorageFiles;
+
+async function compactCurrentManageWorld() {
+  const worldId = renamingWorldId;
+  if (!worldId) return;
+  const btn = document.getElementById('btnCompactWorldFromManage');
+  const origHtml = btn ? btn.innerHTML : null;
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = `<div class="action-spinner" style="width:13px;height:13px;border-width:2px;"></div><span>Compactage...</span>`;
+  }
+  showToast(`Compactage de ${worldId} en cours...`, 'info');
+  try {
+    const res = await fetch('/api/worlds/compact', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ worldId })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Échec du compactage');
+    if (selectedTerminalWorldId === worldId) {
+      selectedTerminalWorldId = null;
+      showNoWorldSelectedTerminal();
+    }
+    closeRenameWorld();
+    await fetchWorlds();
+    showToast(`Monde compacté : ${data.compactedSize} (-${data.savedPercent}%)`, 'success');
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    if (btn && origHtml) {
+      btn.disabled = false;
+      btn.innerHTML = origHtml;
+    }
+  }
+}
+window.compactCurrentManageWorld = compactCurrentManageWorld;
+
+async function uncompactWorld(worldId, btnEl) {
+  if (!worldId) return;
+  const origHtml = btnEl ? btnEl.innerHTML : null;
+  if (btnEl) {
+    btnEl.disabled = true;
+    btnEl.innerHTML = `<div class="action-spinner" style="width:12px;height:12px;border-width:2px;"></div><span>Décompactage...</span>`;
+  }
+  showToast(`Décompactage de ${worldId} en cours...`, 'info');
+  try {
+    const res = await fetch('/api/worlds/uncompact', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ worldId })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Échec du décompactage');
+    await fetchWorlds();
+    showToast(`${worldId} décompacté et prêt à être lancé.`, 'success');
+  } catch (err) {
+    showToast(err.message, 'error');
+    if (btnEl && origHtml) {
+      btnEl.disabled = false;
+      btnEl.innerHTML = origHtml;
+    }
+  }
+}
+window.uncompactWorld = uncompactWorld;
+
 async function runSettingsBenchmark() {
+  const pcModal = document.getElementById('pcBenchmarkModal');
   const btn = document.getElementById('btnSettingsRunBenchmark');
+  const rerunBtn = document.getElementById('btnRerunPcBenchmark');
   const loader = document.getElementById('settingsBenchLoader');
   const results = document.getElementById('settingsBenchResults');
   const statusBadge = document.getElementById('settingsBenchStatusBadge');
   const summaryDesc = document.getElementById('settingsBenchSummaryDesc');
-  const origBtnHtml = btn ? btn.innerHTML : null;
 
-  if (btn) {
-    btn.disabled = true;
-    btn.innerHTML = `<div class="action-spinner" style="width:14px;height:14px;border-width:2px;"></div><span>Benchmark...</span>`;
-  }
+  if (pcModal) pcModal.style.display = 'flex';
+  if (btn) btn.disabled = true;
+  if (rerunBtn) rerunBtn.disabled = true;
   if (loader) loader.style.display = 'flex';
   if (results) results.style.display = 'none';
   if (statusBadge) {
     statusBadge.textContent = 'En cours...';
     statusBadge.style.color = '#93c5fd';
   }
-  if (summaryDesc) summaryDesc.textContent = "Mesure des performances processeur, mémoire et réseau...";
 
   try {
     const res = await fetch('/api/system/benchmark');
@@ -11050,21 +11305,17 @@ async function runSettingsBenchmark() {
     renderBenchmarkCards('settings', data);
 
     const verdictCard = document.getElementById('settingsVerdictCard');
-    const verdictBadge = document.getElementById('settingsVerdictBadge');
     const verdictTitle = document.getElementById('settingsVerdictTitle');
     const verdictDesc = document.getElementById('settingsVerdictDesc');
 
     if (verdictCard) {
-      verdictCard.className = `welcome-verdict-box verdict-${data.badgeColor || 'success'}`;
-    }
-    if (verdictBadge) {
-      verdictBadge.textContent = data.badgeColor === 'success' ? 'Optimal' : (data.badgeColor === 'warning' ? 'Conseillé' : 'Limité');
+      verdictCard.className = `welcome-verdict-line verdict-${data.badgeColor || 'success'}`;
     }
     if (verdictTitle) verdictTitle.textContent = data.verdictTitle;
     if (verdictDesc) verdictDesc.textContent = data.verdictDesc;
 
     if (statusBadge) {
-      statusBadge.textContent = data.badgeColor === 'success' ? 'Optimal' : (data.badgeColor === 'warning' ? 'Conseillé' : 'Limité');
+      statusBadge.textContent = data.badgeColor === 'success' ? 'Adapté' : (data.badgeColor === 'warning' ? 'Moyen' : 'Limité');
       statusBadge.style.color = data.badgeColor === 'success' ? '#4ade80' : (data.badgeColor === 'warning' ? '#facc15' : '#f87171');
     }
     if (summaryDesc) {
@@ -11073,7 +11324,6 @@ async function runSettingsBenchmark() {
 
     if (loader) loader.style.display = 'none';
     if (results) results.style.display = 'block';
-    showToast("Benchmark terminé avec succès !", "success");
   } catch (err) {
     console.warn('Erreur diagnostic composants dans paramètres:', err);
     if (loader) loader.style.display = 'none';
@@ -11082,12 +11332,10 @@ async function runSettingsBenchmark() {
       statusBadge.textContent = 'Erreur';
       statusBadge.style.color = '#ef4444';
     }
-    showToast(`Échec du benchmark : ${err.message}`, 'error');
+    showToast(`Échec du diagnostic : ${err.message}`, 'error');
   } finally {
-    if (btn && origBtnHtml) {
-      btn.disabled = false;
-      btn.innerHTML = origBtnHtml;
-    }
+    if (btn) btn.disabled = false;
+    if (rerunBtn) rerunBtn.disabled = false;
   }
 }
 window.runSettingsBenchmark = runSettingsBenchmark;

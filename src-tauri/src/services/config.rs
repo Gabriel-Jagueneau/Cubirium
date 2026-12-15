@@ -28,6 +28,8 @@ pub struct AppSettings {
     pub default_difficulty: String,
     #[serde(default = "default_max_log_lines")]
     pub max_log_lines: usize,
+    #[serde(default)]
+    pub max_ram_gb: u32,
     #[serde(default = "default_tunnel_provider")]
     pub tunnel_provider: String,
     #[serde(default = "default_tunnel_relay_host")]
@@ -85,6 +87,7 @@ impl Default for AppSettings {
             default_gamemode: "survival".to_string(),
             default_difficulty: "normal".to_string(),
             max_log_lines: 1000,
+            max_ram_gb: 0,
             tunnel_provider: "cubirium".to_string(),
             tunnel_relay_host: DEFAULT_CUBIRIUM_HOST.to_string(),
             tunnel_relay_port: DEFAULT_CUBIRIUM_PORT,
@@ -385,6 +388,9 @@ pub fn save_settings_patch(patch: &Value) -> Result<AppSettings, String> {
         }
         if let Some(v) = obj.get("maxLogLines").and_then(|v| v.as_u64()) {
             cfg.max_log_lines = (v as usize).clamp(100, 10000);
+        }
+        if let Some(v) = obj.get("maxRamGb").and_then(|v| v.as_u64()) {
+            cfg.max_ram_gb = (v as u32).clamp(0, 64);
         }
         if let Some(v) = obj.get("tunnelProvider").and_then(|v| v.as_str()) {
             if matches!(v, "custom" | "bore" | "cubirium") {

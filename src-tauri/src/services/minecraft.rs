@@ -397,6 +397,61 @@ impl MinecraftService {
                 continue;
             }
 
+            // Monde compacté (.cubirium-compacted.json + .cubirium-archive.tar.zst)
+            let compact_meta_path = path.join(".cubirium-compacted.json");
+            let compact_archive_path = path.join(".cubirium-archive.tar.zst");
+            if compact_meta_path.exists() && compact_archive_path.exists() {
+                let meta: Value = fs::read_to_string(&compact_meta_path)
+                    .ok()
+                    .and_then(|s| serde_json::from_str(&s).ok())
+                    .unwrap_or_else(|| json!({}));
+                let compacted_bytes = fs::metadata(&compact_archive_path)
+                    .map(|m| m.len())
+                    .unwrap_or(0);
+                let original_bytes = meta["originalBytes"].as_u64().unwrap_or(compacted_bytes);
+                let saved_pct = if original_bytes > 0 && original_bytes > compacted_bytes {
+                    (((original_bytes - compacted_bytes) as f64 / original_bytes as f64) * 100.0).round() as u64
+                } else {
+                    0
+                };
+                let wtype = meta["type"].as_str().unwrap_or("Vanilla").to_string();
+                let version = meta["version"].as_str().unwrap_or("Inconnue").to_string();
+                let launcher_ver = meta["launcherVersion"].as_str().unwrap_or(&wtype).to_string();
+                let mods_count = meta["modsCount"].as_u64().unwrap_or(0) as usize;
+                let total_runtime = meta["runtime"].as_i64().unwrap_or(0);
+                let last_started_at = meta["lastStartedAt"].as_i64();
+                worlds.push(json!({
+                    "id": id,
+                    "name": id,
+                    "path": path.to_string_lossy(),
+                    "type": wtype,
+                    "version": version,
+                    "launcherVersion": launcher_ver,
+                    "modsCount": mods_count,
+                    "port": "25565",
+                    "motd": "",
+                    "worldSize": Self::format_bytes(compacted_bytes),
+                    "originalSize": Self::format_bytes(original_bytes),
+                    "compactedBytes": compacted_bytes,
+                    "originalBytes": original_bytes,
+                    "savedPercent": saved_pct,
+                    "isCompacted": true,
+                    "canLaunch": false,
+                    "needsRepair": false,
+                    "isCorrupted": false,
+                    "healthStatus": "healthy",
+                    "crashReason": null,
+                    "isRunning": false,
+                    "startTime": null,
+                    "lastStartedAt": last_started_at,
+                    "baseRuntime": total_runtime,
+                    "runtime": total_runtime,
+                    "uptime": total_runtime,
+                    "dimensions": [],
+                }));
+                continue;
+            }
+
             let props = self.read_world_properties_map(&path);
             let port = props
                 .get("server-port")
@@ -500,6 +555,7 @@ impl MinecraftService {
                 "port": port,
                 "motd": motd,
                 "worldSize": Self::format_bytes(world_bytes),
+                "isCompacted": false,
                 "canLaunch": self.can_launch_world(&path),
                 "needsRepair": health_status == "needs_repair",
                 "isCorrupted": health_status == "corrupted",
@@ -999,6 +1055,9 @@ impl MinecraftService {
 
     pub async fn start_world(self: &Arc<Self>, world_id: &str, force: bool) -> Result<MinecraftState, String> {
         let world_path = self.resolve_world_path(world_id)?;
+        if world_path.join(".cubirium-compacted.json").exists() {
+            return Err("Ce monde est compacté. Décompactez-le avant de le lancer.".to_string());
+        }
         {
             let g = self.inner.read().await;
             if g.status != "STOPPED" {
@@ -1045,11 +1104,28 @@ impl MinecraftService {
         let now = Self::now_ms();
         self.write_world_runtime(&world_path, base_runtime, now);
 
-        // Build Java Command
-        let mem_flags: Vec<&str> = if req_java <= 8 {
-            vec!["-Xms2G", "-Xmx4G", "-XX:+UseG1GC"]
+        // Build Java Command (respects configured maxRamGb if > 0)
+        let configured_ram_gb = config::get_settings().max_ram_gb;
+        let mem_flags: Vec<String> = if configured_ram_gb > 0 {
+            let xmx = configured_ram_gb.clamp(1, 64);
+            let xms = (xmx / 2).max(1);
+            vec![
+                format!("-Xms{}G", xms),
+                format!("-Xmx{}G", xmx),
+                "-XX:+UseG1GC".to_string(),
+            ]
+        } else if req_java <= 8 {
+            vec![
+                "-Xms2G".to_string(),
+                "-Xmx4G".to_string(),
+                "-XX:+UseG1GC".to_string(),
+            ]
         } else {
-            vec!["-Xms3G", "-Xmx6G", "-XX:+UseG1GC"]
+            vec![
+                "-Xms3G".to_string(),
+                "-Xmx6G".to_string(),
+                "-XX:+UseG1GC".to_string(),
+            ]
         };
 
         let mut cmd = if let Some(args_file) = Self::find_args_file(&world_path) {
@@ -2463,6 +2539,195 @@ impl MinecraftService {
             .take(5)
             .map(|(cmd, desc)| json!({ "cmd": cmd, "desc": desc }))
             .collect()
+    }
+
+    pub async fn compact_world(&self, world_id: &str) -> Result<Value, String> {
+        let world_path = self.resolve_world_path(world_id)?;
+        {
+            let g = self.inner.read().await;
+            if g.active_world.as_deref() == Some(world_id) && g.status != "STOPPED" {
+                return Err("Arrêtez d'abord ce monde avant de le compacter.".to_string());
+            }
+        }
+        if world_path.join(".cubirium-compacted.json").exists() {
+            return Err("Ce monde est déjà compacté.".to_string());
+        }
+
+        let wtype = self.get_world_type(&world_path);
+        let version = self.get_world_version(&world_path);
+        let launcher_ver = fs::read_to_string(world_path.join("loader.txt"))
+            .map(|s| s.trim().to_string())
+            .unwrap_or_else(|_| wtype.clone());
+        let mods_count = fs::read_dir(world_path.join("mods"))
+            .map(|rd| {
+                rd.flatten()
+                    .filter(|e| {
+                        e.path()
+                            .extension()
+                            .map(|x| x.eq_ignore_ascii_case("jar"))
+                            .unwrap_or(false)
+                    })
+                    .count()
+            })
+            .unwrap_or(0);
+        let (runtime, last_started_at) = self.read_world_runtime(&world_path);
+        let original_bytes = Self::dir_size_bytes(&world_path);
+
+        let wp = world_path.clone();
+        let compacted_bytes = tokio::task::spawn_blocking(move || -> Result<u64, String> {
+            let tmp_archive = wp.join(".cubirium-archive.tar.zst.tmp");
+            let final_archive = wp.join(".cubirium-archive.tar.zst");
+            let _ = fs::remove_file(&tmp_archive);
+
+            let out_file = File::create(&tmp_archive)
+                .map_err(|e| format!("Impossible de créer l'archive compactée: {}", e))?;
+            // Zstandard niveau 19 + long-distance matching + multithreading pour ratio maximal
+            let mut encoder = zstd::stream::write::Encoder::new(out_file, 19)
+                .map_err(|e| format!("Erreur initialisation Zstandard: {}", e))?;
+            let threads = std::thread::available_parallelism()
+                .map(|n| n.get().min(8) as u32)
+                .unwrap_or(4);
+            let _ = encoder.multithread(threads);
+            let _ = encoder.long_distance_matching(true);
+
+            {
+                let mut tar = tar::Builder::new(&mut encoder);
+                tar.follow_symlinks(false);
+                for entry in WalkDir::new(&wp).into_iter().filter_map(|e| e.ok()) {
+                    let p = entry.path();
+                    if p == wp {
+                        continue;
+                    }
+                    let Ok(rel) = p.strip_prefix(&wp) else {
+                        continue;
+                    };
+                    let name_str = rel.to_string_lossy();
+                    if name_str.starts_with(".cubirium-archive.tar.zst")
+                        || name_str == ".cubirium-compacted.json"
+                    {
+                        continue;
+                    }
+                    if p.is_file() {
+                        tar.append_path_with_name(p, rel)
+                            .map_err(|e| format!("Erreur archivage {}: {}", name_str, e))?;
+                    } else if p.is_dir() {
+                        let _ = tar.append_dir(rel, p);
+                    }
+                }
+                tar.finish()
+                    .map_err(|e| format!("Erreur finalisation tar: {}", e))?;
+            }
+            let out_f = encoder
+                .finish()
+                .map_err(|e| format!("Erreur finalisation Zstandard: {}", e))?;
+            let _ = out_f.sync_all();
+
+            // Nettoyage des fichiers décompressés maintenant que l'archive est intègre
+            if let Ok(entries) = fs::read_dir(&wp) {
+                for entry in entries.flatten() {
+                    let p = entry.path();
+                    let fname = entry.file_name().to_string_lossy().to_string();
+                    if fname == ".cubirium-archive.tar.zst.tmp" {
+                        continue;
+                    }
+                    if p.is_dir() {
+                        let _ = fs::remove_dir_all(&p);
+                    } else {
+                        let _ = fs::remove_file(&p);
+                    }
+                }
+            }
+
+            fs::rename(&tmp_archive, &final_archive)
+                .map_err(|e| format!("Erreur renommage archive: {}", e))?;
+            let sz = fs::metadata(&final_archive).map(|m| m.len()).unwrap_or(0);
+            Ok(sz)
+        })
+        .await
+        .map_err(|e| e.to_string())??;
+
+        let meta = json!({
+            "type": wtype,
+            "version": version,
+            "launcherVersion": launcher_ver,
+            "modsCount": mods_count,
+            "runtime": runtime,
+            "lastStartedAt": last_started_at,
+            "originalBytes": original_bytes,
+            "compactedBytes": compacted_bytes,
+            "compactedAt": Self::now_ms(),
+        });
+        fs::write(
+            world_path.join(".cubirium-compacted.json"),
+            serde_json::to_string_pretty(&meta).unwrap_or_else(|_| "{}".to_string()),
+        )
+        .map_err(|e| e.to_string())?;
+
+        let saved_pct = if original_bytes > 0 && original_bytes > compacted_bytes {
+            (((original_bytes - compacted_bytes) as f64 / original_bytes as f64) * 100.0).round() as u64
+        } else {
+            0
+        };
+
+        Ok(json!({
+            "success": true,
+            "worldId": world_id,
+            "originalSize": Self::format_bytes(original_bytes),
+            "compactedSize": Self::format_bytes(compacted_bytes),
+            "savedPercent": saved_pct,
+        }))
+    }
+
+    pub async fn uncompact_world(&self, world_id: &str) -> Result<Value, String> {
+        let world_path = self.resolve_world_path(world_id)?;
+        let archive_path = world_path.join(".cubirium-archive.tar.zst");
+        if !archive_path.exists() {
+            return Err("Archive compactée introuvable pour ce monde.".to_string());
+        }
+
+        let wp = world_path.clone();
+        tokio::task::spawn_blocking(move || -> Result<(), String> {
+            let archive_path = wp.join(".cubirium-archive.tar.zst");
+            let file = File::open(&archive_path)
+                .map_err(|e| format!("Impossible d'ouvrir l'archive compactée: {}", e))?;
+            let decoder = zstd::stream::read::Decoder::new(file)
+                .map_err(|e| format!("Archive Zstandard invalide: {}", e))?;
+            let mut tar = tar::Archive::new(decoder);
+
+            for entry_res in tar.entries().map_err(|e| e.to_string())? {
+                let mut entry = entry_res.map_err(|e| e.to_string())?;
+                let rel = entry
+                    .path()
+                    .map_err(|e| e.to_string())?
+                    .into_owned();
+                // Sécurité anti path-traversal
+                if rel.is_absolute()
+                    || rel
+                        .components()
+                        .any(|c| matches!(c, std::path::Component::ParentDir))
+                {
+                    continue;
+                }
+                let out_path = wp.join(&rel);
+                if let Some(parent) = out_path.parent() {
+                    let _ = fs::create_dir_all(parent);
+                }
+                entry
+                    .unpack(&out_path)
+                    .map_err(|e| format!("Erreur extraction {}: {}", rel.display(), e))?;
+            }
+
+            let _ = fs::remove_file(&archive_path);
+            let _ = fs::remove_file(wp.join(".cubirium-compacted.json"));
+            Ok(())
+        })
+        .await
+        .map_err(|e| e.to_string())??;
+
+        Ok(json!({
+            "success": true,
+            "worldId": world_id,
+        }))
     }
 }
 

@@ -10018,3 +10018,190 @@ body.has-floating-focus .floating-window-backdrop {
   padding: 7px 13px !important;
   font-size: 0.8rem !important;
 }
+
+
+/* --- Onglets Paramètres --- */
+.settings-tabs-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 26px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.015);
+}
+
+.settings-tab-btn {
+  position: relative;
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  font-size: 0.84rem;
+  font-weight: 600;
+  padding: 9px 14px 11px;
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  transition: color 0.16s ease, border-color 0.16s ease;
+}
+
+.settings-tab-btn:hover {
+  color: var(--text-main);
+}
+
+.settings-tab-btn.active {
+  color: #ffffff;
+  border-bottom-color: var(--accent-indigo, #6366f1);
+}
+
+.settings-tab-pane {
+  display: none;
+}
+
+.settings-tab-pane.active {
+  display: block;
+}
+
+/* --- Stockage & Sauvegardes internes --- */
+.storage-summary-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 16px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.storage-summary-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.storage-summary-info strong {
+  font-size: 0.96rem;
+  color: var(--text-main);
+}
+
+.storage-summary-info span {
+  font-size: 0.77rem;
+  color: var(--text-muted);
+}
+
+.storage-summary-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.storage-backups-list {
+  margin-top: 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: rgba(0, 0, 0, 0.18);
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.storage-backup-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+}
+
+.storage-backup-row + .storage-backup-row {
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.storage-backup-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.storage-backup-info strong {
+  font-size: 0.84rem;
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.storage-backup-info span {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.storage-backup-del {
+  padding: 6px 11px !important;
+  font-size: 0.76rem !important;
+  flex-shrink: 0;
+}
+
+.storage-empty-row {
+  padding: 16px;
+  text-align: center;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+/* --- Modal dédié "Tester mon PC" --- */
+.pc-benchmark-modal-card {
+  width: 540px;
+  max-width: 92vw;
+}
+
+/* --- Carte Monde Compacté (grise, repliée uniquement, en bas de la liste) --- */
+.world-card.compacted {
+  background: rgba(30, 34, 42, 0.72) !important;
+  border-color: rgba(148, 163, 184, 0.16) !important;
+  cursor: default !important;
+  opacity: 0.88;
+}
+
+.world-card.compacted:hover {
+  border-color: rgba(148, 163, 184, 0.26) !important;
+  transform: none !important;
+}
+
+.world-card.compacted .world-name {
+  color: #cbd5e1;
+}
+
+.world-card.compacted .world-type-badge.compacted-badge {
+  background: rgba(148, 163, 184, 0.12);
+  color: #94a3b8;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+}
+
+/* Bouton "Décompacter" : même ratio pill compact que le bouton vert, teinte ardoise foncé assortie au gris */
+.btn-uncompact-world {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: var(--radius-pill, 9999px);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: #333b48;
+  color: #e2e8f0;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.btn-uncompact-world:hover:not(:disabled) {
+  background: #414b5c;
+  border-color: rgba(203, 213, 225, 0.45);
+  color: #ffffff;
+}
+
+.btn-uncompact-world:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}

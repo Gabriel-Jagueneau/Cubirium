@@ -716,3 +716,31 @@ document.addEventListener("keydown", (e) => {
   });
   updateOnScroll();
 })();
+
+
+// Synchronisation automatique de la plage de versions Minecraft (première serveur 1.2.5 -> dernière release Mojang)
+(function syncMinecraftServerVersions() {
+  const OLDEST_SERVER_VERSION = '1.2.5';
+  fetch('https://piston-meta.mojang.com/mc/game/version_manifest_v2.json')
+    .then(r => (r.ok ? r.json() : null))
+    .then(manifest => {
+      const latest = manifest && manifest.latest && manifest.latest.release;
+      if (!latest || typeof latest !== 'string') return;
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      let node;
+      while ((node = walker.nextNode())) {
+        const txt = node.nodeValue;
+        if (!txt) continue;
+        if (txt.includes('1.2.5 → 26.')) {
+          node.nodeValue = txt.replace(/1\.2\.5 → 26\.\d+(?:\.\d+)?/g, `${OLDEST_SERVER_VERSION} → ${latest}`);
+        } else if (txt.includes('1.20.5 → 26.')) {
+          node.nodeValue = txt.replace(/1\.20\.5 → 26\.\d+(?:\.\d+)?\+/g, `1.20.5 → ${latest}+`);
+        } else if (/^Vanilla 26\.\d+/.test(txt.trim())) {
+          node.nodeValue = txt.replace(/26\.\d+(?:\.\d+)?/g, latest);
+        } else if (txt.includes('Starting minecraft server version 26.')) {
+          node.nodeValue = txt.replace(/26\.\d+(?:\.\d+)?/g, latest);
+        }
+      }
+    })
+    .catch(() => { });
+})();
