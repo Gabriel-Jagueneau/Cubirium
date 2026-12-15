@@ -9488,33 +9488,33 @@ body.welcome-standalone-window .welcome-stage-card {
   object-position: center 60%;
   opacity: 1;
   transform: scale(1.02);
-  filter: brightness(1.04) contrast(1.04) saturate(1.08);
+  filter: brightness(0.84) contrast(1.06) saturate(1.04);
 }
 
 .welcome-bg-overlay {
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, rgba(6, 9, 16, 0.08) 0%, rgba(6, 9, 16, 0.16) 65%, rgba(6, 9, 16, 0.44) 100%);
+  background: linear-gradient(180deg, rgba(6, 9, 16, 0.22) 0%, rgba(6, 9, 16, 0.34) 62%, rgba(6, 9, 16, 0.62) 100%);
 }
 
-/* Halo tricolore bleu-blanc-rouge en haut, fondu continu et bien présent */
+/* Halo tricolore bleu-blanc-rouge en haut, fondu continu et discret */
 .welcome-tricolor-glow {
   position: absolute;
-  top: -305px;
+  top: -335px;
   left: 50%;
   transform: translateX(-50%);
-  width: 1080px;
+  width: 1060px;
   height: 620px;
   border-radius: 50%;
-  filter: blur(105px);
-  opacity: 0.92;
+  filter: blur(115px);
+  opacity: 0.56;
   mix-blend-mode: screen;
   pointer-events: none;
   z-index: 1;
   background:
-    radial-gradient(ellipse 32% 65% at 50% 46%, rgba(255, 255, 255, 1) 0%, rgba(255, 255, 255, 0.88) 30%, rgba(248, 250, 252, 0.45) 52%, rgba(255, 255, 255, 0) 72%),
-    radial-gradient(ellipse 36% 65% at 20% 48%, rgba(0, 85, 224, 1) 0%, rgba(37, 99, 235, 0.65) 36%, rgba(37, 99, 235, 0) 68%),
-    radial-gradient(ellipse 36% 65% at 80% 48%, rgba(244, 63, 53, 1) 0%, rgba(220, 38, 38, 0.65) 36%, rgba(239, 65, 53, 0) 68%);
+    radial-gradient(ellipse 30% 62% at 50% 42%, rgba(255, 255, 255, 1) 0%, rgba(255, 255, 255, 0.78) 28%, rgba(248, 250, 252, 0.32) 48%, rgba(255, 255, 255, 0) 68%),
+    radial-gradient(ellipse 34% 62% at 18% 45%, rgba(0, 85, 212, 0.92) 0%, rgba(37, 99, 235, 0.45) 32%, rgba(37, 99, 235, 0) 62%),
+    radial-gradient(ellipse 34% 62% at 82% 45%, rgba(239, 65, 53, 0.92) 0%, rgba(220, 38, 38, 0.45) 32%, rgba(239, 65, 53, 0) 62%);
 }
 
 /* Voile sombre continu pour les pages 2 & 3 afin d'éviter toute coupure pendant le slide */
