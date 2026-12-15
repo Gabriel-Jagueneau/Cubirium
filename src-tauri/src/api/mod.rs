@@ -144,6 +144,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/app/uninstall", post(post_uninstall))
         .route("/api/system/open-url", post(post_open_external))
         .route("/api/system/benchmark", get(get_benchmark))
+        .route("/api/system/classify-drop", post(post_classify_drop))
         // Settings & domain
         .route("/api/settings", get(get_settings).post(post_settings))
         .route("/api/settings/choose-folder", post(post_choose_folder))
@@ -608,12 +609,17 @@ fn dir_or_file_size(p: &Path) -> u64 {
 }
 
 fn format_storage_bytes(bytes: u64) -> String {
-    if bytes >= 1024 * 1024 * 1024 {
-        format!("{:.2} Go", bytes as f64 / (1024.0 * 1024.0 * 1024.0))
-    } else if bytes >= 1024 * 1024 {
-        format!("{:.1} Mo", bytes as f64 / (1024.0 * 1024.0))
-    } else if bytes >= 1024 {
-        format!("{:.0} Ko", bytes as f64 / 1024.0)
+    let base: f64 = if cfg!(target_os = "macos") { 1000.0 } else { 1024.0 };
+    let kb = base;
+    let mb = base * base;
+    let gb = base * base * base;
+    let b = bytes as f64;
+    if b >= gb {
+        format!("{:.2} Go", b / gb)
+    } else if b >= mb {
+        format!("{:.1} Mo", b / mb)
+    } else if b >= kb {
+        format!("{:.0} Ko", b / kb)
     } else {
         format!("{} o", bytes)
     }
@@ -1865,6 +1871,87 @@ async fn post_mods_upload(
         }
         Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))),
     }
+}
+
+async fn post_classify_drop(Json(body): Json<Value>) -> Json<Value> {
+    let paths: Vec<String> = body["paths"]
+        .as_array()
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                .collect()
+        })
+        .unwrap_or_default();
+
+    let mut is_mods = false;
+    let mut is_world = false;
+
+    for raw in &paths {
+        let p = expand_tilde(raw);
+        let lower = raw.to_lowercase();
+        if lower.ends_with(".jar") || lower.ends_with(".mrpack") {
+            is_mods = true;
+            continue;
+        }
+        if p.is_dir() {
+            if p.join("level.dat").exists()
+                || p.join("server.properties").exists()
+                || p.join("region").is_dir()
+                || p.join("world").join("level.dat").exists()
+            {
+                is_world = true;
+            } else if p.join("mods").is_dir()
+                || fs::read_dir(&p)
+                    .map(|rd| {
+                        rd.flatten().any(|e| {
+                            e.path()
+                                .extension()
+                                .map(|x| x.eq_ignore_ascii_case("jar"))
+                                .unwrap_or(false)
+                        })
+                    })
+                    .unwrap_or(false)
+            {
+                is_mods = true;
+            } else {
+                is_world = true;
+            }
+            continue;
+        }
+        if lower.ends_with(".zip") && p.is_file() {
+            if let Ok(file) = fs::File::open(&p) {
+                if let Ok(mut archive) = zip::ZipArchive::new(file) {
+                    let mut has_level_dat = false;
+                    let mut has_mod_files = false;
+                    for i in 0..archive.len().min(300) {
+                        if let Ok(entry) = archive.by_index(i) {
+                            let n = entry.name().to_lowercase();
+                            if n == "level.dat" || n.ends_with("/level.dat") {
+                                has_level_dat = true;
+                                break;
+                            }
+                            if n.ends_with(".jar")
+                                || n == "manifest.json"
+                                || n == "modrinth.index.json"
+                            {
+                                has_mod_files = true;
+                            }
+                        }
+                    }
+                    if has_level_dat {
+                        is_world = true;
+                    } else if has_mod_files {
+                        is_mods = true;
+                    } else {
+                        is_world = true;
+                    }
+                }
+            }
+        }
+    }
+
+    let kind = if is_mods && !is_world { "mods" } else { "world" };
+    Json(json!({ "kind": kind, "paths": paths }))
 }
 
 async fn post_mods_analyze_local(

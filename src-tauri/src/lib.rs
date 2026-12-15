@@ -199,6 +199,35 @@ pub fn run() {
         })
         .on_window_event(|window, event| {
             match event {
+                WindowEvent::DragDrop(dd_event) => {
+                    if window.label() == "main" {
+                        use tauri::DragDropEvent;
+                        if let Some(wv) = window.app_handle().get_webview_window("main") {
+                            match dd_event {
+                                DragDropEvent::Enter { .. } | DragDropEvent::Over { .. } => {
+                                    let _ = wv.eval("window.onNativeDragEnter && window.onNativeDragEnter();");
+                                }
+                                DragDropEvent::Leave => {
+                                    let _ = wv.eval("window.onNativeDragLeave && window.onNativeDragLeave();");
+                                }
+                                DragDropEvent::Drop { paths, .. } => {
+                                    let str_paths: Vec<String> = paths
+                                        .iter()
+                                        .map(|p| p.to_string_lossy().to_string())
+                                        .collect();
+                                    if let Ok(json_str) = serde_json::to_string(&str_paths) {
+                                        let js = format!(
+                                            "window.onNativeFilesDropped && window.onNativeFilesDropped({});",
+                                            json_str
+                                        );
+                                        let _ = wv.eval(&js);
+                                    }
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
+                }
                 WindowEvent::Focused(focused) => {
                     let lbl = window.label();
                     if lbl == "about" || lbl == "welcome" {

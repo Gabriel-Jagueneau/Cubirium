@@ -342,12 +342,17 @@ impl MinecraftService {
     }
 
     fn format_bytes(bytes: u64) -> String {
-        if bytes >= 1024 * 1024 * 1024 {
-            format!("{:.2} Go", bytes as f64 / (1024.0 * 1024.0 * 1024.0))
-        } else if bytes >= 1024 * 1024 {
-            format!("{:.1} Mo", bytes as f64 / (1024.0 * 1024.0))
-        } else if bytes >= 1024 {
-            format!("{:.0} Ko", bytes as f64 / 1024.0)
+        let base: f64 = if cfg!(target_os = "macos") { 1000.0 } else { 1024.0 };
+        let kb = base;
+        let mb = base * base;
+        let gb = base * base * base;
+        let b = bytes as f64;
+        if b >= gb {
+            format!("{:.2} Go", b / gb)
+        } else if b >= mb {
+            format!("{:.1} Mo", b / mb)
+        } else if b >= kb {
+            format!("{:.0} Ko", b / kb)
         } else {
             format!("{} o", bytes)
         }

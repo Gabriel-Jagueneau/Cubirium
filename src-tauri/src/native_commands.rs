@@ -48,31 +48,190 @@ pub async fn choose_folder(app: AppHandle) -> Result<Option<String>, String> {
     Ok(picked.and_then(|fp| fp.into_path().ok().map(|p| p.to_string_lossy().to_string())))
 }
 
+#[cfg(target_os = "macos")]
+async fn pick_macos_open_panel(
+    app: &AppHandle,
+    title: &str,
+    allow_multiple: bool,
+    allow_files: bool,
+    allow_dirs: bool,
+    extensions: &[&str],
+) -> Vec<String> {
+    let (tx, rx) = tokio::sync::oneshot::channel::<Vec<String>>();
+    let title_owned = title.to_string();
+    let exts_owned: Vec<String> = extensions.iter().map(|s| s.to_string()).collect();
+
+    let scheduled = app.run_on_main_thread(move || {
+        use std::ffi::{c_char, c_void, CStr, CString};
+        extern "C" {
+            fn objc_getClass(name: *const c_char) -> *mut c_void;
+            fn sel_registerName(name: *const c_char) -> *mut c_void;
+            fn objc_msgSend();
+        }
+        unsafe {
+            let panel_cls = objc_getClass(c"NSOpenPanel".as_ptr());
+            let str_cls = objc_getClass(c"NSString".as_ptr());
+            let arr_cls = objc_getClass(c"NSMutableArray".as_ptr());
+            if panel_cls.is_null() || str_cls.is_null() {
+                let _ = tx.send(Vec::new());
+                return;
+            }
+
+            let open_panel_sel = sel_registerName(c"openPanel".as_ptr());
+            let set_title_sel = sel_registerName(c"setTitle:".as_ptr());
+            let set_files_sel = sel_registerName(c"setCanChooseFiles:".as_ptr());
+            let set_dirs_sel = sel_registerName(c"setCanChooseDirectories:".as_ptr());
+            let set_multi_sel = sel_registerName(c"setAllowsMultipleSelection:".as_ptr());
+            let set_allowed_types_sel = sel_registerName(c"setAllowedFileTypes:".as_ptr());
+            let run_modal_sel = sel_registerName(c"runModal".as_ptr());
+            let urls_sel = sel_registerName(c"URLs".as_ptr());
+            let count_sel = sel_registerName(c"count".as_ptr());
+            let obj_at_sel = sel_registerName(c"objectAtIndex:".as_ptr());
+            let path_sel = sel_registerName(c"path".as_ptr());
+            let utf8_sel = sel_registerName(c"UTF8String".as_ptr());
+            let str_with_utf8_sel = sel_registerName(c"stringWithUTF8String:".as_ptr());
+            let arr_sel = sel_registerName(c"array".as_ptr());
+            let add_obj_sel = sel_registerName(c"addObject:".as_ptr());
+
+            let msg_0: extern "C" fn(*mut c_void, *mut c_void) -> *mut c_void =
+                std::mem::transmute(objc_msgSend as *const ());
+            let msg_1_ptr: extern "C" fn(*mut c_void, *mut c_void, *mut c_void) =
+                std::mem::transmute(objc_msgSend as *const ());
+            let msg_1_ptr_ret: extern "C" fn(*mut c_void, *mut c_void, *const c_char) -> *mut c_void =
+                std::mem::transmute(objc_msgSend as *const ());
+            let msg_1_bool: extern "C" fn(*mut c_void, *mut c_void, i8) =
+                std::mem::transmute(objc_msgSend as *const ());
+            let msg_modal: extern "C" fn(*mut c_void, *mut c_void) -> isize =
+                std::mem::transmute(objc_msgSend as *const ());
+            let msg_usize: extern "C" fn(*mut c_void, *mut c_void) -> usize =
+                std::mem::transmute(objc_msgSend as *const ());
+            let msg_idx: extern "C" fn(*mut c_void, *mut c_void, usize) -> *mut c_void =
+                std::mem::transmute(objc_msgSend as *const ());
+            let msg_cstr: extern "C" fn(*mut c_void, *mut c_void) -> *const c_char =
+                std::mem::transmute(objc_msgSend as *const ());
+
+            let panel = msg_0(panel_cls, open_panel_sel);
+            if panel.is_null() {
+                let _ = tx.send(Vec::new());
+                return;
+            }
+
+            if let Ok(c_title) = CString::new(title_owned) {
+                let ns_title = msg_1_ptr_ret(str_cls, str_with_utf8_sel, c_title.as_ptr());
+                if !ns_title.is_null() {
+                    msg_1_ptr(panel, set_title_sel, ns_title);
+                }
+            }
+            msg_1_bool(panel, set_files_sel, if allow_files { 1 } else { 0 });
+            msg_1_bool(panel, set_dirs_sel, if allow_dirs { 1 } else { 0 });
+            msg_1_bool(panel, set_multi_sel, if allow_multiple { 1 } else { 0 });
+
+            if !exts_owned.is_empty() && !arr_cls.is_null() {
+                let ns_arr = msg_0(arr_cls, arr_sel);
+                if !ns_arr.is_null() {
+                    for ext in &exts_owned {
+                        if let Ok(ce) = CString::new(ext.as_str()) {
+                            let ns_ext = msg_1_ptr_ret(str_cls, str_with_utf8_sel, ce.as_ptr());
+                            if !ns_ext.is_null() {
+                                msg_1_ptr(ns_arr, add_obj_sel, ns_ext);
+                            }
+                        }
+                    }
+                    msg_1_ptr(panel, set_allowed_types_sel, ns_arr);
+                }
+            }
+
+            let resp = msg_modal(panel, run_modal_sel);
+            let mut results = Vec::new();
+            // NSModalResponseOK == 1
+            if resp == 1 {
+                let urls = msg_0(panel, urls_sel);
+                if !urls.is_null() {
+                    let count = msg_usize(urls, count_sel);
+                    for i in 0..count {
+                        let url_obj = msg_idx(urls, obj_at_sel, i);
+                        if url_obj.is_null() {
+                            continue;
+                        }
+                        let ns_path = msg_0(url_obj, path_sel);
+                        if ns_path.is_null() {
+                            continue;
+                        }
+                        let c_path = msg_cstr(ns_path, utf8_sel);
+                        if !c_path.is_null() {
+                            if let Ok(s) = CStr::from_ptr(c_path).to_str() {
+                                results.push(s.to_string());
+                            }
+                        }
+                    }
+                }
+            }
+            let _ = tx.send(results);
+        }
+    });
+
+    if scheduled.is_err() {
+        return Vec::new();
+    }
+    rx.await.unwrap_or_default()
+}
+
 #[tauri::command]
 pub async fn choose_import_path(app: AppHandle) -> Result<Option<String>, String> {
-    let picked = app
-        .dialog()
-        .file()
-        .set_title("Sélectionnez une archive .zip de monde")
-        .add_filter("Archive monde", &["zip"])
-        .blocking_pick_file();
-    Ok(picked.and_then(|fp| fp.into_path().ok().map(|p| p.to_string_lossy().to_string())))
+    #[cfg(target_os = "macos")]
+    {
+        let mut paths = pick_macos_open_panel(
+            &app,
+            "Sélectionnez un dossier de monde ou une archive .zip",
+            false,
+            true,
+            true,
+            &["zip"],
+        )
+        .await;
+        return Ok(paths.pop());
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let picked = app
+            .dialog()
+            .file()
+            .set_title("Sélectionnez une archive .zip de monde")
+            .add_filter("Archive monde", &["zip"])
+            .blocking_pick_file();
+        Ok(picked.and_then(|fp| fp.into_path().ok().map(|p| p.to_string_lossy().to_string())))
+    }
 }
 
 #[tauri::command]
 pub async fn choose_mods_paths(app: AppHandle) -> Result<Vec<String>, String> {
-    let picked = app
-        .dialog()
-        .file()
-        .set_title("Sélectionnez des fichiers .jar, .zip ou .mrpack")
-        .add_filter("Mods & Modpacks", &["jar", "zip", "mrpack"])
-        .blocking_pick_files();
-    let paths = picked
-        .unwrap_or_default()
-        .into_iter()
-        .filter_map(|fp| fp.into_path().ok().map(|p| p.to_string_lossy().to_string()))
-        .collect();
-    Ok(paths)
+    #[cfg(target_os = "macos")]
+    {
+        return Ok(pick_macos_open_panel(
+            &app,
+            "Sélectionnez des mods (.jar, .zip, .mrpack) ou un dossier",
+            true,
+            true,
+            true,
+            &["jar", "zip", "mrpack"],
+        )
+        .await);
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let picked = app
+            .dialog()
+            .file()
+            .set_title("Sélectionnez des fichiers .jar, .zip ou .mrpack")
+            .add_filter("Mods & Modpacks", &["jar", "zip", "mrpack"])
+            .blocking_pick_files();
+        let paths = picked
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|fp| fp.into_path().ok().map(|p| p.to_string_lossy().to_string()))
+            .collect();
+        Ok(paths)
+    }
 }
 
 #[tauri::command]

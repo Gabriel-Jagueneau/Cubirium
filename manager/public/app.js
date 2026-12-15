@@ -5021,6 +5021,68 @@ function isAnyModalOpen() {
   return false;
 }
 
+window.onNativeDragEnter = function () {
+  if (!isAnyModalOpen()) {
+    if (globalDropOverlay) globalDropOverlay.classList.add('visible');
+  } else if (createModal && createModal.style.display !== 'none') {
+    const moddedPane = document.getElementById('tab-modded');
+    const importPane = document.getElementById('tab-import');
+    if (moddedPane && moddedPane.classList.contains('active') && dropZone) {
+      dropZone.classList.add('dragover');
+    } else if (importPane && importPane.classList.contains('active') && importDropZone) {
+      importDropZone.classList.add('dragover');
+    }
+  }
+};
+
+window.onNativeDragLeave = function () {
+  if (globalDropOverlay) globalDropOverlay.classList.remove('visible');
+  if (dropZone) dropZone.classList.remove('dragover');
+  if (importDropZone) importDropZone.classList.remove('dragover');
+};
+
+window.onNativeFilesDropped = async function (paths) {
+  window.onNativeDragLeave();
+  if (!Array.isArray(paths) || paths.length === 0) return;
+
+  const isCreateOpen = createModal && createModal.style.display !== 'none';
+  if (isCreateOpen) {
+    const moddedPane = document.getElementById('tab-modded');
+    const importPane = document.getElementById('tab-import');
+    if (moddedPane && moddedPane.classList.contains('active')) {
+      window.onModsPathsChosen(paths);
+      return;
+    }
+    if (importPane && importPane.classList.contains('active')) {
+      window.onImportPathChosen(paths[0]);
+      return;
+    }
+  }
+
+  try {
+    const res = await fetch('/api/system/classify-drop', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ paths })
+    });
+    const data = await res.json();
+    const kind = data?.kind === 'mods' ? 'mods' : 'world';
+
+    if (typeof openCreateModal === 'function') openCreateModal();
+    if (kind === 'mods') {
+      const moddedTabBtn = document.querySelector('.tab-btn[data-tab="modded"]');
+      if (moddedTabBtn) moddedTabBtn.click();
+      window.onModsPathsChosen(paths);
+    } else {
+      const importTabBtn = document.querySelector('.tab-btn[data-tab="import"]');
+      if (importTabBtn) importTabBtn.click();
+      window.onImportPathChosen(paths[0]);
+    }
+  } catch (err) {
+    showToast('Erreur lors de la lecture des fichiers déposés : ' + (err.message || err), 'error');
+  }
+};
+
 window.addEventListener('dragenter', (e) => {
   if (isAnyModalOpen()) {
     if (globalDropOverlay) globalDropOverlay.classList.remove('visible');
