@@ -42,10 +42,6 @@ const terminalOutput = document.getElementById('terminalOutput');
 const activeWorldTitle = document.getElementById('activeWorldTitle');
 const serverPulseDot = document.getElementById('serverPulseDot');
 const btnStopActiveServer = document.getElementById('btnStopActiveServer');
-const btnClearConsole = null; // Supprimé de la barre supérieure ; accessible via le menu clic droit
-const playersOnlineBadge = document.getElementById('playersOnlineBadge');
-const playersCount = document.getElementById('playersCount');
-const terminalStatusTag = document.getElementById('terminalStatusTag');
 const btnLaunchViewedWorld = document.getElementById('btnLaunchViewedWorld');
 
 let selectedTerminalWorldId = null;
@@ -2654,8 +2650,6 @@ function updateWorldCardsLive() {
           if (launchBtn && launchBtn.disabled !== isServerRunning) launchBtn.disabled = isServerRunning;
           const repairBtn = primaryWrap.querySelector('.btn-repair');
           if (repairBtn && repairBtn.disabled !== isServerRunning) repairBtn.disabled = isServerRunning;
-          const forceBtn = primaryWrap.querySelector('.btn-card-force');
-          if (forceBtn && forceBtn.disabled !== isServerRunning) forceBtn.disabled = isServerRunning;
         }
       } else {
         const legacyPrimary = actionsDiv.querySelector('.btn-stop-world, .btn-launch, .btn-repair, .btn-corrupted, .btn-downloading-java, .btn-group-repair');
@@ -2847,22 +2841,19 @@ function updateTunnelSharePillUI() {
 }
 
 function updateTerminalHeader() {
-  if (terminalStatusTag) terminalStatusTag.style.display = 'none';
-  if (playersOnlineBadge) playersOnlineBadge.style.display = 'none';
-  const terminalTitlePill = document.getElementById('terminalTitlePill') || (activeWorldTitle && activeWorldTitle.closest('.hud-pill-title'));
+  const terminalTitlePill = document.getElementById('terminalTitlePill');
 
   // Toujours afficher la pilule d'IP dès le lancement de l'application (même avant de sélectionner un monde)
   updateTunnelSharePillUI();
 
   if (!selectedTerminalWorldId) {
     if (terminalTitlePill) terminalTitlePill.style.display = 'none';
-    activeWorldTitle.textContent = 'Aucun terminal actif';
+    activeWorldTitle.textContent = '';
     serverPulseDot.className = 'pulse-dot';
     btnStopActiveServer.className = 'btn-danger';
     btnStopActiveServer.disabled = false;
     btnStopActiveServer.style.display = 'none';
     btnLaunchViewedWorld.style.display = 'none';
-    if (btnClearConsole) btnClearConsole.style.display = 'none';
     cmdInput.disabled = true;
     btnSendCmd.disabled = true;
     cmdInput.placeholder = 'Sélectionnez un monde pour accéder à sa console';
@@ -2870,13 +2861,12 @@ function updateTerminalHeader() {
   }
 
   if (terminalTitlePill) terminalTitlePill.style.display = 'inline-flex';
-  if (btnClearConsole) btnClearConsole.style.display = '';
 
   const isViewedRunning = (selectedTerminalWorldId === activeWorld && serverStatus === 'RUNNING');
   const isViewedStarting = (selectedTerminalWorldId === activeWorld && serverStatus === 'STARTING');
   const isViewedStopping = (selectedTerminalWorldId === activeWorld && serverStatus === 'STOPPING');
 
-  activeWorldTitle.textContent = `Terminal : ${selectedTerminalWorldId}`;
+  activeWorldTitle.textContent = selectedTerminalWorldId;
 
   const terminalDotInfo = getWorldPulseDotInfo(selectedTerminalWorldId);
   serverPulseDot.className = terminalDotInfo.className;
@@ -4529,37 +4519,6 @@ async function uploadAndAnalyzeFiles(files) {
   });
 }
 
-// Analyse directe par chemin local macOS avec indicateur d'avancement
-async function analyzeLocalPath(sourcePath) {
-  if (!sourcePath || !sourcePath.trim()) {
-    showToast('Veuillez entrer un chemin de dossier valide.', 'warning');
-    return;
-  }
-
-  showModLoadingProgress(
-    `Analyse du dossier local...`,
-    `Inspection de ${sourcePath.trim()}...`,
-    `Tri des mods en cours`
-  );
-
-  try {
-    const res = await fetch('/api/mods/analyze', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ sourcePath: sourcePath.trim() })
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Dossier introuvable');
-
-    finishModLoadingProgress(`Tri terminé : ${data.analysis?.totalCount || 0} mods analysés !`);
-    applyAnalysisResult(data.analysis, data.sourcePath, sourcePath.trim());
-    showToast(`Tri terminé : ${data.analysis?.totalCount || 0} mods inspectés avec succès.`, 'success');
-  } catch (err) {
-    hideModLoadingProgress();
-    showToast('Erreur: ' + err.message, 'error');
-  }
-}
-
 let activeSelectedMods = new Set();
 let isKeepAllModsActive = false;
 let currentModsTab = 'server';
@@ -6152,16 +6111,6 @@ const ARMOR_MATERIAL_MAP = {
   'turtle': { l1: '/assets/minecraft/armor/turtle_layer_1.png', l2: null },
 };
 
-function getArmorMaterial(itemId) {
-  if (!itemId) return null;
-  const cleanId = itemId.replace(/^minecraft:/, '').toLowerCase();
-  for (const [mat] of Object.entries(ARMOR_MATERIAL_MAP)) {
-    if (cleanId.startsWith(mat + '_')) return mat;
-    if (cleanId === mat) return mat;
-  }
-  return null;
-}
-
 const toggleWhitelist = document.getElementById('toggleWhitelist');
 const controlRowWhitelist = document.getElementById('controlRowWhitelist');
 const toggleBanned = document.getElementById('toggleBanned');
@@ -6268,15 +6217,6 @@ if (btnRefreshPlayersModal) {
       setTimeout(() => svg.classList.remove('spinning'), 600);
     }
     await refreshPlayersData();
-  });
-}
-
-// Clic direct sur le badge de joueurs dans la barre d'état
-if (playersOnlineBadge) {
-  playersOnlineBadge.style.cursor = 'pointer';
-  playersOnlineBadge.title = 'Ouvrir le gestionnaire des joueurs';
-  playersOnlineBadge.addEventListener('click', () => {
-    if (activeWorld) openPlayersManager(activeWorld, 'players');
   });
 }
 
@@ -7967,11 +7907,6 @@ async function loadSkinWithFallbacks(viewer, playerName, playerUuid) {
     }
   }
   return false;
-}
-
-function attach3DSkinDragRotation() {
-  // Rotation manuelle volontairement désactivée : le modèle 3D reste fixe face à l'utilisateur (style inventaire Minecraft)
-  detach3DSkinDragListeners();
 }
 
 async function initOrUpdate3DPlayer(playerName, inventory, playerUuid = null, selectedSlot = 0) {
