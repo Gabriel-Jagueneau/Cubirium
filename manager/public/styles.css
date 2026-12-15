@@ -299,14 +299,14 @@ body.welcome-standalone-window .app-titlebar {
 }
 
 .panel-header {
-  height: 54px;
+  height: 52px;
   box-sizing: border-box;
-  padding: 0 12px 0 14px;
+  padding: 0 12px 0 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.032) 0%, rgba(255, 255, 255, 0.005) 100%);
+  background: transparent;
   flex-shrink: 0;
 }
 
@@ -314,37 +314,6 @@ body.welcome-standalone-window .app-titlebar {
   display: flex;
   align-items: center;
   gap: 6px;
-}
-
-.panel-header-toolbar {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding: 3px;
-  border-radius: 11px;
-  background: rgba(255, 255, 255, 0.035);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-.panel-toolbar-sep {
-  width: 1px;
-  height: 16px;
-  background: rgba(255, 255, 255, 0.08);
-  margin: 0 2px;
-  flex-shrink: 0;
-}
-
-.panel-title-icon {
-  width: 26px;
-  height: 26px;
-  border-radius: 8px;
-  background: rgba(99, 102, 241, 0.14);
-  border: 1px solid rgba(99, 102, 241, 0.28);
-  color: #a5b4fc;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
 }
 
 .btn-icon svg.spinning,
@@ -418,63 +387,65 @@ body.welcome-standalone-window .app-titlebar {
 
 .btn-create-world {
   width: 100%;
-  height: 38px;
-  border-radius: 11px;
+  height: 36px;
+  border-radius: var(--radius-pill);
   font-size: 0.86rem;
   font-weight: 600;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%);
-  box-shadow: 0 2px 12px rgba(99, 102, 241, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.18);
-  transition: all 0.2s ease;
+  background: var(--accent-indigo);
+  box-shadow: 0 2px 8px rgba(99, 102, 241, 0.24);
+  transition: background-color 0.18s ease, box-shadow 0.18s ease;
 }
 
 .btn-create-world:hover {
-  box-shadow: 0 5px 18px rgba(99, 102, 241, 0.46), inset 0 1px 0 rgba(255, 255, 255, 0.24);
+  background: #5558e6;
+  box-shadow: 0 3px 12px rgba(99, 102, 241, 0.34);
 }
 
 .panel-title-wrap {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
 }
 
 .panel-title-wrap h2 {
   font-size: 0.96rem;
   font-weight: 700;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.01em;
   color: #f8fafc;
 }
 
 .badge {
-  background: rgba(99, 102, 241, 0.16);
-  border: 1px solid rgba(99, 102, 241, 0.26);
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.08);
   padding: 1px 7px;
   border-radius: var(--radius-pill);
   font-size: 0.72rem;
-  font-weight: 700;
-  color: #a5b4fc;
+  font-weight: 600;
+  color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 }
 
 .btn-icon {
   background: transparent;
-  border: none;
+  border: 1px solid transparent;
   color: var(--text-dim);
   cursor: pointer;
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   display: flex;
   align-items: center;
   justify-content: center;
   border-radius: 8px;
-  transition: background-color 0.18s ease, color 0.18s ease;
+  transition: background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease;
 }
 
 .btn-icon:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.08);
   color: #ffffff;
 }
 
@@ -482,13 +453,13 @@ body.welcome-standalone-window .app-titlebar {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 28px;
-  padding: 0 10px;
+  height: 30px;
+  padding: 0 11px;
   border-radius: 8px;
-  background: transparent;
-  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.09);
   color: #cbd5e1;
-  font-size: 0.78rem;
+  font-size: 0.79rem;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
@@ -502,13 +473,13 @@ body.welcome-standalone-window .app-titlebar {
 }
 
 .btn-header-settings:hover {
-  background: rgba(99, 102, 241, 0.18);
-  border-color: rgba(99, 102, 241, 0.35);
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(255, 255, 255, 0.18);
   color: #ffffff;
 }
 
 .btn-header-settings:hover svg {
-  color: #c7d2fe;
+  color: #f8fafc;
   transform: rotate(35deg);
 }
 
@@ -599,37 +570,159 @@ body.welcome-standalone-window .app-titlebar {
 
 /* World Card */
 .world-card {
-  background: var(--bg-card);
+  background-color: var(--bg-card);
   border: 1px solid var(--border-color);
   border-radius: var(--radius-md);
   padding: 16px;
   display: flex;
   flex-direction: column;
   gap: 12px;
-  transition: all 0.2s ease;
+  transition: background-color 0.34s cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 0.34s cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 0.34s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.22s ease;
   position: relative;
   cursor: pointer;
 }
 
+.world-card .world-name,
+.world-card .world-type-badge,
+.world-card .meta-item span,
+.world-card .meta-item strong,
+.world-card .btn-card-pin,
+.world-card .btn-card-collapse,
+.world-card .btn-card-action,
+.world-card .drag-handle-right {
+  transition: background-color 0.32s cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 0.32s cubic-bezier(0.16, 1, 0.3, 1),
+    color 0.32s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
 .world-card:hover {
   border-color: rgba(255, 255, 255, 0.15);
-  background: var(--bg-card-hover);
+  background-color: var(--bg-card-hover);
 }
 
-.world-card.selected:not(.running) {
+.world-card.selected:not(.running):not(.starting):not(.stopping):not(.downloading) {
   border-color: var(--accent-indigo);
-  box-shadow: 0 0 16px rgba(99, 102, 241, 0.22);
+  box-shadow: 0 0 0 1px rgba(99, 102, 241, 0.25), 0 4px 10px rgba(99, 102, 241, 0.14);
 }
 
+/* État Démarrage / Arrêt : morphing ambre homogène */
+.world-card.starting,
+.world-card.stopping {
+  background: none !important;
+  background-color: #211d14 !important;
+  border-color: rgba(245, 158, 11, 0.5) !important;
+  box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.16), 0 4px 10px rgba(0, 0, 0, 0.24);
+}
+
+.world-card.starting .world-name,
+.world-card.stopping .world-name {
+  color: #fef3c7;
+}
+
+.world-card.starting .world-type-badge,
+.world-card.stopping .world-type-badge {
+  background: rgba(245, 158, 11, 0.16);
+  border-color: rgba(245, 158, 11, 0.34);
+  color: #fcd34d;
+}
+
+.world-card.starting .meta-item span,
+.world-card.stopping .meta-item span {
+  color: #b5a27a;
+}
+
+.world-card.starting .meta-item strong,
+.world-card.stopping .meta-item strong {
+  color: #fde68a;
+}
+
+.world-card.starting .btn-card-action,
+.world-card.stopping .btn-card-action,
+.world-card.starting .btn-card-pin,
+.world-card.stopping .btn-card-pin,
+.world-card.starting .btn-card-collapse,
+.world-card.stopping .btn-card-collapse {
+  background: rgba(245, 158, 11, 0.08);
+  border-color: rgba(245, 158, 11, 0.22);
+  color: #fcd34d;
+}
+
+/* État Téléchargement Java : morphing bleu ciel homogène */
+.world-card.downloading {
+  background: none !important;
+  background-color: #102030 !important;
+  border-color: rgba(56, 189, 248, 0.5) !important;
+  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.16), 0 4px 10px rgba(0, 0, 0, 0.24);
+}
+
+.world-card.downloading .world-name {
+  color: #e0f2fe;
+}
+
+.world-card.downloading .world-type-badge {
+  background: rgba(56, 189, 248, 0.16);
+  border-color: rgba(56, 189, 248, 0.34);
+  color: #7dd3fc;
+}
+
+/* État En ligne : fond vert homogène (sans dégradé, ombre propre jamais coupée) + coloration complète des éléments */
 .world-card.running {
-  background: linear-gradient(180deg, rgba(16, 185, 129, 0.16) 0%, rgba(16, 185, 129, 0.07) 100%) !important;
-  border-color: rgba(16, 185, 129, 0.58) !important;
-  box-shadow: 0 4px 22px rgba(16, 185, 129, 0.18), inset 0 1px 0 rgba(52, 211, 153, 0.16);
+  background: none !important;
+  background-color: #10261f !important;
+  border-color: rgba(16, 185, 129, 0.55) !important;
+  box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.2), 0 4px 10px rgba(0, 0, 0, 0.26);
 }
 
 .world-card.running:hover {
-  background: linear-gradient(180deg, rgba(16, 185, 129, 0.2) 0%, rgba(16, 185, 129, 0.1) 100%) !important;
+  background-color: #132e25 !important;
   border-color: rgba(52, 211, 153, 0.72) !important;
+}
+
+.world-card.running .world-name {
+  color: #ecfdf5;
+}
+
+.world-card.running .world-type-badge {
+  background: rgba(16, 185, 129, 0.18);
+  border-color: rgba(16, 185, 129, 0.36);
+  color: #6ee7b7;
+}
+
+.world-card.running .meta-item span {
+  color: #7eb5a2;
+}
+
+.world-card.running .meta-item strong {
+  color: #d1fae5;
+}
+
+.world-card.running .btn-card-pin,
+.world-card.running .btn-card-collapse,
+.world-card.running .btn-card-action {
+  background: rgba(16, 185, 129, 0.1);
+  border-color: rgba(16, 185, 129, 0.24);
+  color: #a7f3d0;
+}
+
+.world-card.running .btn-card-pin:hover,
+.world-card.running .btn-card-collapse:hover,
+.world-card.running .btn-card-action:hover:not(:disabled) {
+  background: rgba(16, 185, 129, 0.22);
+  border-color: rgba(52, 211, 153, 0.48);
+  color: #ecfdf5;
+}
+
+.world-card.running .btn-card-pin.active {
+  background: rgba(16, 185, 129, 0.24);
+  border-color: rgba(52, 211, 153, 0.52);
+  color: #6ee7b7;
+}
+
+.world-card.running .drag-handle-right {
+  color: rgba(110, 231, 183, 0.55);
 }
 
 /* Collapsed World Card */
