@@ -8696,6 +8696,10 @@ body.welcome-standalone-window .welcome-stage-card {
   transition: opacity 0.24s ease;
 }
 
+body.has-floating-focus .floating-window-backdrop {
+  opacity: 1;
+}
+
 .wt-coach-top {
   display: flex;
   align-items: center;
