@@ -295,12 +295,6 @@ code {
   color: #ffffff;
 }
 
-.navbar__link--github {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
 .navbar__actions {
   display: flex;
   align-items: center;
@@ -476,13 +470,6 @@ code {
   align-items: center;
 }
 
-.hero__emblem {
-  width: 72px;
-  height: 72px;
-  object-fit: contain;
-  margin-bottom: 24px;
-}
-
 .hero__title {
   font-size: clamp(2.5rem, 5.2vw, 4.1rem);
   font-weight: 800;
@@ -507,17 +494,6 @@ code {
   height: auto;
   margin: 0 auto;
   filter: drop-shadow(0 10px 30px rgba(0, 0, 0, 0.45));
-}
-
-.hero__title .gradient-text {
-  white-space: nowrap;
-}
-
-.gradient-text {
-  background: linear-gradient(135deg, #34d399 0%, #6366f1 55%, #a855f7 100%);
-  background-clip: text;
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
 }
 
 .hero__description {
@@ -690,8 +666,6 @@ code {
   position: relative;
 }
 
-
-
 /* Barre de titre / En-tête de l'application */
 .real-app-titlebar {
   display: flex;
@@ -715,78 +689,10 @@ code {
   border-radius: 50%;
 }
 
-.dot--red {
-  background-color: #ff5f56;
-}
-
-.dot--yellow {
-  background-color: #ffbd2e;
-}
-
-.dot--green {
-  background-color: #27c93f;
-}
-
-.real-app-brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex: 1;
-  min-width: 0;
-}
-
-.real-app-logo {
-  width: 24px;
-  height: 24px;
-  border-radius: 6px;
-}
-
 .real-app-title {
   font-size: 0.95rem;
   font-weight: 700;
   color: #f1f5f9;
-}
-
-.real-app-sub {
-  font-size: 0.78rem;
-  color: #64748b;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.real-app-header-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
-}
-
-.real-btn-secondary {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
-  font-size: 0.78rem;
-  font-weight: 600;
-  color: #94a3b8;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: var(--radius-sm);
-  cursor: default;
-}
-
-.real-btn-primary {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
-  font-size: 0.78rem;
-  font-weight: 600;
-  color: #ffffff;
-  background: var(--accent-gradient);
-  border-radius: var(--radius-sm);
-  cursor: default;
 }
 
 /* Disposition 2 colonnes réelle */
@@ -828,34 +734,6 @@ code {
   color: #f1f5f9;
 }
 
-.real-badge {
-  background: rgba(255, 255, 255, 0.08);
-  padding: 2px 7px;
-  border-radius: var(--radius-pill);
-  font-size: 0.72rem;
-  font-weight: 700;
-  color: #94a3b8;
-}
-
-.real-btn-icon {
-  width: 28px;
-  height: 28px;
-  border-radius: 6px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #64748b;
-  cursor: default;
-}
-
-.real-worlds-grid {
-  padding: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  overflow-y: auto;
-}
-
 /* Cartes de mondes authentiques */
 .real-world-card {
   background: #151c2e;
@@ -869,41 +747,9 @@ code {
   position: relative;
 }
 
-.real-world-card--running {
-  border-color: #10b981;
-  box-shadow: 0 4px 18px rgba(16, 185, 129, 0.2);
-}
-
 .real-world-card.is-pinned {
   border-color: rgba(99, 102, 241, 0.35);
   background: linear-gradient(180deg, rgba(99, 102, 241, 0.05) 0%, #151c2e 100%);
-}
-
-.real-world-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.real-world-title-box {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-}
-
-.real-world-title-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.real-world-name {
-  font-size: 0.95rem;
-  font-weight: 700;
-  color: #f1f5f9;
-  letter-spacing: -0.01em;
 }
 
 .real-pulse-dot {
@@ -937,74 +783,10 @@ code {
   }
 }
 
-.real-type-badge {
-  align-self: flex-start;
-  font-size: 0.68rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  padding: 1px 6px;
-  border-radius: 4px;
-}
-
-.real-type-badge--modded {
-  background: rgba(99, 102, 241, 0.15);
-  color: #a5b4fc;
-  border: 1px solid rgba(99, 102, 241, 0.3);
-}
-
-.real-type-badge--vanilla {
-  background: rgba(16, 185, 129, 0.15);
-  color: #6ee7b7;
-  border: 1px solid rgba(16, 185, 129, 0.3);
-}
-
-.real-world-header-actions {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  color: #64748b;
-}
-
-.real-pin-btn.active {
-  color: #818cf8;
-}
-
-.real-world-meta {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
-  font-size: 0.75rem;
-  color: #64748b;
-}
-
-.real-meta-launcher {
-  grid-column: span 2;
-}
-
 .real-meta-item strong {
   color: #94a3b8;
   font-weight: 600;
   margin-left: 4px;
-}
-
-.real-world-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 2px;
-}
-
-.real-btn-stop {
-  height: 28px;
-  padding: 0 12px;
-  background: rgba(239, 68, 68, 0.16);
-  color: #fca5a5;
-  border: 1px solid rgba(239, 68, 68, 0.35);
-  border-radius: var(--radius-pill);
-  font-size: 0.75rem;
-  font-weight: 600;
-  cursor: default;
 }
 
 .real-btn-launch {
@@ -1019,19 +801,6 @@ code {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  cursor: default;
-}
-
-.real-btn-action {
-  width: 28px;
-  height: 28px;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: var(--radius-sm);
-  color: #94a3b8;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   cursor: default;
 }
 
@@ -1059,32 +828,6 @@ code {
   overflow: hidden;
 }
 
-.real-console-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0 !important;
-  white-space: nowrap !important;
-  min-width: 0;
-}
-
-.real-active-title {
-  font-size: 0.92rem;
-  font-weight: 700;
-  color: #f1f5f9;
-  white-space: nowrap !important;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.real-console-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-shrink: 0 !important;
-  white-space: nowrap !important;
-}
-
 /* Pillule de Tunnel Authentique avec bouton copier interactif */
 .real-panel-settings-pill {
   display: inline-flex;
@@ -1109,22 +852,6 @@ code {
   color: #94a3b8;
 }
 
-.real-terminal-line .log-msg-cyan {
-  color: #60a5fa;
-}
-
-.real-terminal-line .log-msg-green {
-  color: #34d399;
-}
-
-.real-terminal-line .log-msg-red {
-  color: #f87171;
-}
-
-.real-terminal-line .log-msg-amber {
-  color: #fbbf24;
-}
-
 .real-terminal-line .log-sys {
   color: #818cf8;
   font-weight: 600;
@@ -1141,82 +868,6 @@ code {
   padding: 0 4px 0 8px;
   cursor: pointer;
   transition: all 0.15s ease;
-  white-space: nowrap !important;
-  flex-shrink: 0 !important;
-}
-
-.real-tunnel-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #10b981;
-  box-shadow: 0 0 6px #10b981;
-  flex-shrink: 0 !important;
-}
-
-.real-tunnel-ip {
-  font-family: var(--font-mono);
-  font-size: 0.77rem;
-  font-weight: 500;
-  color: #f1f5f9;
-  white-space: nowrap !important;
-  user-select: all;
-}
-
-.real-btn-copy {
-  height: 22px;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: var(--radius-pill);
-  color: #f1f5f9;
-  font-size: 0.7rem;
-  font-weight: 600;
-  padding: 0 8px;
-  cursor: pointer;
-  transition: all 0.15s ease;
-  white-space: nowrap !important;
-  flex-shrink: 0 !important;
-}
-
-.real-btn-copy.copied {
-  background: rgba(16, 185, 129, 0.2);
-  border-color: rgba(16, 185, 129, 0.5);
-  color: #34d399;
-}
-
-.real-btn-restart-tunnel {
-  color: #64748b;
-  display: inline-flex;
-  align-items: center;
-  padding: 0 4px;
-  flex-shrink: 0 !important;
-}
-
-.real-btn-danger {
-  height: 30px;
-  padding: 0 12px;
-  display: inline-flex;
-  align-items: center;
-  font-size: 0.75rem;
-  font-weight: 600;
-  border-radius: var(--radius-pill);
-  background: rgba(239, 68, 68, 0.16);
-  color: #fca5a5;
-  border: 1px solid rgba(239, 68, 68, 0.35);
-  cursor: default;
-  white-space: nowrap !important;
-  flex-shrink: 0 !important;
-}
-
-.real-btn-small {
-  height: 30px;
-  padding: 0 10px;
-  font-size: 0.75rem;
-  color: #94a3b8;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: var(--radius-pill);
-  cursor: default;
   white-space: nowrap !important;
   flex-shrink: 0 !important;
 }
@@ -1255,14 +906,6 @@ code {
 }
 
 /* Barre de commande en bas collée au pied du terminal */
-.real-console-footer {
-  background: #07090e;
-  padding: 0 18px 18px 18px;
-  margin-top: auto;
-  flex-shrink: 0;
-  width: 100%;
-  box-sizing: border-box;
-}
 
 .real-cmd-wrap {
   display: flex;
@@ -1272,23 +915,6 @@ code {
   border-radius: var(--radius-sm);
   padding: 0 10px 0 14px;
   height: 42px;
-}
-
-.real-cmd-prompt {
-  font-family: var(--font-mono);
-  color: #818cf8;
-  font-weight: 700;
-  margin-right: 8px;
-}
-
-.real-cmd-input {
-  flex: 1;
-  background: transparent;
-  border: none;
-  outline: none;
-  font-family: var(--font-mono);
-  font-size: 0.78rem;
-  color: #e2e8f0;
 }
 
 .real-cmd-send {
@@ -1302,98 +928,6 @@ code {
 }
 
 /* Menu flottant d'autocomplétion des commandes (console) */
-.real-suggestions-box {
-  background: rgba(13, 17, 26, 0.96);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(99, 102, 241, 0.3);
-  border-radius: var(--radius-sm);
-  box-shadow: 0 12px 30px -4px rgba(0, 0, 0, 0.7), 0 0 20px rgba(99, 102, 241, 0.15);
-  padding: 8px;
-  margin-bottom: 10px;
-}
-
-.real-suggestions-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 4px 8px 6px 8px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-  margin-bottom: 6px;
-}
-
-.real-suggestions-title {
-  font-size: 0.7rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--text-lo);
-}
-
-.real-suggestions-hint {
-  font-family: var(--font-mono);
-  font-size: 0.68rem;
-  color: #818cf8;
-}
-
-.real-suggestions-list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.real-suggestion-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 6px 10px;
-  border-radius: 6px;
-  font-size: 0.78rem;
-  color: var(--text-mid);
-  transition: all 0.15s ease;
-}
-
-.real-suggestion-item.is-selected {
-  background: rgba(99, 102, 241, 0.18);
-  border: 1px solid rgba(99, 102, 241, 0.35);
-  color: #ffffff;
-}
-
-.real-suggestion-cmd code {
-  font-family: var(--font-mono);
-  font-size: 0.76rem;
-  color: #a5b4fc;
-}
-
-.real-suggestion-item.is-selected .real-suggestion-cmd code {
-  color: #ffffff;
-  font-weight: 600;
-}
-
-.real-suggestion-desc {
-  font-size: 0.72rem;
-  color: var(--text-lo);
-  flex: 1;
-  text-align: right;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.real-suggestion-item.is-selected .real-suggestion-desc {
-  color: #cbd5e1;
-}
-
-.real-suggestion-key {
-  font-family: var(--font-mono);
-  font-size: 0.65rem;
-  padding: 2px 6px;
-  border-radius: 4px;
-  background: rgba(255, 255, 255, 0.12);
-  color: #ffffff;
-  font-weight: 600;
-}
 
 /* --------------------------------------------------------------------------
    Sections communes
@@ -1452,50 +986,6 @@ code {
 
 .bento-visual {
   margin-top: auto;
-}
-
-.real-panel-settings-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 11px;
-  border-radius: 9999px;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  color: #e2e8f0;
-  font-size: 0.72rem;
-  font-weight: 500;
-  cursor: default;
-}
-
-.real-terminal-line .log-ts {
-  color: #64748b;
-}
-
-.real-terminal-line .log-info {
-  color: #94a3b8;
-}
-
-.real-terminal-line .log-msg-cyan {
-  color: #60a5fa;
-}
-
-.real-terminal-line .log-msg-green {
-  color: #34d399;
-}
-
-.real-terminal-line .log-msg-red {
-  color: #f87171;
-}
-
-.real-terminal-line .log-msg-amber {
-  color: #fbbf24;
-}
-
-.real-terminal-line .log-sys {
-  color: #818cf8;
-  font-weight: 600;
 }
 
 .real-tunnel-pill {
@@ -1622,59 +1112,6 @@ code {
   border-radius: var(--radius-sm);
 }
 
-.bento-mockup-tunnel__route-group {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.bento-mockup-tunnel__route,
-.bento-mockup-tunnel__ip-box {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.route-label {
-  font-size: 0.68rem;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--text-lo);
-}
-
-.route-val {
-  font-family: var(--font-mono);
-  font-size: 0.85rem;
-  color: var(--text-mid);
-}
-
-.route-arrow {
-  color: var(--text-lo);
-  font-size: 0.9rem;
-}
-
-.route-ip {
-  font-family: var(--font-mono);
-  font-size: 0.88rem;
-  font-weight: 600;
-  color: #a5b4fc;
-}
-
-.bento-mockup-tunnel__copy-btn {
-  margin-left: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: var(--text-hi);
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: var(--radius-pill);
-}
-
 /* 2. Visuel Java 21 */
 .bento-mockup-java {
   display: flex;
@@ -1705,30 +1142,6 @@ code {
 }
 
 /* 3. Visuel Diagnostic & Réparation méthodique en 5 étapes */
-.bento-mockup-repair-timeline {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.bento-repair-backup-badge {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
-  background: rgba(16, 185, 129, 0.1);
-  border: 1px solid rgba(16, 185, 129, 0.25);
-  border-radius: var(--radius-sm);
-  font-size: 0.78rem;
-  color: #34d399;
-  font-weight: 500;
-}
-
-.bento-repair-steps-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
 
 .bento-repair-step {
   display: flex;
@@ -1742,124 +1155,9 @@ code {
   font-size: 0.8rem;
 }
 
-.bento-repair-step__left {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  color: var(--text-hi);
-  font-size: 0.78rem;
-}
-
-.bento-repair-step__icon {
-  color: #34d399;
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-}
-
-.bento-repair-step__tag {
-  font-family: var(--font-mono);
-  font-size: 0.68rem;
-  padding: 2px 7px;
-  border-radius: var(--radius-pill);
-  background: rgba(99, 102, 241, 0.15);
-  color: #a5b4fc;
-  border: 1px solid rgba(99, 102, 241, 0.25);
-  white-space: nowrap;
-}
-
 /* 4. Visuel Console interactive & Autocomplétion */
-.bento-mockup-cmd {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.bento-mockup-cmd__preview {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 10px 12px;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.05);
-  border-radius: var(--radius-sm);
-}
-
-.bento-mockup-cmd__row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 0.78rem;
-  color: var(--text-mid);
-}
-
-.bento-mockup-cmd__row code {
-  font-family: var(--font-mono);
-  color: #a5b4fc;
-  font-size: 0.75rem;
-}
-
-.bento-mockup-cmd__row.is-active {
-  color: #ffffff;
-}
-
-.bento-mockup-cmd__row.is-active code {
-  color: #38bdf8;
-  font-weight: 600;
-}
-
-.bento-mockup-cmd__kbd {
-  font-family: var(--font-mono);
-  font-size: 0.65rem;
-  padding: 1px 5px;
-  background: rgba(255, 255, 255, 0.08);
-  border-radius: 4px;
-  color: var(--text-mid);
-}
 
 /* 7. Visuel Mise à jour in-app */
-.bento-mockup-update {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 14px 18px;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  border-radius: var(--radius-sm);
-  flex-wrap: wrap;
-}
-
-.bento-mockup-update__left {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.bento-mockup-update__badge {
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-  font-weight: 700;
-  padding: 3px 9px;
-  background: rgba(99, 102, 241, 0.2);
-  color: #818cf8;
-  border: 1px solid rgba(99, 102, 241, 0.35);
-  border-radius: var(--radius-pill);
-}
-
-.bento-mockup-update__text {
-  font-size: 0.82rem;
-  color: var(--text-mid);
-}
-
-.bento-mockup-update__tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 0.75rem;
-  color: #34d399;
-}
 
 /* 4. Visuel Modpack */
 .bento-mockup-mods {
@@ -1870,44 +1168,6 @@ code {
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid rgba(255, 255, 255, 0.05);
   border-radius: var(--radius-sm);
-}
-
-.bento-mockup-mods__header {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  flex-wrap: wrap;
-}
-
-.mod-status-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 0.78rem;
-  color: var(--text-mid);
-}
-
-.mod-status-tag strong {
-  font-family: var(--font-mono);
-  font-weight: 700;
-  color: var(--text-hi);
-}
-
-.mod-status-bullet {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-
-.mod-status-tag.is-server .mod-status-bullet {
-  background: #34d399;
-  box-shadow: 0 0 8px rgba(16, 185, 129, 0.5);
-}
-
-.mod-status-tag.is-client .mod-status-bullet {
-  background: #f87171;
-  box-shadow: 0 0 8px rgba(239, 68, 68, 0.5);
 }
 
 .bento-mockup-mods__chips {
@@ -1938,33 +1198,6 @@ code {
 }
 
 /* 5. Visuel Persistance & Stats */
-.bento-mockup-stats {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
-}
-
-.bento-stat-card {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.05);
-  border-radius: var(--radius-sm);
-  padding: 10px 12px;
-}
-
-.bento-stat-num {
-  font-family: var(--font-mono);
-  font-size: 0.95rem;
-  font-weight: 700;
-  color: var(--text-hi);
-}
-
-.bento-stat-desc {
-  font-size: 0.72rem;
-  color: var(--text-lo);
-}
 
 /* --------------------------------------------------------------------------
    Specs & Compatibilité
@@ -2311,13 +1544,6 @@ code {
 .release-date {
   font-size: 0.88rem;
   color: var(--text-lo);
-}
-
-.release-card__title {
-  font-size: 1.4rem;
-  font-weight: 700;
-  letter-spacing: -0.015em;
-  color: var(--text-hi);
 }
 
 .release-card__body {
@@ -2714,95 +1940,6 @@ code {
   gap: 6px;
 }
 
-.real-new-world-wrap {
-  margin-bottom: 12px;
-}
-
-.real-btn-new-world {
-  width: 100%;
-  background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
-  color: #ffffff;
-  border: none;
-  border-radius: 8px;
-  padding: 9px 14px;
-  font-weight: 600;
-  font-size: 0.82rem;
-  cursor: default;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 4px 15px rgba(99, 102, 241, 0.3);
-}
-
-.real-bell-btn {
-  width: 22px;
-  height: 22px;
-  border-radius: 5px;
-  background: rgba(99, 102, 241, 0.22);
-  color: #a5b4fc;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.real-drag-handle {
-  color: #64748b;
-  display: inline-flex;
-  align-items: center;
-  margin-left: 2px;
-}
-
-.real-meta-row-duo {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  margin-top: 3px;
-}
-
-.real-card-icon-group {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin-left: auto;
-}
-
-.real-console-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 14px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: var(--radius-pill);
-  font-size: 0.8rem;
-  color: #e2e8f0;
-  font-weight: 600;
-}
-
-.real-btn-launch-hero {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  background: #10b981;
-  color: #ffffff;
-  border: none;
-  border-radius: var(--radius-pill);
-  padding: 6px 16px;
-  font-weight: 600;
-  font-size: 0.8rem;
-  cursor: default;
-  box-shadow: 0 2px 10px rgba(16, 185, 129, 0.3);
-}
-
-.real-btn-clear {
-  background: transparent;
-  border: none;
-  color: #64748b;
-  font-size: 0.8rem;
-  cursor: default;
-  margin-left: 6px;
-}
-
 .real-cmd-placeholder {
   font-family: var(--font-mono);
   font-size: 0.74rem;
@@ -2813,171 +1950,6 @@ code {
 /* --------------------------------------------------------------------------
    EXTRAITS D'UI RÉELLE DANS LE BENTO
    -------------------------------------------------------------------------- */
-.bento-real-repair-ui {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.repair-warning-box {
-  background: rgba(245, 158, 11, 0.08);
-  border: 1px solid rgba(245, 158, 11, 0.25);
-  border-radius: var(--radius-sm);
-  padding: 10px 12px;
-  display: flex;
-  gap: 10px;
-  align-items: flex-start;
-}
-
-.repair-warning-icon {
-  color: #f59e0b;
-  flex-shrink: 0;
-  margin-top: 2px;
-}
-
-.repair-warning-text strong {
-  display: block;
-  font-size: 0.8rem;
-  font-weight: 700;
-  color: #fef3c7;
-  margin-bottom: 2px;
-}
-
-.repair-warning-text p {
-  font-size: 0.72rem;
-  color: #cbd5e1;
-  line-height: 1.4;
-  margin: 0;
-}
-
-.repair-timeline-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 0.76rem;
-}
-
-.timeline-title {
-  font-weight: 700;
-  color: var(--text-hi);
-}
-
-.timeline-eta {
-  font-family: var(--font-mono);
-  font-size: 0.7rem;
-  color: var(--text-lo);
-}
-
-.repair-progress-track {
-  width: 100%;
-  height: 4px;
-  background: rgba(255, 255, 255, 0.08);
-  border-radius: var(--radius-pill);
-  overflow: hidden;
-}
-
-.repair-progress-bar {
-  height: 100%;
-  background: linear-gradient(90deg, #6366f1, #38bdf8);
-  border-radius: var(--radius-pill);
-}
-
-.repair-timeline-steps {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.timeline-step {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 5px 8px;
-  border-radius: var(--radius-sm);
-  background: rgba(255, 255, 255, 0.02);
-  border: 1px solid rgba(255, 255, 255, 0.04);
-  font-size: 0.74rem;
-  opacity: 0.45;
-}
-
-.timeline-step.active {
-  opacity: 1;
-  background: rgba(99, 102, 241, 0.08);
-  border-color: rgba(99, 102, 241, 0.35);
-}
-
-.timeline-step.done {
-  opacity: 0.95;
-  background: rgba(16, 185, 129, 0.06);
-  border-color: rgba(16, 185, 129, 0.25);
-}
-
-.timeline-step-badge {
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.08);
-  color: var(--text-lo);
-  font-size: 0.68rem;
-  font-weight: 700;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.timeline-step.active .timeline-step-badge {
-  background: #6366f1;
-  color: #ffffff;
-  box-shadow: 0 0 8px rgba(99, 102, 241, 0.5);
-}
-
-.timeline-step.done .timeline-step-badge {
-  background: #10b981;
-  color: #ffffff;
-}
-
-.timeline-step-content {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  min-width: 0;
-}
-
-.timeline-step-content strong {
-  font-size: 0.76rem;
-  font-weight: 600;
-  color: var(--text-hi);
-}
-
-.timeline-step-content span {
-  font-size: 0.68rem;
-  color: var(--text-lo);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.repair-action-minibloc {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 10px;
-  border-radius: var(--radius-sm);
-  background: rgba(99, 102, 241, 0.1);
-  border: 1px solid rgba(99, 102, 241, 0.25);
-  font-size: 0.72rem;
-  color: #a5b4fc;
-}
-
-.minibloc-spinner {
-  width: 10px;
-  height: 10px;
-  border: 2px solid rgba(165, 180, 252, 0.3);
-  border-top-color: #a5b4fc;
-  border-radius: 50%;
-  animation: spin 0.8s linear infinite;
-}
 
 @keyframes spin {
   to {
@@ -2986,11 +1958,6 @@ code {
 }
 
 /* 2. Vraie UI Analyse Mods */
-.bento-real-mods-ui {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
 
 .analysis-summary {
   display: grid;
@@ -3027,39 +1994,7 @@ code {
   color: var(--text-lo);
 }
 
-.mods-filter-controls {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.mods-filter-tabs {
-  display: flex;
-  gap: 4px;
-}
-
-.mods-tab-btn {
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  color: var(--text-mid);
-  padding: 3px 8px;
-  font-size: 0.7rem;
-  border-radius: 6px;
-  cursor: default;
-}
-
-.mods-tab-btn.active {
-  background: rgba(99, 102, 241, 0.2);
-  border-color: rgba(99, 102, 241, 0.4);
-  color: #ffffff;
-}
-
 /* 3. Vraie UI Gestion des Joueurs */
-.bento-real-players-ui {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
 
 .players-tabs {
   display: flex;
@@ -3094,71 +2029,9 @@ code {
   font-family: var(--font-mono);
 }
 
-.real-player-item-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 6px 10px;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.05);
-  border-radius: 6px;
-  font-size: 0.74rem;
-}
-
-.real-player-info {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.real-player-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #64748b;
-}
-
-.real-player-dot.is-online {
-  background: #34d399;
-  box-shadow: 0 0 6px rgba(52, 211, 153, 0.5);
-}
-
-.real-player-name {
-  font-weight: 600;
-  color: var(--text-hi);
-}
-
-.real-player-role-badge {
-  font-size: 0.65rem;
-  padding: 2px 6px;
-  border-radius: 4px;
-  background: rgba(99, 102, 241, 0.15);
-  color: #a5b4fc;
-  border: 1px solid rgba(99, 102, 241, 0.25);
-}
-
-.real-player-role-badge.is-user {
-  background: rgba(255, 255, 255, 0.05);
-  color: var(--text-lo);
-  border-color: rgba(255, 255, 255, 0.08);
-}
-
 /* 4. Vraie UI Java Sandbox */
-.bento-real-java-ui {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 10px 12px;
-  background: rgba(255, 255, 255, 0.02);
-  border-radius: var(--radius-sm);
-}
 
 /* 6. Vraie UI Export & Dimensions */
-.bento-real-export-ui {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
 
 .bento-export-box {
   display: flex;
@@ -3168,23 +2041,6 @@ code {
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid rgba(255, 255, 255, 0.06);
   border-radius: var(--radius-sm);
-}
-
-.bento-export-info {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.export-label {
-  font-size: 0.78rem;
-  font-weight: 700;
-  color: var(--text-hi);
-}
-
-.export-sub {
-  font-size: 0.7rem;
-  color: var(--text-lo);
 }
 
 .bento-export-badge {
@@ -3198,101 +2054,9 @@ code {
   border: 1px solid rgba(16, 185, 129, 0.3);
 }
 
-.bento-dimension-reset-row {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.bento-dimension-pill {
-  font-family: var(--font-mono);
-  font-size: 0.7rem;
-  padding: 4px 9px;
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  color: var(--text-mid);
-}
-
 /* --------------------------------------------------------------------------
    CADRE LÉGAL SECTION STYLES
    -------------------------------------------------------------------------- */
-.legal-box-wrapper {
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-xl);
-  padding: 28px 32px;
-  box-shadow: var(--shadow-card);
-}
-
-.legal-segmented-control {
-  display: flex;
-  align-items: center;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: var(--radius-pill);
-  padding: 3px;
-  gap: 4px;
-  margin-bottom: 24px;
-  max-width: 520px;
-}
-
-.legal-seg-btn {
-  flex: 1;
-  background: transparent;
-  border: none;
-  color: var(--text-lo);
-  padding: 8px 16px;
-  border-radius: var(--radius-pill);
-  font-size: 0.8rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.2s ease;
-  white-space: nowrap;
-}
-
-.legal-seg-btn:hover {
-  color: var(--text-hi);
-}
-
-.legal-seg-btn.active {
-  background: #4f46e5;
-  color: #ffffff;
-  box-shadow: 0 2px 10px rgba(79, 70, 229, 0.4);
-}
-
-.legal-pane__title {
-  font-size: 1.05rem;
-  font-weight: 700;
-  color: #ffffff;
-  margin-bottom: 12px;
-}
-
-.legal-pane__desc {
-  font-size: 0.92rem;
-  color: var(--text-mid);
-  line-height: 1.65;
-  margin-bottom: 16px;
-}
-
-.legal-pane__list {
-  padding-left: 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  font-size: 0.88rem;
-  color: var(--text-mid);
-  line-height: 1.6;
-}
-
-.legal-pane__list strong {
-  color: #ffffff;
-}
-
-.legal-pane__list a {
-  color: #818cf8;
-  text-decoration: underline;
-}
 
 /* ==========================================================================
    STYLES SPECIFIQUES PREVIEW HERO 1:1 FIDÈLE A L'APPLICATION (IMAGE 1)
@@ -3304,11 +2068,6 @@ code {
   color: #cbd5e1;
   text-align: center;
   flex: 1;
-}
-
-.real-app-titlebar-spacer {
-  width: 52px;
-  flex-shrink: 0;
 }
 
 .real-worlds-count-badge {
@@ -3341,12 +2100,6 @@ code {
   cursor: default;
   box-shadow: 0 4px 14px rgba(99, 102, 241, 0.35);
   transition: transform 0.2s ease;
-}
-
-.real-btn-create-world__plus {
-  font-size: 1.1rem;
-  font-weight: 700;
-  line-height: 1;
 }
 
 .real-world-card {
@@ -3396,18 +2149,6 @@ code {
   gap: 8px;
 }
 
-.real-card-icon-circle {
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(59, 130, 246, 0.15);
-  border: 1px solid rgba(59, 130, 246, 0.3);
-  color: #60a5fa;
-}
-
 .real-card-chevron {
   color: #64748b;
   display: flex;
@@ -3440,18 +2181,6 @@ code {
   border-color: rgba(99, 102, 241, 0.35);
 }
 
-.real-card-drag-handle {
-  color: #475569;
-  font-size: 0.85rem;
-  font-weight: 700;
-  letter-spacing: 1px;
-  user-select: none;
-}
-
-.real-world-card__tags {
-  margin-top: 6px;
-}
-
 .real-world-tag {
   display: inline-block;
   font-size: 0.65rem;
@@ -3471,21 +2200,6 @@ code {
   background: rgba(59, 130, 246, 0.12);
   border: 1px solid rgba(59, 130, 246, 0.35);
   color: #60a5fa;
-}
-
-.real-world-card__details {
-  margin-top: 8px;
-  font-size: 0.74rem;
-  color: #94a3b8;
-}
-
-.real-world-card__line {
-  margin-bottom: 4px;
-}
-
-.real-world-card__stats-row {
-  display: flex;
-  gap: 16px;
 }
 
 .real-world-card__footer-actions {
@@ -3511,11 +2225,6 @@ code {
   box-shadow: 0 2px 8px rgba(16, 185, 129, 0.25);
 }
 
-.real-btn-icon-group {
-  display: flex;
-  gap: 6px;
-}
-
 .real-icon-btn {
   width: 28px;
   height: 28px;
@@ -3527,10 +2236,6 @@ code {
   align-items: center;
   justify-content: center;
   cursor: default;
-}
-
-.real-icon-btn--danger {
-  color: #f87171;
 }
 
 /* Header de la Console */
@@ -3586,19 +2291,6 @@ code {
   box-shadow: 0 2px 8px rgba(16, 185, 129, 0.25);
 }
 
-.real-btn-clear-header {
-  display: inline-flex;
-  align-items: center;
-  padding: 6px 14px;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 20px;
-  color: #94a3b8;
-  font-size: 0.78rem;
-  font-weight: 600;
-  cursor: default;
-}
-
 /* Zone Terminal */
 .real-terminal-body {
   padding: 16px 20px;
@@ -3616,25 +2308,8 @@ code {
   margin-bottom: 2px;
 }
 
-.real-terminal-line .log-ts {
-  color: #64748b;
-}
-
-.real-terminal-line .log-warn {
-  color: #eab308;
-  font-weight: 600;
-}
-
-.real-terminal-line .log-info {
-  color: #94a3b8;
-}
-
 .real-terminal-line .log-msg {
   color: #cbd5e1;
-}
-
-.real-terminal-line.is-warn .log-msg {
-  color: #fef08a;
 }
 
 /* Footer Terminal */
@@ -3681,58 +2356,6 @@ code {
 /* ==========================================================================
    STYLES SPECIFIQUES DES CARTES BENTO AVEC EXTRAITS D'UI REELS
    ========================================================================== */
-
-.tunnel-share-pill-demo {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  background: #090d16;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 50px;
-  padding: 6px 14px;
-}
-
-.tunnel-share-pill-demo__dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #10b981;
-  box-shadow: 0 0 8px #10b981;
-}
-
-.tunnel-share-pill-demo__addr {
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 0.86rem;
-  font-weight: 700;
-  color: #ffffff;
-}
-
-.tunnel-share-pill-demo__btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  background: rgba(99, 102, 241, 0.2);
-  border: 1px solid rgba(99, 102, 241, 0.4);
-  color: #c7d2fe;
-  font-size: 0.74rem;
-  font-weight: 600;
-  padding: 4px 10px;
-  border-radius: 20px;
-  cursor: default;
-}
-
-.tunnel-share-pill-demo__btn-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  color: #94a3b8;
-  cursor: default;
-}
 
 .bento-players-tabs {
   display: flex;

@@ -1747,7 +1747,7 @@ function closeTopVisibleModalFromContextMenu(modalBackdropEl) {
 let _modalBackdropMouseDownTarget = null;
 document.addEventListener('mousedown', (e) => {
   _modalBackdropMouseDownTarget = e.target;
-});
+}, true);
 document.addEventListener('click', (e) => {
   if (
     e.target &&
@@ -4160,7 +4160,9 @@ const btnCancelCrossplay = document.getElementById('btnCancelCrossplay');
 if (btnCancelCrossplay) btnCancelCrossplay.addEventListener('click', closeCreateModal);
 if (createModal) {
   createModal.addEventListener('click', (e) => {
-    if (e.target === createModal) closeCreateModal();
+    if (e.target === createModal && _modalBackdropMouseDownTarget === createModal) {
+      closeCreateModal();
+    }
   });
 }
 
@@ -7326,7 +7328,9 @@ if (btnClosePlayerDetailModal) {
 // Clic en dehors du dialogue pour fermer
 if (playerDetailModal) {
   playerDetailModal.addEventListener('click', (e) => {
-    if (e.target === playerDetailModal) closePlayerDetail();
+    if (e.target === playerDetailModal && _modalBackdropMouseDownTarget === playerDetailModal) {
+      closePlayerDetail();
+    }
   });
 }
 
@@ -10208,7 +10212,7 @@ async function browseSettingsFolder() {
 // Clic hors de la modal pour fermer (avec auto-save)
 if (appSettingsModal) {
   appSettingsModal.addEventListener('click', (e) => {
-    if (e.target === appSettingsModal) {
+    if (e.target === appSettingsModal && _modalBackdropMouseDownTarget === appSettingsModal) {
       closeAppSettingsModal();
     }
   });
@@ -11401,77 +11405,54 @@ async function refreshStorageSummary() {
 }
 window.refreshStorageSummary = refreshStorageSummary;
 
-function resetConfirmArmedButton(btn) {
-  if (!btn) return;
-  if (btn._confirmResetTimer) {
-    clearTimeout(btn._confirmResetTimer);
-    btn._confirmResetTimer = null;
-  }
-  if (btn.dataset.origLabel) {
-    btn.textContent = btn.dataset.origLabel;
-    delete btn.dataset.origLabel;
-  }
-  delete btn.dataset.confirmArmed;
-  btn.classList.remove('is-confirm-armed');
-}
-
-function requireDoubleClickConfirm(btn, confirmLabel = 'Vous êtes sûr ?') {
-  if (!btn) return true;
-  if (btn.dataset.confirmArmed === '1') {
-    resetConfirmArmedButton(btn);
-    return true;
-  }
-  btn.dataset.origLabel = btn.textContent.trim();
-  btn.dataset.confirmArmed = '1';
-  btn.textContent = confirmLabel;
-  btn.classList.add('is-confirm-armed');
-  if (btn._confirmResetTimer) clearTimeout(btn._confirmResetTimer);
-  btn._confirmResetTimer = setTimeout(() => {
-    resetConfirmArmedButton(btn);
-  }, 4000);
-  return false;
-}
-
-async function deleteInternalBackup(id, all = false, btnEl = null) {
+function deleteInternalBackup(id, all = false, btnEl = null) {
   const targetBtn = btnEl || (all ? document.getElementById('btnDeleteAllBackups') : null);
-  if (targetBtn && !requireDoubleClickConfirm(targetBtn, 'Vous êtes sûr ?')) {
-    return;
-  }
-  if (targetBtn) targetBtn.disabled = true;
-  try {
-    const res = await fetch('/api/storage/backups/delete', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(all ? { all: true } : { id })
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Suppression impossible');
-    showToast(`Espace libéré : ${data.freedFormatted || '0 o'}`, 'success');
-    refreshStorageSummary();
-  } catch (err) {
-    showToast(err.message, 'error');
-  } finally {
-    if (targetBtn) targetBtn.disabled = false;
+  const executeDelete = async () => {
+    if (targetBtn) targetBtn.disabled = true;
+    try {
+      const res = await fetch('/api/storage/backups/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(all ? { all: true } : { id })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Suppression impossible');
+      showToast(`Espace libéré : ${data.freedFormatted || '0 o'}`, 'success');
+      refreshStorageSummary();
+    } catch (err) {
+      showToast(err.message, 'error');
+    } finally {
+      if (targetBtn) targetBtn.disabled = false;
+    }
+  };
+  if (targetBtn) {
+    requireDoubleClickConfirm(targetBtn, 'Vous êtes sûr ?', executeDelete);
+  } else {
+    executeDelete();
   }
 }
 window.deleteInternalBackup = deleteInternalBackup;
 
-async function clearTempStorageFiles(btnEl = null) {
+function clearTempStorageFiles(btnEl = null) {
   const btn = btnEl || document.getElementById('btnClearTempFiles');
-  if (btn && !requireDoubleClickConfirm(btn, 'Vous êtes sûr ?')) {
-    return;
-  }
-  if (btn) btn.disabled = true;
-  try {
-    const res = await fetch('/api/storage/clear-temp', { method: 'POST' });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Nettoyage impossible');
-    showToast(`Fichiers temporaires vidés (${data.freedFormatted || '0 o'} libérés)`, 'success');
-    refreshStorageSummary();
-  } catch (err) {
-    showToast(err.message, 'error');
-  } finally {
-    if (btn) btn.disabled = false;
+  const executeClear = async () => {
+    if (btn) btn.disabled = true;
+    try {
+      const res = await fetch('/api/storage/clear-temp', { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Nettoyage impossible');
+      showToast(`Fichiers temporaires vidés (${data.freedFormatted || '0 o'} libérés)`, 'success');
+      refreshStorageSummary();
+    } catch (err) {
+      showToast(err.message, 'error');
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  };
+  if (btn) {
+    requireDoubleClickConfirm(btn, 'Vous êtes sûr ?', executeClear);
+  } else {
+    executeClear();
   }
 }
 window.clearTempStorageFiles = clearTempStorageFiles;

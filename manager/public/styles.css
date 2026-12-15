@@ -8971,7 +8971,7 @@ body.welcome-standalone-window .welcome-stage-card {
 }
 
 /* --- Confirmation double-clic "Vous êtes sûr ?" (Paramètres Stockage) --- */
-button.is-confirm-armed {
+button.confirming-danger {
   background: rgba(239, 68, 68, 0.22) !important;
   border-color: rgba(239, 68, 68, 0.68) !important;
   color: #fecaca !important;
@@ -8979,7 +8979,7 @@ button.is-confirm-armed {
   box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.16);
 }
 
-button.is-confirm-armed:hover:not(:disabled) {
+button.confirming-danger:hover:not(:disabled) {
   background: rgba(239, 68, 68, 0.34) !important;
   border-color: rgba(248, 113, 113, 0.9) !important;
   color: #ffffff !important;
