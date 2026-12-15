@@ -118,8 +118,7 @@ body {
 button:not(:disabled),
 [role="button"]:not([aria-disabled="true"]),
 a[href],
-summary,
-label[for] {
+summary {
   cursor: pointer;
 }
 
@@ -134,26 +133,29 @@ textarea:disabled,
   cursor: not-allowed !important;
 }
 
+button.btn-starting-world:disabled,
+button.btn-starting-world:disabled *,
+button.btn-stopping-world:disabled,
+button.btn-stopping-world:disabled *,
+button.btn-downloading-java:disabled,
+button.btn-downloading-java:disabled *,
+.compact-morph-btn.is-compacting,
+.compact-morph-btn.is-compacting * {
+  cursor: progress !important;
+}
+
 button:disabled:hover,
 button.disabled:hover {
   transform: none !important;
   filter: none !important;
 }
 
-input[type="text"]:not(:disabled),
-input[type="number"]:not(:disabled),
-input[type="search"]:not(:disabled),
-input[type="password"]:not(:disabled),
-input[type="email"]:not(:disabled),
-input[type="url"]:not(:disabled),
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="file"]):not([type="color"]):not(:disabled),
 textarea:not(:disabled) {
   cursor: text;
 }
 
-input[type="range"]:not(:disabled) {
-  cursor: ew-resize;
-}
-
+input[type="range"]:not(:disabled),
 input[type="checkbox"]:not(:disabled),
 input[type="radio"]:not(:disabled),
 select:not(:disabled) {
@@ -168,7 +170,7 @@ select:not(:disabled) {
   cursor: grabbing;
 }
 
-.terminal-body {
+.log-line {
   cursor: text;
 }
 
