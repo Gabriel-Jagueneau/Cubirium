@@ -115,7 +115,7 @@ body {
 }
 
 .app-container {
-  --titlebar-h: 38px;
+  --titlebar-h: 30px;
   display: flex;
   flex-direction: column;
   height: 100vh;
@@ -132,7 +132,7 @@ body {
   position: relative;
   background: #0b0e14;
   border-bottom: 1px solid rgba(255, 255, 255, 0.05);
-  padding: 0 14px 0 78px;
+  padding: 0 14px 0 74px;
   user-select: none;
   -webkit-user-select: none;
   z-index: 60;
@@ -141,20 +141,20 @@ body {
 .app-titlebar-left {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   min-width: 0;
   pointer-events: none;
 }
 
 .app-titlebar-logo {
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   object-fit: contain;
   flex-shrink: 0;
 }
 
 .app-titlebar-brand {
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   font-weight: 600;
   color: #94a3b8;
   letter-spacing: 0.01em;
@@ -299,14 +299,14 @@ body.welcome-standalone-window .app-titlebar {
 }
 
 .panel-header {
-  height: 56px;
+  height: 54px;
   box-sizing: border-box;
-  padding: 0 12px 0 16px;
+  padding: 0 12px 0 14px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border-bottom: 1px solid var(--border-color);
-  background-color: transparent;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.032) 0%, rgba(255, 255, 255, 0.005) 100%);
   flex-shrink: 0;
 }
 
@@ -314,6 +314,37 @@ body.welcome-standalone-window .app-titlebar {
   display: flex;
   align-items: center;
   gap: 6px;
+}
+
+.panel-header-toolbar {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.panel-toolbar-sep {
+  width: 1px;
+  height: 16px;
+  background: rgba(255, 255, 255, 0.08);
+  margin: 0 2px;
+  flex-shrink: 0;
+}
+
+.panel-title-icon {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: rgba(99, 102, 241, 0.14);
+  border: 1px solid rgba(99, 102, 241, 0.28);
+  color: #a5b4fc;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
 }
 
 .btn-icon svg.spinning,
@@ -388,40 +419,44 @@ body.welcome-standalone-window .app-titlebar {
 .btn-create-world {
   width: 100%;
   height: 38px;
-  border-radius: var(--radius-pill);
-  font-size: 0.88rem;
+  border-radius: 11px;
+  font-size: 0.86rem;
   font-weight: 600;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  box-shadow: 0 2px 10px rgba(99, 102, 241, 0.3);
+  background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%);
+  box-shadow: 0 2px 12px rgba(99, 102, 241, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.18);
   transition: all 0.2s ease;
 }
 
 .btn-create-world:hover {
-  box-shadow: 0 4px 16px rgba(99, 102, 241, 0.45);
+  box-shadow: 0 5px 18px rgba(99, 102, 241, 0.46), inset 0 1px 0 rgba(255, 255, 255, 0.24);
 }
 
 .panel-title-wrap {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
 }
 
 .panel-title-wrap h2 {
-  font-size: 1rem;
+  font-size: 0.96rem;
   font-weight: 700;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.015em;
+  color: #f8fafc;
 }
 
 .badge {
-  background: rgba(255, 255, 255, 0.08);
-  padding: 2px 8px;
+  background: rgba(99, 102, 241, 0.16);
+  border: 1px solid rgba(99, 102, 241, 0.26);
+  padding: 1px 7px;
   border-radius: var(--radius-pill);
-  font-size: 0.75rem;
+  font-size: 0.72rem;
   font-weight: 700;
-  color: var(--text-muted);
+  color: #a5b4fc;
+  font-variant-numeric: tabular-nums;
 }
 
 .btn-icon {
@@ -429,52 +464,51 @@ body.welcome-standalone-window .app-titlebar {
   border: none;
   color: var(--text-dim);
   cursor: pointer;
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: var(--radius-sm);
-  transition: all 0.2s;
+  border-radius: 8px;
+  transition: background-color 0.18s ease, color 0.18s ease;
 }
 
 .btn-icon:hover {
-  background: var(--bg-card);
-  color: var(--text-main);
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
 }
 
 .btn-header-settings {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  height: 32px;
-  padding: 0 13px;
-  border-radius: var(--radius-pill);
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  color: var(--text-main);
-  font-size: 0.8rem;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: transparent;
+  border: 1px solid transparent;
+  color: #cbd5e1;
+  font-size: 0.78rem;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
-  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
 }
 
 .btn-header-settings svg {
-  color: var(--text-dim);
+  color: #94a3b8;
   flex-shrink: 0;
-  transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), color 0.2s ease;
+  transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), color 0.18s ease;
 }
 
 .btn-header-settings:hover {
   background: rgba(99, 102, 241, 0.18);
-  border-color: rgba(99, 102, 241, 0.45);
+  border-color: rgba(99, 102, 241, 0.35);
   color: #ffffff;
-  box-shadow: 0 2px 12px rgba(99, 102, 241, 0.22);
 }
 
 .btn-header-settings:hover svg {
-  color: var(--text-main);
+  color: #c7d2fe;
   transform: rotate(35deg);
 }
 
@@ -596,10 +630,6 @@ body.welcome-standalone-window .app-titlebar {
 .world-card.running:hover {
   background: linear-gradient(180deg, rgba(16, 185, 129, 0.2) 0%, rgba(16, 185, 129, 0.1) 100%) !important;
   border-color: rgba(52, 211, 153, 0.72) !important;
-}
-
-.world-card.running .world-title-row .pulse-dot {
-  display: none !important;
 }
 
 /* Collapsed World Card */

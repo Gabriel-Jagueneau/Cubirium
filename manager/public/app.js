@@ -1908,7 +1908,6 @@ function buildWorldCardHtml(w, opts) {
           <div class="world-title-box">
             <div class="world-title-row">
               <span class="world-name">${escapeHtml(w.name)}</span>
-              <span class="status-dot status-offline" title="Monde compacté${escapeHtml(sizeInfo)}"></span>
             </div>
             <span class="world-type-badge compacted-badge">${escapeHtml(w.type || 'Vanilla')}${w.worldSize ? ` · ${escapeHtml(w.worldSize)}` : ''}</span>
           </div>
@@ -1948,7 +1947,6 @@ function buildWorldCardHtml(w, opts) {
         <div class="world-title-box">
           <div class="world-title-row">
             <span class="world-name">${escapeHtml(w.name)}</span>
-            <span class="${dotInfo.className}" title="${escapeHtml(dotInfo.title)}"></span>
           </div>
           <span class="world-type-badge ${typeClass}">${w.type} ${w.modsCount > 0 ? `(${w.modsCount} mods)` : ''}</span>
         </div>
@@ -2413,13 +2411,6 @@ function renderWorlds(worlds) {
       card.removeAttribute('ondragleave');
       card.removeAttribute('ondrop');
 
-      const dot = card.querySelector('.world-title-row .pulse-dot');
-      if (dot) {
-        const dotInfo = getWorldPulseDotInfo(w.id);
-        dot.className = dotInfo.className;
-        dot.title = dotInfo.title;
-      }
-
       const nameEl = card.querySelector('.world-name');
       if (nameEl && nameEl.textContent !== w.name) nameEl.textContent = w.name;
 
@@ -2606,14 +2597,6 @@ function updateWorldCardsLive() {
           runtimeEl.setAttribute('data-base-runtime', String(Math.max(oldBase, currentVal)));
         }
       }
-    }
-
-    // Mettre à jour la pastille lumineuse (pulse-dot)
-    const dot = card.querySelector('.world-title-row .pulse-dot, .world-title-row [class*="pulse-dot"]');
-    if (dot) {
-      const dotInfo = getWorldPulseDotInfo(worldId);
-      dot.className = dotInfo.className;
-      dot.title = dotInfo.title;
     }
 
     // Mettre à jour le bouton principal d'action
