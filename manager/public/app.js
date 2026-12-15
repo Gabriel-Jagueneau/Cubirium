@@ -9988,19 +9988,22 @@ window.addEventListener('keydown', (e) => {
 });
 
 function openAboutModal() {
-  if (!window.location.search.includes('view=about') && window.webkit?.messageHandlers?.openAboutWindow) {
-    window.webkit.messageHandlers.openAboutWindow.postMessage(true);
-    return;
+  if (window.location.search.includes('view=about')) return;
+  if (typeof cancelAppSettingsModal === 'function') {
+    cancelAppSettingsModal();
   }
-  const modal = document.getElementById('aboutModal');
-  if (modal) {
-    modal.style.display = 'flex';
-  }
+  fetch('/api/app/open-about', { method: 'POST' }).catch(() => {
+    const modal = document.getElementById('aboutModal');
+    if (modal) modal.style.display = 'flex';
+  });
 }
 
 function closeAboutModal() {
-  if (window.location.search.includes('view=about') && window.webkit?.messageHandlers?.closeAboutWindow) {
-    window.webkit.messageHandlers.closeAboutWindow.postMessage(true);
+  if (window.location.search.includes('view=about')) {
+    fetch('/api/app/close-about', { method: 'POST' }).catch(() => { });
+    if (window.webkit?.messageHandlers?.closeAboutWindow) {
+      window.webkit.messageHandlers.closeAboutWindow.postMessage(true);
+    }
     return;
   }
   const modal = document.getElementById('aboutModal');

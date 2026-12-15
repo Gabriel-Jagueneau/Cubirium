@@ -160,25 +160,40 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            if let WindowEvent::CloseRequested { api, .. } = event {
-                if window.label() == "about" {
-                    api.prevent_close();
-                    let _ = window.hide();
-                } else if window.label() == "welcome" {
-                    if let Some(main_win) = window.app_handle().get_webview_window("main") {
-                        let _ = main_win.show();
-                        let _ = main_win.set_focus();
+            match event {
+                WindowEvent::Focused(focused) => {
+                    let lbl = window.label();
+                    if lbl == "about" || lbl == "welcome" {
+                        if *focused {
+                            native_commands::set_main_floating_backdrop(window.app_handle(), true);
+                        }
+                    } else if lbl == "main" && *focused {
+                        native_commands::set_main_floating_backdrop(window.app_handle(), false);
                     }
-                } else if window.label() == "main" {
-                    let st = window.app_handle().state::<AppState>().inner().clone();
-                    let handle = window.app_handle().clone();
-                    api.prevent_close();
-                    tauri::async_runtime::spawn(async move {
-                        let _ = st.minecraft.stop_world(false, None).await;
-                        let _ = st.tunnel.stop().await;
-                        handle.exit(0);
-                    });
                 }
+                WindowEvent::CloseRequested { api, .. } => {
+                    if window.label() == "about" {
+                        api.prevent_close();
+                        let _ = window.hide();
+                        native_commands::set_main_floating_backdrop(window.app_handle(), false);
+                    } else if window.label() == "welcome" {
+                        native_commands::set_main_floating_backdrop(window.app_handle(), false);
+                        if let Some(main_win) = window.app_handle().get_webview_window("main") {
+                            let _ = main_win.show();
+                            let _ = main_win.set_focus();
+                        }
+                    } else if window.label() == "main" {
+                        let st = window.app_handle().state::<AppState>().inner().clone();
+                        let handle = window.app_handle().clone();
+                        api.prevent_close();
+                        tauri::async_runtime::spawn(async move {
+                            let _ = st.minecraft.stop_world(false, None).await;
+                            let _ = st.tunnel.stop().await;
+                            handle.exit(0);
+                        });
+                    }
+                }
+                _ => {}
             }
         })
         .invoke_handler(tauri::generate_handler![

@@ -90,11 +90,23 @@ pub async fn open_external_url(app: AppHandle, url: String) -> Result<(), String
         .map_err(|e| e.to_string())
 }
 
+pub fn set_main_floating_backdrop(app: &AppHandle, active: bool) {
+    if let Some(main_win) = app.get_webview_window("main") {
+        let js = if active {
+            "document.body && document.body.classList.add('has-floating-focus');"
+        } else {
+            "document.body && document.body.classList.remove('has-floating-focus');"
+        };
+        let _ = main_win.eval(js);
+    }
+}
+
 pub fn show_about_window_internal(app: &AppHandle) -> Result<(), String> {
     if let Some(existing) = app.get_webview_window("about") {
         let _ = existing.center();
         let _ = existing.show();
         let _ = existing.set_focus();
+        set_main_floating_backdrop(app, true);
         return Ok(());
     }
 
@@ -116,7 +128,18 @@ pub fn show_about_window_internal(app: &AppHandle) -> Result<(), String> {
     let win = builder.build().map_err(|e| e.to_string())?;
     let _ = win.show();
     let _ = win.set_focus();
+    set_main_floating_backdrop(app, true);
     Ok(())
+}
+
+pub fn hide_about_window_internal(app: &AppHandle) {
+    if let Some(win) = app.get_webview_window("about") {
+        let _ = win.hide();
+    }
+    set_main_floating_backdrop(app, false);
+    if let Some(main_win) = app.get_webview_window("main") {
+        let _ = main_win.set_focus();
+    }
 }
 
 #[tauri::command]
@@ -126,9 +149,7 @@ pub async fn open_about_window(app: AppHandle) -> Result<(), String> {
 
 #[tauri::command]
 pub async fn close_about_window(app: AppHandle) -> Result<(), String> {
-    if let Some(win) = app.get_webview_window("about") {
-        let _ = win.hide();
-    }
+    hide_about_window_internal(&app);
     Ok(())
 }
 
@@ -145,6 +166,7 @@ pub fn show_welcome_window_internal(app: &AppHandle) -> Result<(), String> {
         let _ = existing.center();
         let _ = existing.show();
         let _ = existing.set_focus();
+        set_main_floating_backdrop(app, true);
         return Ok(());
     }
 
@@ -166,10 +188,12 @@ pub fn show_welcome_window_internal(app: &AppHandle) -> Result<(), String> {
     let win = builder.build().map_err(|e| e.to_string())?;
     let _ = win.show();
     let _ = win.set_focus();
+    set_main_floating_backdrop(app, true);
     Ok(())
 }
 
 pub fn finish_welcome_and_show_main(app: &AppHandle, start_walkthrough: bool) {
+    set_main_floating_backdrop(app, false);
     if let Some(main_win) = app.get_webview_window("main") {
         let _ = main_win.unminimize();
         let _ = main_win.show();
