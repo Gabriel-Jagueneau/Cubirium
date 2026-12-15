@@ -173,6 +173,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/worlds/compact", post(post_world_compact))
         .route("/api/worlds/uncompact", post(post_world_uncompact))
         .route("/api/worlds/open-folder", post(post_world_open_folder))
+        .route("/api/worlds/open-properties", post(post_world_open_properties))
         .route("/api/worlds/reset-dimension", post(post_reset_dimension))
         .route("/api/worlds/export-destination", get(get_export_destination))
         .route("/api/worlds/export-all", post(post_export_all))
@@ -1169,6 +1170,39 @@ async fn post_world_open_folder(
         use std::os::windows::process::CommandExt;
         let _ = std::process::Command::new("explorer")
             .arg(&path_str)
+            .creation_flags(0x08000000)
+            .spawn();
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    let _ = std::process::Command::new("xdg-open").arg(&path_str).spawn();
+
+    (StatusCode::OK, Json(json!({ "success": true, "path": path_str })))
+}
+
+async fn post_world_open_properties(
+    State(state): State<AppState>,
+    Json(body): Json<Value>,
+) -> impl IntoResponse {
+    let wid = body["worldId"].as_str().unwrap_or("");
+    if wid.trim().is_empty() {
+        return (StatusCode::BAD_REQUEST, Json(json!({ "error": "worldId requis." })));
+    }
+    let world_path = match state.minecraft.resolve_world_path(wid) {
+        Ok(p) => p,
+        Err(e) => return (StatusCode::NOT_FOUND, Json(json!({ "error": e }))),
+    };
+    let props_path = world_path.join("server.properties");
+    if !props_path.exists() {
+        return (StatusCode::NOT_FOUND, Json(json!({ "error": "Fichier server.properties introuvable." })));
+    }
+    let path_str = props_path.to_string_lossy().to_string();
+    #[cfg(target_os = "macos")]
+    let _ = std::process::Command::new("open").arg(&path_str).spawn();
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        let _ = std::process::Command::new("cmd")
+            .args(["/C", "start", "", &path_str])
             .creation_flags(0x08000000)
             .spawn();
     }

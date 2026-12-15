@@ -543,7 +543,7 @@ impl MinecraftService {
                 .map(|h| h.status.as_str())
                 .unwrap_or("healthy");
 
-            let world_bytes = Self::dir_size_bytes(&data_dir);
+            let world_bytes = Self::dir_size_bytes(&path);
             worlds.push(json!({
                 "id": id,
                 "name": id,

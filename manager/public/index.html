@@ -698,20 +698,23 @@
         <div class="modal-content options-modal-content">
           <div class="options-grid" id="optionsGrid">
 
-            <!-- Emplacement des Fichiers & Finder -->
+            <!-- Fichier server.properties -->
             <div class="option-card option-card-full" id="propsPathCard"
-              data-keywords="chemin dossier finder path fichiers">
+              data-keywords="server.properties fichier configuration texte editeur">
               <div class="option-card-info">
-                <span class="option-card-title">Emplacement des Fichiers</span>
-                <span class="option-card-desc path-display" id="propWorldFullPath">/chemin/vers/le/serveur</span>
+                <span class="option-card-title">Fichier server.properties</span>
+                <span class="option-card-desc path-display" id="propWorldFullPath">/chemin/vers/server.properties</span>
               </div>
               <div class="option-card-control">
-                <button type="button" class="btn-primary-small btn-open-finder" id="btnOpenFinderFolder"
-                  title="Ouvrir dans le gestionnaire de fichiers">
+                <button type="button" class="btn-primary-small btn-open-finder" id="btnOpenServerPropertiesFile"
+                  title="Ouvrir server.properties">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                    <polyline points="14 2 14 8 20 8"></polyline>
+                    <line x1="16" y1="13" x2="8" y2="13"></line>
+                    <line x1="16" y1="17" x2="8" y2="17"></line>
                   </svg>
-                  <span id="btnOpenFinderFolderLabel">Ouvrir le dossier</span>
+                  <span>Ouvrir server.properties</span>
                 </button>
               </div>
             </div>
@@ -1751,26 +1754,25 @@
             </div>
           </div>
 
-          <!-- 4. Démarrage Forcé -->
-          <div class="manage-section">
+          <!-- 4. Emplacement des Fichiers -->
+          <div class="manage-section" id="managePathSection">
             <h4 class="manage-section-title">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+                <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
               </svg>
-              Démarrage Forcé
+              Emplacement des Fichiers
             </h4>
             <div class="export-box">
-              <div class="export-desc">
-                <strong>Forcer le lancement du serveur</strong>
-                <p>Court-circuite les vérifications d'incident, nettoie les verrous résiduels et neutralise le Watchdog.
-                </p>
+              <div class="export-desc" style="min-width: 0;">
+                <strong>Dossier du monde</strong>
+                <p class="path-display" id="manageWorldFullPath" style="margin-top: 2px; word-break: break-all;">/chemin/vers/le/serveur</p>
               </div>
-              <button type="button" class="btn-primary-small" id="btnForceStartFromManage"
-                style="display: flex; align-items: center; gap: 6px;">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor">
-                  <polygon points="5 3 19 12 5 21 5 3"></polygon>
+              <button type="button" class="btn-primary-small btn-open-finder" id="btnManageOpenFinderFolder"
+                title="Ouvrir dans le gestionnaire de fichiers" style="flex-shrink: 0;">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
                 </svg>
-                Forcer le Démarrage
+                <span id="btnManageOpenFinderFolderLabel">Ouvrir le dossier</span>
               </button>
             </div>
           </div>
@@ -2010,314 +2012,16 @@
           </button>
         </div>
 
-        <div class="settings-tabs-bar" role="tablist" aria-label="Catégories de paramètres">
-          <button type="button" class="settings-tab-btn active" data-settings-tab="general" onclick="switchSettingsTab('general')">Général</button>
-          <button type="button" class="settings-tab-btn" data-settings-tab="server" onclick="switchSettingsTab('server')">Serveur &amp; RAM</button>
-          <button type="button" class="settings-tab-btn" data-settings-tab="storage" onclick="switchSettingsTab('storage')">Stockage</button>
-          <button type="button" class="settings-tab-btn" data-settings-tab="app" onclick="switchSettingsTab('app')">Application</button>
+        <div class="players-tabs" role="tablist" aria-label="Catégories de paramètres">
+          <button type="button" class="players-tab active" data-settings-tab="general" onclick="switchSettingsTab('general')">Général</button>
+          <button type="button" class="players-tab" data-settings-tab="server" onclick="switchSettingsTab('server')">Serveur &amp; RAM</button>
+          <button type="button" class="players-tab" data-settings-tab="network" onclick="switchSettingsTab('network')">Réseau</button>
+          <button type="button" class="players-tab" data-settings-tab="storage" onclick="switchSettingsTab('storage')">Stockage</button>
         </div>
 
         <div class="modal-content settings-tabbed-content" style="max-height: 68vh; overflow-y: auto; padding: 20px 26px;">
-          <!-- ONGLET 1 : GÉNÉRAL (Réseau & Dossier d'export) -->
+          <!-- ONGLET 1 : GÉNÉRAL (Diagnostic, Mises à jour, À propos, Zone de danger) -->
           <div class="settings-tab-pane active" id="settingsTabPane-general">
-          <!-- Section Réseau : Adresse Publique & Partage -->
-          <div class="settings-section">
-            <div class="settings-section-header">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="12" cy="12" r="10"></circle>
-                <line x1="2" y1="12" x2="22" y2="12"></line>
-                <ellipse cx="12" cy="12" rx="4.5" ry="10"></ellipse>
-              </svg>
-              <h4>Adresse Réseau &amp; Partage</h4>
-            </div>
-            <p class="settings-section-desc">Adresse personnalisée utilisée par vos invités pour rejoindre vos mondes.
-            </p>
-
-            <div class="settings-path-group" style="margin-top: 14px;">
-              <label for="settingsCustomDomainPrefix" class="settings-field-label">Adresse du serveur :</label>
-              <div class="settings-input-with-action">
-                <div class="settings-input-wrapper custom-domain-field-wrap">
-                  <svg class="settings-input-icon" width="16" height="16" viewBox="0 0 24 24" fill="none"
-                    stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <circle cx="12" cy="12" r="10"></circle>
-                    <line x1="2" y1="12" x2="22" y2="12"></line>
-                    <ellipse cx="12" cy="12" rx="4.5" ry="10"></ellipse>
-                  </svg>
-                  <input type="text" id="settingsCustomDomainPrefix" class="custom-domain-prefix-input"
-                    placeholder="mon-serveur" value="" maxlength="30" spellcheck="false"
-                    autocomplete="off" oninput="onSettingsDomainInput(this.value)" />
-                  <span class="custom-domain-suffix">.cubirium.fr</span>
-                </div>
-                <button type="button" class="btn-primary" id="btnSaveSettingsDomain" onclick="saveSettingsDomain(event)"
-                  title="Enregistrer cette nouvelle adresse" style="display: none;">
-                  <span>Appliquer</span>
-                </button>
-                <button type="button" class="btn-secondary" onclick="copyCustomDomainDemo(event)"
-                  title="Copier l'adresse">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-                  </svg>
-                  <span>Copier</span>
-                </button>
-              </div>
-              <div id="settingsDomainStatus" class="domain-availability-row" style="display: none;"></div>
-              <span class="settings-hint">Votre adresse unique sur cubirium.fr. Vous pouvez la modifier à tout moment
-                tant qu'elle n'est pas déjà utilisée par un autre joueur.</span>
-            </div>
-
-            <!-- Éléments techniques masqués conservant la compatibilité app.js / diagnose.js -->
-            <input type="hidden" id="settingsTunnelRelayHost" value="141.253.126.241" />
-            <input type="hidden" id="settingsTunnelRelayPort" value="80" />
-            <input type="hidden" id="settingsTunnelAuthToken" value="" />
-            <button type="button" id="btnToggleTunnelToken" style="display: none;"
-              onclick="toggleTunnelTokenVisibility()"></button>
-          </div>
-
-          <!-- Section Emplacement des sauvegardes et téléchargements -->
-          <div class="settings-section" style="margin-top: 20px;">
-            <div class="settings-section-header">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                stroke-linecap="round" stroke-linejoin="round">
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                <polyline points="7 10 12 15 17 10"></polyline>
-                <line x1="12" y1="15" x2="12" y2="3"></line>
-              </svg>
-              <h4>Fichiers &amp; Téléchargements</h4>
-            </div>
-            <p class="settings-section-desc">Dossier de destination par défaut pour les exports ZIP de vos mondes.</p>
-
-            <div class="settings-path-group" style="margin-top: 14px;">
-              <label for="settingsDownloadPath" class="settings-field-label">Emplacement des exports :</label>
-              <div class="settings-input-with-action">
-                <div class="settings-input-wrapper">
-                  <svg class="settings-input-icon" width="16" height="16" viewBox="0 0 24 24" fill="none"
-                    stroke="currentColor" stroke-width="2">
-                    <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
-                  </svg>
-                  <input type="text" id="settingsDownloadPath" class="settings-text-input"
-                    placeholder="Dossier de téléchargements..." spellcheck="false" />
-                </div>
-                <button type="button" class="btn-secondary" id="btnBrowseSettingsDownloadPath"
-                  title="Sélectionner un dossier" onclick="browseSettingsFolder()">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
-                  </svg>
-                  <span>Parcourir</span>
-                </button>
-              </div>
-              <span class="settings-hint">Par défaut, les sauvegardes exportées sont enregistrées dans votre dossier
-                Téléchargements.</span>
-            </div>
-          </div>
-          </div>
-
-          <!-- ONGLET 2 : SERVEUR & RAM -->
-          <div class="settings-tab-pane" id="settingsTabPane-server">
-          <!-- Section RAM maximale dédiée -->
-          <div class="settings-section">
-            <div class="settings-section-header">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                stroke-linecap="round" stroke-linejoin="round">
-                <rect x="2" y="6" width="20" height="12" rx="2"></rect>
-                <line x1="6" y1="10" x2="6" y2="14"></line>
-                <line x1="10" y1="10" x2="10" y2="14"></line>
-                <line x1="14" y1="10" x2="14" y2="14"></line>
-                <line x1="18" y1="10" x2="18" y2="14"></line>
-              </svg>
-              <h4>Mémoire RAM du serveur</h4>
-            </div>
-            <p class="settings-section-desc">Quantité maximale de RAM allouée à la JVM (<code>-Xmx</code>) au lancement d'un monde.</p>
-
-            <div class="settings-prop-card" style="margin-top: 14px;">
-              <div class="settings-prop-top">
-                <div class="settings-prop-title-wrap">
-                  <label for="settingsMaxRamGb" class="settings-prop-name">RAM maximale dédiée</label>
-                  <span class="settings-code-tag" id="settingsSystemRamHint">Auto : 4 à 6 Go</span>
-                </div>
-                <span class="range-val-badge" id="settingsMaxRamGbVal">Automatique</span>
-              </div>
-              <div class="settings-slider-wrap">
-                <input type="range" id="settingsMaxRamGb" min="0" max="16" step="1" value="0"
-                  class="range-control" oninput="onSettingsMaxRamInput(this.value)" />
-              </div>
-              <div class="settings-prop-desc">Laissez sur Automatique ou choisissez une limite précise (ex. 6 à 8 Go pour les gros modpacks).</div>
-            </div>
-          </div>
-
-          <!-- Section Propriétés par défaut à la création de mondes -->
-          <div class="settings-section" style="margin-top: 20px;">
-            <div class="settings-section-header">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="12" cy="12" r="3"></circle>
-                <path
-                  d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z">
-                </path>
-              </svg>
-              <h4>Valeurs server.properties par défaut</h4>
-            </div>
-            <p class="settings-section-desc">Ces réglages seront automatiquement appliqués dans le fichier
-              <code>server.properties</code> de chaque nouveau monde créé.
-            </p>
-
-            <div class="settings-controls-grid" style="margin-top: 16px;">
-              <!-- Distance d'affichage -->
-              <div class="settings-prop-card">
-                <div class="settings-prop-top">
-                  <div class="settings-prop-title-wrap">
-                    <label for="settingsViewDistance" class="settings-prop-name">Distance d'affichage</label>
-                    <span class="settings-code-tag">view-distance</span>
-                  </div>
-                  <span class="range-val-badge" id="settingsViewDistanceVal">12 chunks</span>
-                </div>
-                <div class="settings-slider-wrap">
-                  <input type="range" id="settingsViewDistance" min="4" max="32" step="1" value="12"
-                    class="range-control"
-                    oninput="document.getElementById('settingsViewDistanceVal').textContent = this.value + ' chunks'" />
-                  <div class="slider-default-tick" style="left: calc(9px + (100% - 18px) * 8 / 28);"
-                    title="Défaut : 12 chunks"></div>
-                </div>
-                <div class="settings-prop-desc">Rayon de chunks chargés et envoyés aux clients.</div>
-              </div>
-
-              <!-- Distance de simulation -->
-              <div class="settings-prop-card">
-                <div class="settings-prop-top">
-                  <div class="settings-prop-title-wrap">
-                    <label for="settingsSimulationDistance" class="settings-prop-name">Distance de simulation</label>
-                    <span class="settings-code-tag">simulation-distance</span>
-                  </div>
-                  <span class="range-val-badge" id="settingsSimulationDistanceVal">4 chunks</span>
-                </div>
-                <div class="settings-slider-wrap">
-                  <input type="range" id="settingsSimulationDistance" min="3" max="16" step="1" value="4"
-                    class="range-control"
-                    oninput="document.getElementById('settingsSimulationDistanceVal').textContent = this.value + ' chunks'" />
-                  <div class="slider-default-tick" style="left: calc(9px + (100% - 18px) * 1 / 13);"
-                    title="Défaut : 4 chunks"></div>
-                </div>
-                <div class="settings-prop-desc">Rayon d'actualisation des entités.</div>
-              </div>
-
-              <!-- Mode de jeu par défaut -->
-              <div class="settings-prop-card">
-                <div class="settings-prop-top">
-                  <div class="settings-prop-title-wrap">
-                    <label for="settingsDefaultGamemode" class="settings-prop-name">Mode de jeu par défaut</label>
-                    <span class="settings-code-tag">gamemode</span>
-                  </div>
-                </div>
-                <div class="settings-select-wrap">
-                  <select id="settingsDefaultGamemode" class="settings-select-control">
-                    <option value="survival">Survie</option>
-                    <option value="creative">Créatif</option>
-                    <option value="adventure">Aventure</option>
-                    <option value="spectator">Spectateur</option>
-                  </select>
-                </div>
-              </div>
-
-              <!-- Difficulté par défaut -->
-              <div class="settings-prop-card">
-                <div class="settings-prop-top">
-                  <div class="settings-prop-title-wrap">
-                    <label for="settingsDefaultDifficulty" class="settings-prop-name">Difficulté par défaut</label>
-                    <span class="settings-code-tag">difficulty</span>
-                  </div>
-                </div>
-                <div class="settings-select-wrap">
-                  <select id="settingsDefaultDifficulty" class="settings-select-control">
-                    <option value="peaceful">Paisible</option>
-                    <option value="easy">Facile</option>
-                    <option value="normal" selected>Normal</option>
-                    <option value="hard">Difficile</option>
-                  </select>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Section Console & Journaux -->
-          <div class="settings-section" style="margin-top: 20px;">
-            <div class="settings-section-header">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                stroke-linecap="round" stroke-linejoin="round">
-                <polyline points="4 17 10 11 4 5"></polyline>
-                <line x1="12" y1="19" x2="20" y2="19"></line>
-              </svg>
-              <h4>Terminal &amp; Journaux</h4>
-            </div>
-            <p class="settings-section-desc">Nombre maximal de lignes conservées dans la console de chaque monde.</p>
-            <div class="settings-path-group" style="margin-top: 14px;">
-              <label for="settingsMaxLogLines" class="settings-field-label">Lignes de logs conservées :</label>
-              <div class="settings-input-with-action">
-                <input type="number" id="settingsMaxLogLines" class="option-input-number" min="100" max="10000"
-                  step="100" value="1000" style="width: 140px;" />
-                <span class="settings-hint" style="margin: 0;">Entre 100 et 10 000 lignes (défaut : 1 000).</span>
-              </div>
-            </div>
-          </div>
-          </div>
-
-          <!-- ONGLET 3 : STOCKAGE & SAUVEGARDES -->
-          <div class="settings-tab-pane" id="settingsTabPane-storage">
-          <!-- Sauvegardes internes des mondes -->
-          <div class="settings-section">
-            <div class="settings-section-header">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                stroke-linecap="round" stroke-linejoin="round">
-                <ellipse cx="12" cy="5" rx="9" ry="3"></ellipse>
-                <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path>
-                <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path>
-              </svg>
-              <h4>Sauvegardes internes des mondes</h4>
-            </div>
-            <p class="settings-section-desc">Gérez les sauvegardes créées automatiquement (avant migration ou réparation) pour libérer de l'espace disque.</p>
-
-            <div class="storage-summary-bar" style="margin-top: 14px;">
-              <div class="storage-summary-info">
-                <strong id="settingsBackupsTotalLabel">Calcul en cours...</strong>
-                <span id="settingsBackupsCountLabel">0 sauvegarde</span>
-              </div>
-              <div class="storage-summary-actions">
-                <button type="button" class="btn-secondary" onclick="refreshStorageSummary()" title="Actualiser">Actualiser</button>
-                <button type="button" class="btn-danger" id="btnDeleteAllBackups" onclick="deleteInternalBackup(null, true)" style="display: none;">Tout supprimer</button>
-              </div>
-            </div>
-
-            <div class="storage-backups-list" id="settingsBackupsList">
-              <div class="storage-empty-row">Chargement des sauvegardes...</div>
-            </div>
-          </div>
-
-          <!-- Fichiers temporaires -->
-          <div class="settings-section" style="margin-top: 20px;">
-            <div class="settings-section-header">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                stroke-linecap="round" stroke-linejoin="round">
-                <polyline points="3 6 5 6 21 6"></polyline>
-                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
-              </svg>
-              <h4>Fichiers temporaires</h4>
-            </div>
-            <p class="settings-section-desc">Caches internes, anciens logs compressés (.log.gz), rapports de crash et fichiers temporaires d'import/export. Vos mondes ne sont pas touchés.</p>
-
-            <div class="storage-summary-bar" style="margin-top: 14px;">
-              <div class="storage-summary-info">
-                <strong id="settingsTempSizeLabel">0 o</strong>
-                <span id="settingsTempCountLabel">0 élément temporaire</span>
-              </div>
-              <button type="button" class="btn-secondary" id="btnClearTempFiles" onclick="clearTempStorageFiles()">
-                Vider les fichiers temporaires
-              </button>
-            </div>
-          </div>
-          </div>
-
-          <!-- ONGLET 4 : APPLICATION -->
-          <div class="settings-tab-pane" id="settingsTabPane-app">
           <!-- Section Diagnostic Matériel & Performances -->
           <div class="settings-section">
             <div class="settings-section-header">
@@ -2463,6 +2167,308 @@
               </div>
               <button type="button" class="btn-danger" id="btnOpenUninstallModal" onclick="openUninstallModal()">
                 Désinstaller
+              </button>
+            </div>
+          </div>
+          </div>
+
+          <!-- ONGLET 2 : SERVEUR & RAM -->
+          <div class="settings-tab-pane" id="settingsTabPane-server">
+          <!-- Section RAM maximale dédiée -->
+          <div class="settings-section">
+            <div class="settings-section-header">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round">
+                <rect x="2" y="6" width="20" height="12" rx="2"></rect>
+                <line x1="6" y1="10" x2="6" y2="14"></line>
+                <line x1="10" y1="10" x2="10" y2="14"></line>
+                <line x1="14" y1="10" x2="14" y2="14"></line>
+                <line x1="18" y1="10" x2="18" y2="14"></line>
+              </svg>
+              <h4>Mémoire RAM du serveur</h4>
+            </div>
+            <p class="settings-section-desc">Quantité maximale de RAM allouée à la JVM (<code>-Xmx</code>) au lancement d'un monde.</p>
+
+            <div class="settings-prop-card" style="margin-top: 14px;">
+              <div class="settings-prop-top">
+                <div class="settings-prop-title-wrap">
+                  <label for="settingsMaxRamGb" class="settings-prop-name">RAM maximale dédiée</label>
+                  <span class="settings-code-tag" id="settingsSystemRamHint">Auto : 4 à 6 Go</span>
+                </div>
+                <span class="range-val-badge" id="settingsMaxRamGbVal">Automatique</span>
+              </div>
+              <div class="settings-slider-wrap">
+                <input type="range" id="settingsMaxRamGb" min="0" max="16" step="1" value="0"
+                  class="range-control" oninput="onSettingsMaxRamInput(this.value)" />
+                <div class="slider-default-tick" id="settingsRamMinTick" style="left: calc(9px + (100% - 18px) * 4 / 16);"
+                  title="Borne inf. recommandée : 4 Go"></div>
+                <div class="slider-default-tick" id="settingsRamMaxTick" style="left: calc(9px + (100% - 18px) * 8 / 16);"
+                  title="Borne sup. recommandée : 8 Go"></div>
+              </div>
+              <div class="settings-prop-desc">Laissez sur Automatique ou choisissez une limite entre les repères recommandés (4 à 8 Go selon votre PC).</div>
+            </div>
+          </div>
+
+          <!-- Section Propriétés par défaut à la création de mondes -->
+          <div class="settings-section" style="margin-top: 20px;">
+            <div class="settings-section-header">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="3"></circle>
+                <path
+                  d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z">
+                </path>
+              </svg>
+              <h4>Valeurs server.properties par défaut</h4>
+            </div>
+            <p class="settings-section-desc">Ces réglages seront automatiquement appliqués dans le fichier
+              <code>server.properties</code> de chaque nouveau monde créé.
+            </p>
+
+            <div class="settings-controls-grid" style="margin-top: 16px;">
+              <!-- Distance d'affichage -->
+              <div class="settings-prop-card">
+                <div class="settings-prop-top">
+                  <div class="settings-prop-title-wrap">
+                    <label for="settingsViewDistance" class="settings-prop-name">Distance d'affichage</label>
+                    <span class="settings-code-tag">view-distance</span>
+                  </div>
+                  <span class="range-val-badge" id="settingsViewDistanceVal">12 chunks</span>
+                </div>
+                <div class="settings-slider-wrap">
+                  <input type="range" id="settingsViewDistance" min="4" max="32" step="1" value="12"
+                    class="range-control"
+                    oninput="document.getElementById('settingsViewDistanceVal').textContent = this.value + ' chunks'" />
+                  <div class="slider-default-tick" style="left: calc(9px + (100% - 18px) * 8 / 28);"
+                    title="Défaut : 12 chunks"></div>
+                </div>
+                <div class="settings-prop-desc">Rayon de chunks chargés et envoyés aux clients.</div>
+              </div>
+
+              <!-- Distance de simulation -->
+              <div class="settings-prop-card">
+                <div class="settings-prop-top">
+                  <div class="settings-prop-title-wrap">
+                    <label for="settingsSimulationDistance" class="settings-prop-name">Distance de simulation</label>
+                    <span class="settings-code-tag">simulation-distance</span>
+                  </div>
+                  <span class="range-val-badge" id="settingsSimulationDistanceVal">4 chunks</span>
+                </div>
+                <div class="settings-slider-wrap">
+                  <input type="range" id="settingsSimulationDistance" min="3" max="16" step="1" value="4"
+                    class="range-control"
+                    oninput="document.getElementById('settingsSimulationDistanceVal').textContent = this.value + ' chunks'" />
+                  <div class="slider-default-tick" style="left: calc(9px + (100% - 18px) * 1 / 13);"
+                    title="Défaut : 4 chunks"></div>
+                </div>
+                <div class="settings-prop-desc">Rayon d'actualisation des entités.</div>
+              </div>
+
+              <!-- Mode de jeu par défaut -->
+              <div class="settings-prop-card">
+                <div class="settings-prop-top">
+                  <div class="settings-prop-title-wrap">
+                    <label for="settingsDefaultGamemode" class="settings-prop-name">Mode de jeu par défaut</label>
+                    <span class="settings-code-tag">gamemode</span>
+                  </div>
+                </div>
+                <div class="settings-select-wrap">
+                  <select id="settingsDefaultGamemode" class="settings-select-control">
+                    <option value="survival">Survie</option>
+                    <option value="creative">Créatif</option>
+                    <option value="adventure">Aventure</option>
+                    <option value="spectator">Spectateur</option>
+                  </select>
+                </div>
+              </div>
+
+              <!-- Difficulté par défaut -->
+              <div class="settings-prop-card">
+                <div class="settings-prop-top">
+                  <div class="settings-prop-title-wrap">
+                    <label for="settingsDefaultDifficulty" class="settings-prop-name">Difficulté par défaut</label>
+                    <span class="settings-code-tag">difficulty</span>
+                  </div>
+                </div>
+                <div class="settings-select-wrap">
+                  <select id="settingsDefaultDifficulty" class="settings-select-control">
+                    <option value="peaceful">Paisible</option>
+                    <option value="easy">Facile</option>
+                    <option value="normal" selected>Normal</option>
+                    <option value="hard">Difficile</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Section Console & Journaux -->
+          <div class="settings-section" style="margin-top: 20px;">
+            <div class="settings-section-header">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="4 17 10 11 4 5"></polyline>
+                <line x1="12" y1="19" x2="20" y2="19"></line>
+              </svg>
+              <h4>Terminal &amp; Journaux</h4>
+            </div>
+            <p class="settings-section-desc">Nombre maximal de lignes conservées dans la console de chaque monde.</p>
+            <div class="settings-path-group" style="margin-top: 14px;">
+              <label for="settingsMaxLogLines" class="settings-field-label">Lignes de logs conservées :</label>
+              <div class="settings-input-with-action">
+                <input type="number" id="settingsMaxLogLines" class="option-input-number" min="100" max="10000"
+                  step="100" value="1000" style="width: 140px;" />
+                <span class="settings-hint" style="margin: 0;">Entre 100 et 10 000 lignes (défaut : 1 000).</span>
+              </div>
+            </div>
+          </div>
+          </div>
+
+          <!-- ONGLET 3 : RÉSEAU -->
+          <div class="settings-tab-pane" id="settingsTabPane-network">
+          <!-- Section Réseau : Adresse Publique & Partage -->
+          <div class="settings-section">
+            <div class="settings-section-header">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10"></circle>
+                <line x1="2" y1="12" x2="22" y2="12"></line>
+                <ellipse cx="12" cy="12" rx="4.5" ry="10"></ellipse>
+              </svg>
+              <h4>Adresse Réseau &amp; Partage</h4>
+            </div>
+            <p class="settings-section-desc">Adresse personnalisée utilisée par vos invités pour rejoindre vos mondes.
+            </p>
+
+            <div class="settings-path-group" style="margin-top: 14px;">
+              <label for="settingsCustomDomainPrefix" class="settings-field-label">Adresse du serveur :</label>
+              <div class="settings-input-with-action">
+                <div class="settings-input-wrapper custom-domain-field-wrap">
+                  <svg class="settings-input-icon" width="16" height="16" viewBox="0 0 24 24" fill="none"
+                    stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <line x1="2" y1="12" x2="22" y2="12"></line>
+                    <ellipse cx="12" cy="12" rx="4.5" ry="10"></ellipse>
+                  </svg>
+                  <input type="text" id="settingsCustomDomainPrefix" class="custom-domain-prefix-input"
+                    placeholder="mon-serveur" value="" maxlength="30" spellcheck="false"
+                    autocomplete="off" oninput="onSettingsDomainInput(this.value)" />
+                  <span class="custom-domain-suffix">.cubirium.fr</span>
+                </div>
+                <button type="button" class="btn-primary" id="btnSaveSettingsDomain" onclick="saveSettingsDomain(event)"
+                  title="Enregistrer cette nouvelle adresse" style="display: none;">
+                  <span>Appliquer</span>
+                </button>
+                <button type="button" class="btn-secondary" onclick="copyCustomDomainDemo(event)"
+                  title="Copier l'adresse">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                  </svg>
+                  <span>Copier</span>
+                </button>
+              </div>
+              <div id="settingsDomainStatus" class="domain-availability-row" style="display: none;"></div>
+              <span class="settings-hint">Votre adresse unique sur cubirium.fr. Vous pouvez la modifier à tout moment
+                tant qu'elle n'est pas déjà utilisée par un autre joueur.</span>
+            </div>
+
+            <!-- Éléments techniques masqués conservant la compatibilité app.js / diagnose.js -->
+            <input type="hidden" id="settingsTunnelRelayHost" value="141.253.126.241" />
+            <input type="hidden" id="settingsTunnelRelayPort" value="80" />
+            <input type="hidden" id="settingsTunnelAuthToken" value="" />
+            <button type="button" id="btnToggleTunnelToken" style="display: none;"
+              onclick="toggleTunnelTokenVisibility()"></button>
+          </div>
+          </div>
+
+          <!-- ONGLET 4 : STOCKAGE & SAUVEGARDES -->
+          <div class="settings-tab-pane" id="settingsTabPane-storage">
+          <!-- Section Emplacement des sauvegardes et téléchargements -->
+          <div class="settings-section">
+            <div class="settings-section-header">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="7 10 12 15 17 10"></polyline>
+                <line x1="12" y1="15" x2="12" y2="3"></line>
+              </svg>
+              <h4>Fichiers &amp; Téléchargements</h4>
+            </div>
+            <p class="settings-section-desc">Dossier de destination par défaut pour les exports ZIP de vos mondes.</p>
+
+            <div class="settings-path-group" style="margin-top: 14px;">
+              <label for="settingsDownloadPath" class="settings-field-label">Emplacement des exports :</label>
+              <div class="settings-input-with-action">
+                <div class="settings-input-wrapper">
+                  <svg class="settings-input-icon" width="16" height="16" viewBox="0 0 24 24" fill="none"
+                    stroke="currentColor" stroke-width="2">
+                    <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+                  </svg>
+                  <input type="text" id="settingsDownloadPath" class="settings-text-input"
+                    placeholder="Dossier de téléchargements..." spellcheck="false" />
+                </div>
+                <button type="button" class="btn-secondary" id="btnBrowseSettingsDownloadPath"
+                  title="Sélectionner un dossier" onclick="browseSettingsFolder()">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+                  </svg>
+                  <span>Parcourir</span>
+                </button>
+              </div>
+              <span class="settings-hint">Par défaut, les sauvegardes exportées sont enregistrées dans votre dossier
+                Téléchargements.</span>
+            </div>
+          </div>
+
+          <!-- Sauvegardes internes des mondes -->
+          <div class="settings-section" style="margin-top: 20px;">
+            <div class="settings-section-header">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round">
+                <ellipse cx="12" cy="5" rx="9" ry="3"></ellipse>
+                <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path>
+                <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path>
+              </svg>
+              <h4>Sauvegardes internes des mondes</h4>
+            </div>
+            <p class="settings-section-desc">Gérez les sauvegardes créées automatiquement (avant migration ou réparation) pour libérer de l'espace disque.</p>
+
+            <div class="storage-summary-bar" style="margin-top: 14px;">
+              <div class="storage-summary-info">
+                <strong id="settingsBackupsTotalLabel">Calcul en cours...</strong>
+                <span id="settingsBackupsCountLabel">0 sauvegarde</span>
+              </div>
+              <div class="storage-summary-actions">
+                <button type="button" class="btn-secondary" onclick="refreshStorageSummary()" title="Actualiser">Actualiser</button>
+                <button type="button" class="btn-danger" id="btnDeleteAllBackups" onclick="deleteInternalBackup(null, true)" style="display: none;">Tout supprimer</button>
+              </div>
+            </div>
+
+            <div class="storage-backups-list" id="settingsBackupsList">
+              <div class="storage-empty-row">Chargement des sauvegardes...</div>
+            </div>
+          </div>
+
+          <!-- Fichiers temporaires -->
+          <div class="settings-section" style="margin-top: 20px;">
+            <div class="settings-section-header">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="3 6 5 6 21 6"></polyline>
+                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+              </svg>
+              <h4>Fichiers temporaires</h4>
+            </div>
+            <p class="settings-section-desc">Caches internes, anciens logs compressés (.log.gz), rapports de crash et fichiers temporaires d'import/export. Vos mondes ne sont pas touchés.</p>
+
+            <div class="storage-summary-bar" style="margin-top: 14px;">
+              <div class="storage-summary-info">
+                <strong id="settingsTempSizeLabel">0 o</strong>
+                <span id="settingsTempCountLabel">0 élément temporaire</span>
+              </div>
+              <button type="button" class="btn-secondary" id="btnClearTempFiles" onclick="clearTempStorageFiles()">
+                Vider les fichiers temporaires
               </button>
             </div>
           </div>

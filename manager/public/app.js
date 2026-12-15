@@ -5509,23 +5509,30 @@ async function openEditProps(worldId) {
   editPropsTitle.textContent = `${worldId} : Options`;
   editPropsSubtitle.textContent = `Configuration du serveur (server.properties)`;
 
-  // Mettre à jour la tuile de chemin d'accès
+  // Mettre à jour la tuile d'accès direct à server.properties
   const foundWorld = worldsListCache.find(w => w.id === worldId);
   const fullPath = (foundWorld && foundWorld.path) ? foundWorld.path : worldId;
+  const sep = fullPath.includes('\\') ? '\\' : '/';
+  const propsPath = `${fullPath}${fullPath.endsWith(sep) ? '' : sep}server.properties`;
   const pathEl = document.getElementById('propWorldFullPath');
-  if (pathEl) pathEl.textContent = fullPath;
+  if (pathEl) pathEl.textContent = propsPath;
 
-  const btnOpenFinder = document.getElementById('btnOpenFinderFolder');
-  const btnLabelEl = document.getElementById('btnOpenFinderFolderLabel');
-  const isWin = navigator.platform.includes('Win') || navigator.userAgent.includes('Windows');
-  if (btnLabelEl) {
-    btnLabelEl.textContent = isWin ? "Ouvrir l'Explorateur" : "Ouvrir le Finder";
-  }
-  if (btnOpenFinder) {
-    btnOpenFinder.title = isWin ? "Ouvrir dans l'Explorateur de fichiers de Windows" : "Ouvrir dans le Finder de macOS";
-    btnOpenFinder.onclick = () => {
+  const btnOpenProps = document.getElementById('btnOpenServerPropertiesFile');
+  if (btnOpenProps) {
+    btnOpenProps.onclick = async () => {
       if (!editingWorldId) return;
-      openWorldFolder(editingWorldId, fullPath);
+      try {
+        const res = await fetch('/api/worlds/open-properties', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ worldId: editingWorldId })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Impossible d\'ouvrir server.properties');
+        showToast('Fichier server.properties ouvert.', 'success');
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
     };
   }
 
@@ -9342,28 +9349,27 @@ function openRenameWorld(worldId) {
     }
   }).catch(() => { });
 
+  // Emplacement des fichiers du monde dans Gestion du Monde
+  const managePathEl = document.getElementById('manageWorldFullPath');
+  const fullManagePath = (w && w.path) ? w.path : worldId;
+  if (managePathEl) managePathEl.textContent = fullManagePath;
+  const btnManageOpenFinder = document.getElementById('btnManageOpenFinderFolder');
+  const btnManageOpenLabel = document.getElementById('btnManageOpenFinderFolderLabel');
+  const isWin = navigator.platform.includes('Win') || navigator.userAgent.includes('Windows');
+  if (btnManageOpenLabel) {
+    btnManageOpenLabel.textContent = isWin ? "Ouvrir l'Explorateur" : "Ouvrir le Finder";
+  }
+  if (btnManageOpenFinder) {
+    btnManageOpenFinder.title = isWin ? "Ouvrir dans l'Explorateur de fichiers" : "Ouvrir dans le Finder";
+    btnManageOpenFinder.onclick = () => openWorldFolder(worldId, fullManagePath);
+  }
+
   // Bouton Compacter depuis la gestion du monde
   const btnCompact = document.getElementById('btnCompactWorldFromManage');
   if (btnCompact) {
     const isThisRunning = (worldId === activeWorld && serverStatus !== 'STOPPED');
     btnCompact.disabled = isThisRunning;
     btnCompact.title = isThisRunning ? 'Arrêtez le monde avant de le compacter' : 'Compacter les fichiers du monde';
-  }
-
-  // Bouton de Démarrage Forcé depuis la gestion du monde (actif uniquement si le monde est cassé)
-  const btnForceStart = document.getElementById('btnForceStartFromManage');
-  if (btnForceStart) {
-    const targetWorldObj = (worldsListCache || []).find(item => item.id === worldId);
-    const isWorldBroken = !!(targetWorldObj && (targetWorldObj.needsRepair || targetWorldObj.isCorrupted));
-    btnForceStart.disabled = !isWorldBroken;
-    btnForceStart.title = isWorldBroken
-      ? 'Forcer le lancement du serveur'
-      : 'Disponible uniquement si le monde est endommagé ou corrompu';
-    btnForceStart.onclick = async () => {
-      if (!isWorldBroken) return;
-      closeRenameWorld();
-      await forceStartWorld(worldId);
-    };
   }
 
   renameModal.style.display = 'flex';
@@ -11092,12 +11098,15 @@ function closePcBenchmarkModal() {
 window.closePcBenchmarkModal = closePcBenchmarkModal;
 
 function switchSettingsTab(tabId) {
-  document.querySelectorAll('.settings-tab-btn').forEach(btn => {
-    btn.classList.toggle('active', btn.getAttribute('data-settings-tab') === tabId);
-  });
-  document.querySelectorAll('.settings-tab-pane').forEach(pane => {
-    pane.classList.toggle('active', pane.id === `settingsTabPane-${tabId}`);
-  });
+  const modal = document.getElementById('appSettingsModal');
+  if (modal) {
+    modal.querySelectorAll('.players-tab[data-settings-tab]').forEach(btn => {
+      btn.classList.toggle('active', btn.getAttribute('data-settings-tab') === tabId);
+    });
+    modal.querySelectorAll('.settings-tab-pane').forEach(pane => {
+      pane.classList.toggle('active', pane.id === `settingsTabPane-${tabId}`);
+    });
+  }
   if (tabId === 'storage') {
     refreshStorageSummary();
   }
@@ -11127,13 +11136,25 @@ async function refreshStorageSummary() {
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Erreur lecture stockage');
 
-    // Adapter la borne max du slider RAM à la RAM système détectée
+    // Adapter la borne max du slider RAM et placer les deux repères recommandés (inf = 4 Go, sup = 8 Go)
     if (data.totalSystemRamGb) {
       const slider = document.getElementById('settingsMaxRamGb');
       const hint = document.getElementById('settingsSystemRamHint');
+      const minTick = document.getElementById('settingsRamMinTick');
+      const maxTick = document.getElementById('settingsRamMaxTick');
       const maxAllowed = Math.max(4, Math.min(64, data.totalSystemRamGb - 2));
+      const recInf = Math.min(4, maxAllowed);
+      const recSup = Math.min(8, maxAllowed);
       if (slider) slider.max = String(maxAllowed);
       if (hint) hint.textContent = `PC : ${data.totalSystemRamGb} Go détectés`;
+      if (minTick) {
+        minTick.style.left = `calc(9px + (100% - 18px) * ${recInf} / ${maxAllowed})`;
+        minTick.title = `Borne inf. recommandée : ${recInf} Go`;
+      }
+      if (maxTick) {
+        maxTick.style.left = `calc(9px + (100% - 18px) * ${recSup} / ${maxAllowed})`;
+        maxTick.title = `Borne sup. recommandée : ${recSup} Go`;
+      }
     }
 
     if (totalEl) totalEl.textContent = data.backupsTotalFormatted || '0 o';
