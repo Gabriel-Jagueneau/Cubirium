@@ -989,6 +989,21 @@ body.welcome-standalone-window .app-titlebar {
   cursor: not-allowed !important;
 }
 
+.world-card.is-delete-confirming button:not(.btn-card-delete):hover,
+.world-card.is-delete-confirming .primary-action-container > button:hover {
+  transform: none !important;
+  filter: none !important;
+  box-shadow: none !important;
+}
+
+.world-card.is-delete-confirming .btn-card-action:hover,
+.world-card.is-delete-confirming .btn-card-pin:hover,
+.world-card.is-delete-confirming .btn-card-collapse:hover {
+  background: transparent !important;
+  color: inherit !important;
+  border-color: var(--border-color) !important;
+}
+
 .world-actions .primary-action-container > button {
   overflow: hidden;
   transition: gap 0.24s cubic-bezier(0.22, 1, 0.36, 1),
@@ -1675,7 +1690,7 @@ body.welcome-standalone-window .app-titlebar {
   flex-shrink: 0;
 }
 
-.btn-secondary:hover {
+.btn-secondary:hover:not(:disabled):not(.disabled) {
   color: var(--text-main);
   background: var(--bg-card-hover);
 }
@@ -1695,7 +1710,7 @@ body.welcome-standalone-window .app-titlebar {
   box-shadow: 0 4px 14px rgba(220, 38, 38, 0.4);
 }
 
-.btn-danger:hover {
+.btn-danger:hover:not(:disabled):not(.disabled) {
   background: #b91c1c !important;
   color: white !important;
 }
@@ -3705,13 +3720,13 @@ select option {
   flex-shrink: 0;
 }
 
-.btn-card-action:hover {
+.btn-card-action:hover:not(:disabled):not(.disabled) {
   color: var(--text-main);
   background: var(--bg-card-hover);
   border-color: var(--text-muted);
 }
 
-.btn-card-delete:hover {
+.btn-card-delete:hover:not(:disabled):not(.disabled) {
   background: rgba(239, 68, 68, 0.15) !important;
   border-color: rgba(239, 68, 68, 0.4) !important;
   color: #fca5a5 !important;
