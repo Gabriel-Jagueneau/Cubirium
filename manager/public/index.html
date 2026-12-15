@@ -2907,14 +2907,18 @@
 
     <!-- Walkthrough interactif Spotlight (optionnel) -->
     <div id="cubiriumWalkthroughOverlay" class="wt-overlay" style="display: none;" aria-live="polite">
+      <div id="wtBlurTop" class="wt-blur-pane"></div>
+      <div id="wtBlurBottom" class="wt-blur-pane"></div>
+      <div id="wtBlurLeft" class="wt-blur-pane"></div>
+      <div id="wtBlurRight" class="wt-blur-pane"></div>
       <svg class="wt-mask-svg" id="wtMaskSvg" width="100%" height="100%" preserveAspectRatio="none">
         <defs>
           <mask id="wtSpotlightMask">
             <rect x="0" y="0" width="100%" height="100%" fill="white"></rect>
-            <rect id="wtCutoutRect" x="0" y="0" width="0" height="0" rx="12" ry="12" fill="black"></rect>
+            <rect id="wtCutoutRect" x="0" y="0" width="0" height="0" rx="14" ry="14" fill="black"></rect>
           </mask>
         </defs>
-        <rect x="0" y="0" width="100%" height="100%" fill="rgba(5, 7, 13, 0.76)" mask="url(#wtSpotlightMask)"></rect>
+        <rect x="0" y="0" width="100%" height="100%" fill="rgba(6, 9, 16, 0.62)" mask="url(#wtSpotlightMask)"></rect>
       </svg>
       <div id="wtSpotlightRing" class="wt-spotlight-ring"></div>
 

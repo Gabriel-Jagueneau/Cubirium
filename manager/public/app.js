@@ -10658,14 +10658,16 @@ const WALKTHROUGH_STEPS = [
     icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path></svg>'
   },
   {
-    selector: '.terminal-header',
+    selector: '.console-hud-top .hud-right',
+    anchor: 'console-top-right',
     title: 'Adresse publique et tunnel',
-    desc: 'Quand un monde tourne, votre adresse .cubirium.fr apparaît ici. Cliquez dessus pour la copier et l\'envoyer à vos amis.',
-    tip: 'Les boutons à droite permettent de démarrer ou d\'arrêter le monde actif.',
+    desc: 'Quand un monde tourne, votre adresse .cubirium.fr apparaît en haut à droite. Cliquez dessus pour la copier et l\'envoyer à vos amis.',
+    tip: 'Les boutons à droite permettent aussi de démarrer ou d\'arrêter le monde actif.',
     icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>'
   },
   {
-    selector: '#terminalOutput',
+    selector: '.console-panel',
+    pad: 0,
     title: 'Console du serveur',
     desc: 'Suivez les logs en direct et envoyez vos commandes Minecraft depuis la barre du bas avec auto-complétion (/tp, /gamemode, /give, /op).',
     tip: '',
@@ -10773,17 +10775,39 @@ function renderWalkthroughStep() {
   const target = document.querySelector(step.selector);
   const vw = window.innerWidth;
   const vh = window.innerHeight;
-  const pad = 8;
+  const pad = typeof step.pad === 'number' ? step.pad : 8;
 
   let rect = { left: vw / 2 - 140, top: vh / 2 - 60, width: 280, height: 120 };
-  if (target) {
+  if (step.anchor === 'console-top-right') {
+    const consoleEl = document.querySelector('.console-panel');
+    const targetRect = target ? target.getBoundingClientRect() : null;
+    if (targetRect && targetRect.width >= 120 && targetRect.height >= 24) {
+      rect = {
+        left: Math.max(8, targetRect.left - pad),
+        top: Math.max(8, targetRect.top - pad),
+        width: Math.min(vw - 16, targetRect.width + pad * 2),
+        height: Math.min(vh - 16, targetRect.height + pad * 2)
+      };
+    } else if (consoleEl) {
+      const cr = consoleEl.getBoundingClientRect();
+      const boxW = Math.min(340, Math.max(220, cr.width * 0.42));
+      rect = {
+        left: Math.max(8, cr.right - boxW - 14),
+        top: Math.max(8, cr.top + 12),
+        width: boxW,
+        height: 48
+      };
+    }
+  } else if (target) {
     const r = target.getBoundingClientRect();
     if (r.width > 0 && r.height > 0) {
+      const left = Math.max(8, r.left - pad);
+      const top = Math.max(8, r.top - pad);
       rect = {
-        left: Math.max(8, r.left - pad),
-        top: Math.max(8, r.top - pad),
-        width: Math.min(vw - 16, r.width + pad * 2),
-        height: Math.min(vh - 16, r.height + pad * 2)
+        left,
+        top,
+        width: Math.min(vw - left - 8, r.width + pad * 2),
+        height: Math.min(vh - top - 8, r.height + pad * 2)
       };
     }
   }
@@ -10792,6 +10816,32 @@ function renderWalkthroughStep() {
   cutout.setAttribute('y', String(rect.top));
   cutout.setAttribute('width', String(rect.width));
   cutout.setAttribute('height', String(rect.height));
+
+  const bTop = document.getElementById('wtBlurTop');
+  const bBottom = document.getElementById('wtBlurBottom');
+  const bLeft = document.getElementById('wtBlurLeft');
+  const bRight = document.getElementById('wtBlurRight');
+  if (bTop && bBottom && bLeft && bRight) {
+    bTop.style.left = '0px';
+    bTop.style.top = '0px';
+    bTop.style.width = `${vw}px`;
+    bTop.style.height = `${Math.max(0, rect.top)}px`;
+
+    bBottom.style.left = '0px';
+    bBottom.style.top = `${rect.top + rect.height}px`;
+    bBottom.style.width = `${vw}px`;
+    bBottom.style.height = `${Math.max(0, vh - (rect.top + rect.height))}px`;
+
+    bLeft.style.left = '0px';
+    bLeft.style.top = `${rect.top}px`;
+    bLeft.style.width = `${Math.max(0, rect.left)}px`;
+    bLeft.style.height = `${rect.height}px`;
+
+    bRight.style.left = `${rect.left + rect.width}px`;
+    bRight.style.top = `${rect.top}px`;
+    bRight.style.width = `${Math.max(0, vw - (rect.left + rect.width))}px`;
+    bRight.style.height = `${rect.height}px`;
+  }
 
   ring.style.left = `${rect.left}px`;
   ring.style.top = `${rect.top}px`;
