@@ -162,6 +162,9 @@ pub fn run() {
             native_commands::open_about_window,
             native_commands::close_about_window,
             native_commands::start_about_drag,
+            native_commands::open_welcome_window,
+            native_commands::close_welcome_window,
+            native_commands::start_welcome_drag,
             native_commands::terminate_app,
             native_commands::uninstall_app,
         ])

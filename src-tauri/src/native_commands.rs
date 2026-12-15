@@ -138,6 +138,69 @@ pub async fn start_about_drag(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+pub fn show_welcome_window_internal(app: &AppHandle) -> Result<(), String> {
+    if let Some(existing) = app.get_webview_window("welcome") {
+        let _ = existing.center();
+        let _ = existing.show();
+        let _ = existing.set_focus();
+        return Ok(());
+    }
+
+    let url = WebviewUrl::External(
+        "http://127.0.0.1:4567/?view=welcome"
+            .parse()
+            .map_err(|e: url::ParseError| e.to_string())?,
+    );
+
+    let builder = WebviewWindowBuilder::new(app, "welcome", url)
+        .title("Bienvenue sur Cubirium")
+        .inner_size(740.0, 580.0)
+        .resizable(false)
+        .decorations(false)
+        .transparent(true)
+        .shadow(true)
+        .center();
+
+    builder.build().map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn open_welcome_window(app: AppHandle) -> Result<(), String> {
+    show_welcome_window_internal(&app)
+}
+
+#[tauri::command]
+pub async fn close_welcome_window(
+    app: AppHandle,
+    start_walkthrough: Option<bool>,
+) -> Result<(), String> {
+    if let Some(win) = app.get_webview_window("welcome") {
+        let _ = win.close();
+    }
+    if let Some(main_win) = app.get_webview_window("main") {
+        let _ = main_win.set_focus();
+        if start_walkthrough.unwrap_or(false) {
+            let _ = main_win.eval(
+                "window.onWelcomeWindowClosed && window.onWelcomeWindowClosed(true);",
+            );
+        } else {
+            let _ = main_win.eval(
+                "window.onWelcomeWindowClosed && window.onWelcomeWindowClosed(false);",
+            );
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn start_welcome_drag(app: AppHandle) -> Result<(), String> {
+    if let Some(win) = app.get_webview_window("welcome") {
+        let _ = win.start_dragging();
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn terminate_app(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
     let _ = state.minecraft.stop_world(false, None).await;

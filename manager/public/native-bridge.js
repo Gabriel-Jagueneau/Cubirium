@@ -86,6 +86,25 @@
     }
   };
 
+  handlers.openWelcomeWindow = {
+    postMessage: function () {
+      invoke('open_welcome_window').catch(console.error);
+    }
+  };
+
+  handlers.closeWelcomeWindow = {
+    postMessage: function (payload) {
+      const startWalkthrough = !!(payload && payload.startWalkthrough);
+      invoke('close_welcome_window', { startWalkthrough: startWalkthrough }).catch(console.error);
+    }
+  };
+
+  handlers.startWelcomeDrag = {
+    postMessage: function () {
+      invoke('start_welcome_drag').catch(console.error);
+    }
+  };
+
   handlers.terminateApp = {
     postMessage: function () {
       invoke('terminate_app').catch(console.error);

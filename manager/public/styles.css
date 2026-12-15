@@ -9417,3 +9417,654 @@ button.btn-repair:disabled {
   background: rgba(255, 255, 255, 0.08);
   margin: 5px 4px;
 }
+
+
+/* ==========================================================================
+   Fenêtre flottante d'initialisation (Onboarding) + Walkthrough Spotlight
+   ========================================================================== */
+html:has(body.welcome-standalone-window),
+body.welcome-standalone-window {
+  background: transparent !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  width: 100vw;
+  height: 100vh;
+}
+
+body.welcome-standalone-window > *:not(#welcomeModal) {
+  display: none !important;
+}
+
+body.welcome-standalone-window #welcomeModal {
+  position: fixed;
+  inset: 0;
+  padding: 0;
+  background: transparent !important;
+  backdrop-filter: none !important;
+  display: flex !important;
+  align-items: stretch;
+  justify-content: stretch;
+}
+
+body.welcome-standalone-window .welcome-stage-card {
+  width: 100vw !important;
+  max-width: none !important;
+  height: 100vh !important;
+  max-height: none !important;
+  border-radius: 20px !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12) !important;
+}
+
+.welcome-stage-card {
+  position: relative;
+  width: 740px;
+  max-width: 94vw;
+  height: 580px;
+  max-height: 92vh;
+  overflow: hidden;
+  border-radius: 20px;
+  background: #080b14;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  display: flex;
+  flex-direction: column;
+  padding: 0 !important;
+  box-shadow: 0 32px 80px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(99, 102, 241, 0.15);
+}
+
+.welcome-bg {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  overflow: hidden;
+}
+
+.welcome-bg-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.34;
+  transform: scale(1.04);
+  filter: saturate(1.15) contrast(1.05);
+}
+
+.welcome-bg-overlay {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 85% 65% at 50% 10%, rgba(12, 16, 30, 0.45) 0%, rgba(8, 11, 20, 0.92) 72%, rgba(7, 9, 16, 0.98) 100%),
+    linear-gradient(180deg, rgba(8, 11, 20, 0.35) 0%, rgba(8, 11, 20, 0.88) 100%);
+}
+
+.welcome-bg-aurora {
+  position: absolute;
+  top: -110px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 560px;
+  height: 260px;
+  background: radial-gradient(ellipse at center, rgba(99, 102, 241, 0.28) 0%, rgba(52, 211, 153, 0.12) 45%, transparent 72%);
+  filter: blur(28px);
+  animation: welcomeAuroraPulse 7s ease-in-out infinite alternate;
+}
+
+@keyframes welcomeAuroraPulse {
+  0% { opacity: 0.65; transform: translateX(-50%) scale(0.96); }
+  100% { opacity: 1; transform: translateX(-50%) scale(1.06); }
+}
+
+.welcome-chrome-bar {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 24px 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  background: rgba(8, 11, 20, 0.42);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  user-select: none;
+}
+
+.welcome-stepper {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.welcome-step-node {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  opacity: 0.48;
+  transition: opacity 0.25s ease;
+}
+
+.welcome-step-node.active,
+.welcome-step-node.done {
+  opacity: 1;
+}
+
+.welcome-step-dot {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: rgba(226, 232, 240, 0.85);
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  transition: all 0.25s ease;
+}
+
+.welcome-step-node.active .welcome-step-dot {
+  background: linear-gradient(135deg, #34d399 0%, #6366f1 100%);
+  border-color: transparent;
+  color: #ffffff;
+  box-shadow: 0 0 14px rgba(99, 102, 241, 0.55);
+}
+
+.welcome-step-node.done .welcome-step-dot {
+  background: rgba(52, 211, 153, 0.2);
+  border-color: rgba(52, 211, 153, 0.5);
+  color: #34d399;
+}
+
+.welcome-step-label {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: #e2e8f0;
+  letter-spacing: 0.01em;
+}
+
+.welcome-step-rail {
+  width: 34px;
+  height: 2px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.welcome-step-rail-fill {
+  width: 0%;
+  height: 100%;
+  background: linear-gradient(90deg, #34d399, #6366f1);
+  transition: width 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.welcome-step-rail-fill.filled {
+  width: 100%;
+}
+
+.welcome-chrome-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.welcome-step-pill {
+  font-size: 0.72rem;
+  padding: 3px 9px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.welcome-close-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.05);
+  color: rgba(226, 232, 240, 0.75);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+}
+
+.welcome-close-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+.welcome-stage-card .welcome-page {
+  position: relative;
+  z-index: 2;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  animation: welcomePageFade 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes welcomePageFade {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.welcome-stage-card .welcome-modal-content {
+  flex: 1;
+  min-height: 0;
+  padding: 24px 28px 18px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  overflow-y: auto;
+}
+
+.welcome-hero-content {
+  align-items: center;
+  text-align: center;
+}
+
+.welcome-wordmark-wrap {
+  margin-bottom: 12px;
+}
+
+.welcome-wordmark-img {
+  display: block;
+  width: 310px;
+  max-width: 78%;
+  height: auto;
+  margin: 0 auto;
+}
+
+.welcome-hero-subtitle {
+  margin: 0 0 26px;
+  max-width: 500px;
+  font-size: 0.98rem;
+  line-height: 1.5;
+  color: rgba(226, 232, 240, 0.84);
+}
+
+.welcome-hero-subtitle strong {
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.welcome-pillars-grid {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  text-align: left;
+}
+
+.welcome-pillar-card {
+  padding: 15px 15px 16px;
+  border-radius: 14px;
+  background: rgba(15, 20, 34, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(12px);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  transition: transform 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+}
+
+.welcome-pillar-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(129, 140, 248, 0.35);
+  background: rgba(20, 27, 46, 0.82);
+}
+
+.welcome-pillar-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 2px;
+}
+
+.welcome-pillar-icon.pillar-emerald {
+  background: rgba(52, 211, 153, 0.14);
+  color: #34d399;
+  border: 1px solid rgba(52, 211, 153, 0.25);
+}
+
+.welcome-pillar-icon.pillar-indigo {
+  background: rgba(99, 102, 241, 0.16);
+  color: #818cf8;
+  border: 1px solid rgba(99, 102, 241, 0.28);
+}
+
+.welcome-pillar-icon.pillar-violet {
+  background: rgba(168, 85, 247, 0.15);
+  color: #c084fc;
+  border: 1px solid rgba(168, 85, 247, 0.26);
+}
+
+.welcome-pillar-card strong {
+  font-size: 0.84rem;
+  color: #f8fafc;
+  font-weight: 700;
+}
+
+.welcome-pillar-card span {
+  font-size: 0.76rem;
+  line-height: 1.45;
+  color: rgba(148, 163, 184, 0.92);
+}
+
+.welcome-section-head {
+  margin-bottom: 16px;
+}
+
+.welcome-stage-card .welcome-title {
+  font-size: 1.35rem;
+  margin: 0 0 6px;
+  color: #ffffff;
+}
+
+.welcome-stage-card .welcome-intro {
+  font-size: 0.88rem;
+  margin: 0;
+  color: rgba(203, 213, 225, 0.82);
+}
+
+.welcome-stage-card .welcome-modal-footer {
+  position: relative;
+  z-index: 2;
+  padding: 15px 24px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(8, 11, 20, 0.58);
+  backdrop-filter: blur(14px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.welcome-credit-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.78rem;
+  color: rgba(148, 163, 184, 0.9);
+}
+
+.welcome-credit-pill strong {
+  color: #f1f5f9;
+}
+
+.welcome-credit-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #c7d2fe;
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease;
+}
+
+.welcome-credit-link:hover {
+  background: rgba(99, 102, 241, 0.22);
+  color: #ffffff;
+}
+
+.welcome-cta-glow {
+  box-shadow: 0 8px 24px rgba(99, 102, 241, 0.35);
+}
+
+.welcome-tour-offer {
+  margin-top: 14px;
+  padding: 13px 15px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(52, 211, 153, 0.09) 0%, rgba(99, 102, 241, 0.12) 100%);
+  border: 1px solid rgba(99, 102, 241, 0.26);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.welcome-tour-offer-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(99, 102, 241, 0.2);
+  color: #a5b4fc;
+}
+
+.welcome-tour-offer-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.welcome-tour-offer-text strong {
+  font-size: 0.83rem;
+  color: #f8fafc;
+}
+
+.welcome-tour-offer-text span {
+  font-size: 0.76rem;
+  color: rgba(203, 213, 225, 0.84);
+}
+
+.welcome-final-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.btn-tour-launch {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 15px;
+  border-radius: 10px;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: #e0e7ff;
+  background: rgba(99, 102, 241, 0.18);
+  border: 1px solid rgba(129, 140, 248, 0.42);
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.btn-tour-launch:hover:not(:disabled) {
+  background: rgba(99, 102, 241, 0.3);
+  border-color: rgba(165, 180, 252, 0.7);
+  color: #ffffff;
+  transform: translateY(-1px);
+}
+
+.btn-tour-launch:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* --- Interactive Spotlight Walkthrough --- */
+.wt-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2500;
+  pointer-events: auto;
+  animation: wtFadeIn 0.25s ease;
+}
+
+@keyframes wtFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.wt-mask-svg {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+}
+
+.wt-spotlight-ring {
+  position: fixed;
+  pointer-events: none;
+  border-radius: 14px;
+  border: 2px solid rgba(129, 140, 248, 0.9);
+  box-shadow:
+    0 0 0 4px rgba(99, 102, 241, 0.22),
+    0 0 32px rgba(52, 211, 153, 0.32),
+    inset 0 0 18px rgba(99, 102, 241, 0.16);
+  transition: left 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+              top 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+              width 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+              height 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: wtRingPulse 2.4s ease-in-out infinite;
+}
+
+@keyframes wtRingPulse {
+  0%, 100% { box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.22), 0 0 26px rgba(52, 211, 153, 0.28); }
+  50% { box-shadow: 0 0 0 7px rgba(52, 211, 153, 0.26), 0 0 38px rgba(99, 102, 241, 0.45); }
+}
+
+.wt-coachmark {
+  position: fixed;
+  width: 360px;
+  max-width: calc(100vw - 32px);
+  padding: 18px 20px 16px;
+  border-radius: 16px;
+  background: rgba(13, 17, 29, 0.94);
+  border: 1px solid rgba(129, 140, 248, 0.35);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.06) inset;
+  transition: left 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+              top 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+  z-index: 2502;
+}
+
+.wt-coach-top {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin-bottom: 10px;
+}
+
+.wt-coach-badge {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, rgba(52, 211, 153, 0.2) 0%, rgba(99, 102, 241, 0.28) 100%);
+  border: 1px solid rgba(129, 140, 248, 0.35);
+  color: #a5b4fc;
+}
+
+.wt-coach-meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.wt-coach-kicker {
+  display: block;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  color: #34d399;
+  text-transform: uppercase;
+}
+
+.wt-coach-title {
+  margin: 1px 0 0;
+  font-size: 1rem;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.wt-coach-counter {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: rgba(203, 213, 225, 0.85);
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.wt-coach-desc {
+  margin: 0 0 10px;
+  font-size: 0.84rem;
+  line-height: 1.5;
+  color: rgba(226, 232, 240, 0.9);
+}
+
+.wt-coach-tip {
+  font-size: 0.76rem;
+  line-height: 1.4;
+  color: #a5b4fc;
+  padding: 8px 11px;
+  border-radius: 9px;
+  background: rgba(99, 102, 241, 0.12);
+  border: 1px solid rgba(99, 102, 241, 0.22);
+  margin-bottom: 13px;
+}
+
+.wt-progress-track {
+  width: 100%;
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+  margin-bottom: 13px;
+}
+
+.wt-progress-bar {
+  height: 100%;
+  width: 16%;
+  background: linear-gradient(90deg, #34d399 0%, #6366f1 100%);
+  transition: width 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.wt-coach-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.wt-btn-skip {
+  background: none;
+  border: none;
+  color: rgba(148, 163, 184, 0.85);
+  font-size: 0.78rem;
+  font-weight: 500;
+  cursor: pointer;
+  padding: 5px 6px;
+}
+
+.wt-btn-skip:hover {
+  color: #ffffff;
+}
+
+.wt-coach-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.wt-btn-nav {
+  padding: 7px 13px !important;
+  font-size: 0.8rem !important;
+}

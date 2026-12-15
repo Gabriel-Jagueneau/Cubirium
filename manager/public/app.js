@@ -10384,49 +10384,107 @@ let isWelcomeDismissed = false;
 function checkWelcomeModal(force = false) {
   try {
     if (isWelcomeDismissed) return;
-    const modal = document.getElementById('welcomeModal');
-    if (!modal) return;
-    // Si le modal est déjà affiché et ouvert, ne surtout pas réinitialiser la page en cours !
-    if (modal.style.display === 'flex') {
-      return;
-    }
+    if (new URLSearchParams(window.location.search).get('view') === 'about') return;
+    if (new URLSearchParams(window.location.search).get('view') === 'welcome') return;
+
     const seen = localStorage.getItem(WELCOME_MODAL_SEEN_KEY);
     if (force || !seen || seen !== 'true') {
+      // Fenêtre flottante indépendante (comme À propos) quand Tauri est actif
+      if (window.webkit?.messageHandlers?.openWelcomeWindow) {
+        isWelcomeDismissed = true;
+        window.webkit.messageHandlers.openWelcomeWindow.postMessage(true);
+        return;
+      }
+      const modal = document.getElementById('welcomeModal');
+      if (!modal || modal.style.display === 'flex') return;
       goToWelcomePage(1);
       modal.style.display = 'flex';
     }
   } catch (e) { }
 }
 
-async function closeWelcomeModal() {
+async function closeWelcomeModal(startWalkthrough = false) {
   isWelcomeDismissed = true;
-  const modal = document.getElementById('welcomeModal');
-  if (modal) {
-    modal.style.display = 'none';
-  }
   try {
     localStorage.setItem(WELCOME_MODAL_SEEN_KEY, 'true');
   } catch (e) { }
   try {
     await fetch('/api/app/welcome-dismiss', { method: 'POST' });
   } catch (e) { }
+
+  if (new URLSearchParams(window.location.search).get('view') === 'welcome' && window.webkit?.messageHandlers?.closeWelcomeWindow) {
+    window.webkit.messageHandlers.closeWelcomeWindow.postMessage({ startWalkthrough: !!startWalkthrough });
+    return;
+  }
+
+  const modal = document.getElementById('welcomeModal');
+  if (modal) {
+    modal.style.display = 'none';
+  }
+  if (startWalkthrough) {
+    setTimeout(() => startInteractiveWalkthrough(), 180);
+  }
 }
 window.closeWelcomeModal = closeWelcomeModal;
 
+window.onWelcomeWindowClosed = function (shouldStartWalkthrough) {
+  isWelcomeDismissed = true;
+  if (typeof refreshAllData === 'function') {
+    refreshAllData();
+  }
+  if (shouldStartWalkthrough) {
+    setTimeout(() => startInteractiveWalkthrough(), 240);
+  }
+};
+
+// Bootstrap fenêtre flottante indépendante ?view=welcome
+if (new URLSearchParams(window.location.search).get('view') === 'welcome') {
+  document.body.classList.add('welcome-standalone-window');
+  const welcomeModalEl = document.getElementById('welcomeModal');
+  if (welcomeModalEl) {
+    document.body.appendChild(welcomeModalEl);
+    welcomeModalEl.style.display = 'flex';
+    setTimeout(() => goToWelcomePage(1), 20);
+  }
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeWelcomeModal(false);
+  });
+  document.addEventListener('mousedown', (e) => {
+    if (e.button !== 0) return;
+    if (e.target.closest('button, a, input, select, textarea, [role="button"]')) return;
+    if (window.webkit?.messageHandlers?.startWelcomeDrag) {
+      window.webkit.messageHandlers.startWelcomeDrag.postMessage(true);
+    }
+  });
+}
+
 let welcomeDomainCheckTimer = null;
 let welcomeDomainReady = false;
+let welcomeAlreadyClaimedSubdomain = null;
 
 function goToWelcomePage(pageNumber) {
   const p1 = document.getElementById('welcomePage1');
   const p2 = document.getElementById('welcomePage2');
   const p3 = document.getElementById('welcomePage3');
   const stepBadge = document.getElementById('welcomeStepBadge');
-  const headerTitle = document.getElementById('welcomeHeaderTitle');
+  const n1 = document.getElementById('welcomeStepNode1');
+  const n2 = document.getElementById('welcomeStepNode2');
+  const n3 = document.getElementById('welcomeStepNode3');
+  const r1 = document.getElementById('welcomeRail1');
+  const r2 = document.getElementById('welcomeRail2');
 
   if (p1) p1.style.display = 'none';
   if (p2) p2.style.display = 'none';
   if (p3) p3.style.display = 'none';
-  if (headerTitle) headerTitle.textContent = 'Cubirium';
+
+  [n1, n2, n3].forEach((n, idx) => {
+    if (!n) return;
+    const step = idx + 1;
+    n.classList.toggle('active', step === pageNumber);
+    n.classList.toggle('done', step < pageNumber);
+  });
+  if (r1) r1.classList.toggle('filled', pageNumber >= 2);
+  if (r2) r2.classList.toggle('filled', pageNumber >= 3);
 
   if (pageNumber === 2) {
     if (p2) p2.style.display = 'flex';
@@ -10443,10 +10501,16 @@ function goToWelcomePage(pageNumber) {
 }
 window.goToWelcomePage = goToWelcomePage;
 
+function setWelcomeConfirmButtonsDisabled(disabled) {
+  const confirmBtn = document.getElementById('btnConfirmWelcome');
+  const tourBtn = document.getElementById('btnConfirmWelcomeTour');
+  if (confirmBtn) confirmBtn.disabled = disabled;
+  if (tourBtn) tourBtn.disabled = disabled;
+}
+
 async function initWelcomeDomainStep() {
   const input = document.getElementById('welcomeDomainInput');
   const statusEl = document.getElementById('welcomeDomainStatus');
-  const confirmBtn = document.getElementById('btnConfirmWelcome');
   if (!input) return;
 
   if (input.value && input.value.trim().length >= 3) {
@@ -10455,7 +10519,7 @@ async function initWelcomeDomainStep() {
   }
 
   welcomeDomainReady = false;
-  if (confirmBtn) confirmBtn.disabled = true;
+  setWelcomeConfirmButtonsDisabled(true);
   setDomainStatusEl(statusEl, 'checking', 'Génération d\'une adresse unique...');
 
   try {
@@ -10463,7 +10527,10 @@ async function initWelcomeDomainStep() {
     const statusData = statusRes.ok ? await statusRes.json() : null;
     if (statusData && statusData.claimed && statusData.subdomain) {
       input.value = statusData.subdomain;
-      onWelcomeDomainInput(statusData.subdomain);
+      welcomeAlreadyClaimedSubdomain = statusData.subdomain.toLowerCase();
+      welcomeDomainReady = true;
+      setDomainStatusEl(statusEl, 'ok', `${statusData.fullDomain} est déjà réservée pour votre PC`);
+      setWelcomeConfirmButtonsDisabled(false);
       return;
     }
     await generateWelcomeDomain();
@@ -10475,11 +10542,10 @@ async function initWelcomeDomainStep() {
 async function generateWelcomeDomain() {
   const input = document.getElementById('welcomeDomainInput');
   const statusEl = document.getElementById('welcomeDomainStatus');
-  const confirmBtn = document.getElementById('btnConfirmWelcome');
   const genBtn = document.getElementById('btnWelcomeGenerateDomain');
 
   welcomeDomainReady = false;
-  if (confirmBtn) confirmBtn.disabled = true;
+  setWelcomeConfirmButtonsDisabled(true);
   if (genBtn) genBtn.disabled = true;
   setDomainStatusEl(statusEl, 'checking', 'Génération d\'une adresse unique...');
 
@@ -10503,14 +10569,13 @@ window.generateWelcomeDomain = generateWelcomeDomain;
 function onWelcomeDomainInput(rawValue) {
   const input = document.getElementById('welcomeDomainInput');
   const statusEl = document.getElementById('welcomeDomainStatus');
-  const confirmBtn = document.getElementById('btnConfirmWelcome');
   const cleaned = String(rawValue || '').toLowerCase().replace(/[^a-z0-9-]/g, '');
   if (input && input.value !== cleaned) {
     input.value = cleaned;
   }
 
   welcomeDomainReady = false;
-  if (confirmBtn) confirmBtn.disabled = true;
+  setWelcomeConfirmButtonsDisabled(true);
   if (welcomeDomainCheckTimer) clearTimeout(welcomeDomainCheckTimer);
 
   if (!cleaned || cleaned.length < 3) {
@@ -10527,33 +10592,35 @@ function onWelcomeDomainInput(rawValue) {
       if (res.ok && data.valid && data.available) {
         welcomeDomainReady = true;
         setDomainStatusEl(statusEl, 'ok', `${data.fullDomain} est disponible`);
-        if (confirmBtn) confirmBtn.disabled = false;
+        setWelcomeConfirmButtonsDisabled(false);
       } else {
         welcomeDomainReady = false;
         setDomainStatusEl(statusEl, 'error', data.reason || data.error || 'Cette adresse est déjà utilisée.');
-        if (confirmBtn) confirmBtn.disabled = true;
+        setWelcomeConfirmButtonsDisabled(true);
       }
     } catch (_) {
       welcomeDomainReady = false;
       setDomainStatusEl(statusEl, 'error', 'Impossible de vérifier la disponibilité.');
-      if (confirmBtn) confirmBtn.disabled = true;
+      setWelcomeConfirmButtonsDisabled(true);
     }
   }, 250);
 }
 window.onWelcomeDomainInput = onWelcomeDomainInput;
 
-async function confirmWelcomeDomainAndClose() {
+async function confirmWelcomeDomainAndClose(startWalkthrough = false) {
   const input = document.getElementById('welcomeDomainInput');
   const statusEl = document.getElementById('welcomeDomainStatus');
   const confirmBtn = document.getElementById('btnConfirmWelcome');
   const sub = input ? input.value.trim().toLowerCase() : '';
   if (!sub || !welcomeDomainReady) return;
 
-  if (confirmBtn) {
-    confirmBtn.disabled = true;
-    confirmBtn.textContent = 'Réservation en cours...';
-  }
+  setWelcomeConfirmButtonsDisabled(true);
+  if (confirmBtn) confirmBtn.textContent = 'Validation...';
   try {
+    if (welcomeAlreadyClaimedSubdomain && sub === welcomeAlreadyClaimedSubdomain) {
+      await closeWelcomeModal(startWalkthrough);
+      return;
+    }
     const res = await fetch('/api/domain/claim', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -10563,22 +10630,196 @@ async function confirmWelcomeDomainAndClose() {
     if (res.ok && data.success) {
       if (settingsCustomDomainPrefix) settingsCustomDomainPrefix.value = data.subdomain;
       tunnelAddress = data.fullDomain;
-      updateTerminalHeader();
-      showToast(`Votre adresse est réservée : ${data.fullDomain}`, 'success');
-      await closeWelcomeModal();
+      if (typeof updateTerminalHeader === 'function') updateTerminalHeader();
+      await closeWelcomeModal(startWalkthrough);
     } else {
       welcomeDomainReady = false;
       setDomainStatusEl(statusEl, 'error', data.error || 'Cette adresse vient d\'être prise. Choisissez-en une autre.');
-      if (confirmBtn) confirmBtn.disabled = true;
+      setWelcomeConfirmButtonsDisabled(true);
     }
   } catch (_) {
     setDomainStatusEl(statusEl, 'error', 'Erreur réseau lors de la réservation de votre adresse.');
-    if (confirmBtn) confirmBtn.disabled = false;
+    setWelcomeConfirmButtonsDisabled(false);
   } finally {
-    if (confirmBtn) confirmBtn.textContent = 'Accéder à l\'application';
+    if (confirmBtn) confirmBtn.textContent = 'Accéder à l\'app';
   }
 }
 window.confirmWelcomeDomainAndClose = confirmWelcomeDomainAndClose;
+
+// ==========================================================================
+// Walkthrough interactif Spotlight (optionnel)
+// ==========================================================================
+const WALKTHROUGH_STEPS = [
+  {
+    selector: '#btnOpenCreateModal',
+    kicker: 'ÉTAPE 1 · CRÉATION',
+    title: 'Créer ou importer un monde',
+    desc: 'Lancez un serveur Vanilla, Crossplay (Java + Bedrock) ou Moddé (Fabric, Forge, NeoForge). Vous pouvez aussi glisser-déposer une sauvegarde .zip ou un modpack .mrpack.',
+    tip: 'Astuce : Cubirium filtre automatiquement les mods client-only qui feraient planter le serveur.',
+    icon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>'
+  },
+  {
+    selector: '#worldsList',
+    kicker: 'ÉTAPE 2 · VOS MONDES',
+    title: 'Gérer vos serveurs en un clic',
+    desc: 'Chaque carte regroupe le lancement, le temps de jeu cumulé, la gestion des joueurs, les propriétés (server.properties), la migration de version et l\'export ZIP.',
+    tip: 'Astuce : faites un clic droit sur une carte pour accéder rapidement à toutes les actions.',
+    icon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path></svg>'
+  },
+  {
+    selector: '.terminal-header',
+    kicker: 'ÉTAPE 3 · CONNEXION & TUNNEL',
+    title: 'Votre adresse publique dédiée',
+    desc: 'Dès qu\'un monde est lancé, votre adresse .cubirium.fr s\'affiche ici. Cliquez dessus pour la copier et l\'envoyer à vos amis : aucun port à ouvrir sur votre box.',
+    tip: 'Astuce : vous pouvez démarrer ou arrêter le serveur actif directement depuis cette barre.',
+    icon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>'
+  },
+  {
+    selector: '#terminalOutput',
+    kicker: 'ÉTAPE 4 · CONSOLE TEMPS RÉEL',
+    title: 'Suivre le serveur & envoyer des commandes',
+    desc: 'Observez le démarrage, les connexions et l\'activité du monde en direct. La barre de commande en bas propose l\'auto-complétion (/tp, /gamemode, /give, /op...).',
+    tip: 'Astuce : les messages répétitifs de sauvegarde automatique sont masqués pour garder une console lisible.',
+    icon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line></svg>'
+  },
+  {
+    selector: '#btnOpenAppSettings',
+    kicker: 'ÉTAPE 5 · PARAMÈTRES',
+    title: 'Domaine, exports & diagnostic',
+    desc: 'Modifiez votre sous-domaine cubirium.fr, choisissez votre dossier de sauvegardes ZIP, relancez le benchmark matériel ou ouvrez « À propos » depuis les réglages.',
+    tip: 'Vous êtes prêt : sélectionnez ou créez votre premier monde pour jouer !',
+    icon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>'
+  }
+];
+
+let wtActive = false;
+let wtStepIndex = 0;
+
+function startInteractiveWalkthrough() {
+  const overlay = document.getElementById('cubiriumWalkthroughOverlay');
+  if (!overlay) return;
+  wtActive = true;
+  wtStepIndex = 0;
+  overlay.style.display = 'block';
+  renderWalkthroughStep();
+  window.addEventListener('resize', renderWalkthroughStep);
+  document.addEventListener('keydown', onWalkthroughKeydown);
+}
+window.startInteractiveWalkthrough = startInteractiveWalkthrough;
+
+function onWalkthroughKeydown(e) {
+  if (!wtActive) return;
+  if (e.key === 'Escape') endInteractiveWalkthrough(false);
+  else if (e.key === 'ArrowRight' || e.key === 'Enter') nextWalkthroughStep();
+  else if (e.key === 'ArrowLeft') prevWalkthroughStep();
+}
+
+function nextWalkthroughStep() {
+  if (!wtActive) return;
+  if (wtStepIndex + 1 >= WALKTHROUGH_STEPS.length) {
+    endInteractiveWalkthrough(true);
+  } else {
+    wtStepIndex += 1;
+    renderWalkthroughStep();
+  }
+}
+window.nextWalkthroughStep = nextWalkthroughStep;
+
+function prevWalkthroughStep() {
+  if (!wtActive || wtStepIndex <= 0) return;
+  wtStepIndex -= 1;
+  renderWalkthroughStep();
+}
+window.prevWalkthroughStep = prevWalkthroughStep;
+
+function endInteractiveWalkthrough(completed) {
+  wtActive = false;
+  const overlay = document.getElementById('cubiriumWalkthroughOverlay');
+  if (overlay) overlay.style.display = 'none';
+  window.removeEventListener('resize', renderWalkthroughStep);
+  document.removeEventListener('keydown', onWalkthroughKeydown);
+  if (completed && typeof showToast === 'function') {
+    showToast('Visite guidée terminée — bon jeu sur Cubirium !', 'success');
+  }
+}
+window.endInteractiveWalkthrough = endInteractiveWalkthrough;
+
+function renderWalkthroughStep() {
+  if (!wtActive) return;
+  const step = WALKTHROUGH_STEPS[wtStepIndex];
+  const cutout = document.getElementById('wtCutoutRect');
+  const ring = document.getElementById('wtSpotlightRing');
+  const coach = document.getElementById('wtCoachmark');
+  if (!step || !cutout || !ring || !coach) return;
+
+  const iconEl = document.getElementById('wtStepIcon');
+  const kickerEl = document.getElementById('wtStepKicker');
+  const titleEl = document.getElementById('wtStepTitle');
+  const descEl = document.getElementById('wtStepDesc');
+  const tipEl = document.getElementById('wtStepTip');
+  const counterEl = document.getElementById('wtStepCounter');
+  const barEl = document.getElementById('wtProgressBar');
+  const prevBtn = document.getElementById('wtBtnPrev');
+  const nextBtn = document.getElementById('wtBtnNext');
+
+  if (iconEl) iconEl.innerHTML = step.icon;
+  if (kickerEl) kickerEl.textContent = step.kicker;
+  if (titleEl) titleEl.textContent = step.title;
+  if (descEl) descEl.textContent = step.desc;
+  if (tipEl) tipEl.textContent = step.tip;
+  if (counterEl) counterEl.textContent = `${wtStepIndex + 1} / ${WALKTHROUGH_STEPS.length}`;
+  if (barEl) barEl.style.width = `${Math.round(((wtStepIndex + 1) / WALKTHROUGH_STEPS.length) * 100)}%`;
+  if (prevBtn) prevBtn.style.display = wtStepIndex === 0 ? 'none' : 'inline-flex';
+  if (nextBtn) nextBtn.textContent = wtStepIndex + 1 === WALKTHROUGH_STEPS.length ? 'Terminer' : 'Suivant';
+
+  const target = document.querySelector(step.selector);
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const pad = 8;
+
+  let rect = { left: vw / 2 - 140, top: vh / 2 - 60, width: 280, height: 120 };
+  if (target) {
+    const r = target.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0) {
+      rect = {
+        left: Math.max(8, r.left - pad),
+        top: Math.max(8, r.top - pad),
+        width: Math.min(vw - 16, r.width + pad * 2),
+        height: Math.min(vh - 16, r.height + pad * 2)
+      };
+    }
+  }
+
+  cutout.setAttribute('x', String(rect.left));
+  cutout.setAttribute('y', String(rect.top));
+  cutout.setAttribute('width', String(rect.width));
+  cutout.setAttribute('height', String(rect.height));
+
+  ring.style.left = `${rect.left}px`;
+  ring.style.top = `${rect.top}px`;
+  ring.style.width = `${rect.width}px`;
+  ring.style.height = `${rect.height}px`;
+
+  // Position coachmark smartly beside the highlighted zone without clipping
+  const cw = coach.offsetWidth || 360;
+  const ch = coach.offsetHeight || 220;
+  let cx = rect.left + rect.width + 18;
+  let cy = rect.top;
+
+  if (cx + cw > vw - 16) {
+    cx = rect.left - cw - 18;
+  }
+  if (cx < 16) {
+    cx = Math.max(16, Math.min(vw - cw - 16, rect.left + (rect.width - cw) / 2));
+    cy = rect.top + rect.height + 18;
+    if (cy + ch > vh - 16) {
+      cy = Math.max(16, rect.top - ch - 18);
+    }
+  }
+  cy = Math.max(16, Math.min(vh - ch - 16, cy));
+  coach.style.left = `${Math.round(cx)}px`;
+  coach.style.top = `${Math.round(cy)}px`;
+}
 
 function renderBenchmarkCards(prefix, data) {
   // RAM
@@ -10844,6 +11085,13 @@ function dismissSplashLoader() {
 
 // Initialisation
 window.addEventListener('DOMContentLoaded', async () => {
+  const standaloneView = new URLSearchParams(window.location.search).get('view');
+  if (standaloneView === 'about' || standaloneView === 'welcome') {
+    const splash = document.getElementById('appSplashLoader');
+    if (splash) splash.style.display = 'none';
+    return;
+  }
+
   initSplashLoader();
 
   // Ne pas fermer le panneau de bienvenue par clic extérieur tant que l'adresse unique n'est pas configurée
