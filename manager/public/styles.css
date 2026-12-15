@@ -4051,6 +4051,7 @@ select option {
 
 .players-tabs {
   display: flex;
+  flex-shrink: 0;
   overflow-x: auto;
   border-bottom: 1px solid var(--border-color);
   background: rgba(0, 0, 0, 0.25);
@@ -10021,6 +10022,22 @@ body.has-floating-focus .floating-window-backdrop {
 
 
 /* --- Panes Paramètres (réutilise .players-tabs / .players-tab) --- */
+#appSettingsModal .modal-card-large {
+  width: 720px;
+  max-width: 92vw;
+  height: 78vh;
+  max-height: 760px;
+  display: flex;
+  flex-direction: column;
+}
+
+#appSettingsModal .settings-tabbed-content {
+  flex: 1;
+  min-height: 0;
+  max-height: none !important;
+  overflow-y: auto;
+}
+
 .settings-tab-pane {
   display: none;
 }
