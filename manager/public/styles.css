@@ -9485,14 +9485,15 @@ body.welcome-standalone-window .welcome-stage-card {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  opacity: 0.92;
+  opacity: 1;
   transform: scale(1.02);
+  filter: brightness(1.26) contrast(1.06) saturate(1.16);
 }
 
 .welcome-bg-overlay {
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, rgba(8, 12, 22, 0.22) 0%, rgba(8, 12, 22, 0.36) 58%, rgba(8, 12, 22, 0.62) 100%);
+  background: linear-gradient(180deg, rgba(6, 9, 16, 0.08) 0%, rgba(6, 9, 16, 0.16) 65%, rgba(6, 9, 16, 0.44) 100%);
 }
 
 /* Halo tricolore bleu-blanc-rouge en haut, fondu continu comme sur le hero de cubirium.fr */
