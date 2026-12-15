@@ -1676,7 +1676,7 @@ body.welcome-standalone-window .app-titlebar {
 
 .btn-secondary:hover:not(:disabled):not(.disabled) {
   color: var(--text-main);
-  background: var(--bg-card-hover);
+  background: rgba(255, 255, 255, 0.09);
 }
 
 .btn-danger {
@@ -3706,8 +3706,8 @@ select option {
 
 .btn-card-action:hover:not(:disabled):not(.disabled) {
   color: var(--text-main);
-  background: var(--bg-card-hover);
-  border-color: var(--text-muted);
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(255, 255, 255, 0.24);
 }
 
 .btn-card-delete:hover:not(:disabled):not(.disabled) {
