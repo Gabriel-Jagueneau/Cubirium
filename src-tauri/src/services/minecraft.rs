@@ -475,6 +475,114 @@ impl MinecraftService {
             .sum()
     }
 
+    fn count_mca_files(dir: &Path) -> usize {
+        if !dir.exists() {
+            return 0;
+        }
+        WalkDir::new(dir)
+            .max_depth(3)
+            .into_iter()
+            .flatten()
+            .filter(|e| {
+                e.file_type().is_file()
+                    && e.path()
+                        .extension()
+                        .map(|x| x.eq_ignore_ascii_case("mca"))
+                        .unwrap_or(false)
+            })
+            .count()
+    }
+
+    /// Résout les informations d'une dimension en supportant à la fois :
+    /// - l'ancien format Minecraft / Paper (`world/region`, `world/DIM-1`, `world_nether`, `world/DIM1`, `world_the_end`)
+    /// - le format Minecraft 26.x (`world/dimensions/minecraft/{overworld,the_nether,the_end}`)
+    fn inspect_dimension(
+        world_path: &Path,
+        level_name: &str,
+        dim_id: &str,
+    ) -> (bool, u64, usize, String) {
+        let data_dir = world_path.join(level_name);
+        let modern_base = data_dir.join("dimensions").join("minecraft");
+
+        let (modern_dir, classic_dirs): (PathBuf, Vec<PathBuf>) = match dim_id {
+            "overworld" => (
+                modern_base.join("overworld"),
+                vec![data_dir.join("region"), data_dir.join("entities"), data_dir.join("poi")],
+            ),
+            "nether" => (
+                modern_base.join("the_nether"),
+                vec![
+                    data_dir.join("DIM-1"),
+                    world_path.join(format!("{}_nether", level_name)),
+                    world_path.join("world_nether"),
+                ],
+            ),
+            "the_end" => (
+                modern_base.join("the_end"),
+                vec![
+                    data_dir.join("DIM1"),
+                    world_path.join(format!("{}_the_end", level_name)),
+                    world_path.join("world_the_end"),
+                ],
+            ),
+            _ => return (false, 0, 0, String::new()),
+        };
+
+        // 1. Format moderne Minecraft 26.x (`world/dimensions/minecraft/<dim>`)
+        if modern_dir.exists() {
+            let region_dir = modern_dir.join("region");
+            let mca_count = Self::count_mca_files(&region_dir);
+            let bytes = Self::dir_size_bytes(&modern_dir);
+            let is_loaded = mca_count > 0 || Self::dir_size_bytes(&region_dir) > 0;
+            let rel = modern_dir
+                .strip_prefix(world_path)
+                .unwrap_or(&modern_dir)
+                .to_string_lossy()
+                .to_string();
+            return (is_loaded, if is_loaded { bytes } else { 0 }, mca_count, rel);
+        }
+
+        // 2. Format classique (≤ 1.21.x / Paper / Spigot / Forge / NeoForge)
+        if dim_id == "overworld" {
+            let region_dir = &classic_dirs[0];
+            let mca_count = Self::count_mca_files(region_dir);
+            let bytes: u64 = classic_dirs.iter().map(|p| Self::dir_size_bytes(p)).sum();
+            let is_loaded = region_dir.exists() && (mca_count > 0 || bytes > 0);
+            let rel = format!("{}/region", level_name);
+            return (is_loaded, if is_loaded { bytes } else { 0 }, mca_count, rel);
+        }
+
+        for cand in &classic_dirs {
+            if cand.exists() {
+                let region_sub = if cand.join("region").exists() {
+                    cand.join("region")
+                } else if cand.join("DIM-1").join("region").exists() {
+                    cand.join("DIM-1").join("region")
+                } else if cand.join("DIM1").join("region").exists() {
+                    cand.join("DIM1").join("region")
+                } else {
+                    cand.clone()
+                };
+                let mca_count = Self::count_mca_files(&region_sub);
+                let bytes = Self::dir_size_bytes(cand);
+                let is_loaded = mca_count > 0 || bytes > 4096;
+                let rel = cand
+                    .strip_prefix(world_path)
+                    .unwrap_or(cand)
+                    .to_string_lossy()
+                    .to_string();
+                return (is_loaded, if is_loaded { bytes } else { 0 }, mca_count, rel);
+            }
+        }
+
+        let fallback = match dim_id {
+            "nether" => format!("{}/DIM-1", level_name),
+            "the_end" => format!("{}/DIM1", level_name),
+            _ => format!("{}/region", level_name),
+        };
+        (false, 0, 0, fallback)
+    }
+
     fn format_bytes(bytes: u64) -> String {
         let base: f64 = if cfg!(target_os = "macos") { 1000.0 } else { 1024.0 };
         let kb = base;
@@ -667,40 +775,40 @@ impl MinecraftService {
             };
             let total_runtime = base_runtime + elapsed;
 
-            let data_dir = path.join(&level_name);
-            let overworld_dir = data_dir.join("region");
-            let nether_dir = if data_dir.join("DIM-1").exists() {
-                data_dir.join("DIM-1")
-            } else {
-                path.join(format!("{}_nether", level_name))
-            };
-            let end_dir = if data_dir.join("DIM1").exists() {
-                data_dir.join("DIM1")
-            } else {
-                path.join(format!("{}_the_end", level_name))
-            };
+            let (ow_loaded, ow_bytes, ow_regions, ow_folder) =
+                Self::inspect_dimension(&path, &level_name, "overworld");
+            let (ne_loaded, ne_bytes, ne_regions, ne_folder) =
+                Self::inspect_dimension(&path, &level_name, "nether");
+            let (en_loaded, en_bytes, en_regions, en_folder) =
+                Self::inspect_dimension(&path, &level_name, "the_end");
 
             let dimensions = json!([
                 {
                     "id": "overworld",
-                    "name": "Overworld (Surface)",
-                    "folder": format!("{}/region", level_name),
-                    "size": Self::format_bytes(Self::dir_size_bytes(&overworld_dir)),
-                    "isLoaded": overworld_dir.exists(),
+                    "name": "Overworld",
+                    "folder": ow_folder,
+                    "size": Self::format_bytes(ow_bytes),
+                    "sizeBytes": ow_bytes,
+                    "regionCount": ow_regions,
+                    "isLoaded": ow_loaded,
                 },
                 {
                     "id": "nether",
-                    "name": "Le Nether",
-                    "folder": nether_dir.strip_prefix(&path).unwrap_or(&nether_dir).to_string_lossy(),
-                    "size": Self::format_bytes(Self::dir_size_bytes(&nether_dir)),
-                    "isLoaded": nether_dir.exists(),
+                    "name": "Nether",
+                    "folder": ne_folder,
+                    "size": Self::format_bytes(ne_bytes),
+                    "sizeBytes": ne_bytes,
+                    "regionCount": ne_regions,
+                    "isLoaded": ne_loaded,
                 },
                 {
                     "id": "the_end",
                     "name": "L'End",
-                    "folder": end_dir.strip_prefix(&path).unwrap_or(&end_dir).to_string_lossy(),
-                    "size": Self::format_bytes(Self::dir_size_bytes(&end_dir)),
-                    "isLoaded": end_dir.exists(),
+                    "folder": en_folder,
+                    "size": Self::format_bytes(en_bytes),
+                    "sizeBytes": en_bytes,
+                    "regionCount": en_regions,
+                    "isLoaded": en_loaded,
                 }
             ]);
 
@@ -1947,22 +2055,31 @@ impl MinecraftService {
         let props = self.read_world_properties_map(&wp);
         let level_name = props.get("level-name").cloned().unwrap_or_else(|| "world".into());
         let data_dir = wp.join(&level_name);
+        let modern_base = data_dir.join("dimensions").join("minecraft");
 
         match dimension_id {
             "overworld" => {
+                // Format classique (≤ 1.21.x)
                 for sub in ["region", "entities", "poi"] {
                     let _ = fs::remove_dir_all(data_dir.join(sub));
+                }
+                // Format moderne Minecraft 26.x
+                let modern_ow = modern_base.join("overworld");
+                for sub in ["region", "entities", "poi"] {
+                    let _ = fs::remove_dir_all(modern_ow.join(sub));
                 }
             }
             "nether" => {
                 let _ = fs::remove_dir_all(data_dir.join("DIM-1"));
                 let _ = fs::remove_dir_all(wp.join(format!("{}_nether", level_name)));
                 let _ = fs::remove_dir_all(wp.join("world_nether"));
+                let _ = fs::remove_dir_all(modern_base.join("the_nether"));
             }
             "the_end" => {
                 let _ = fs::remove_dir_all(data_dir.join("DIM1"));
                 let _ = fs::remove_dir_all(wp.join(format!("{}_the_end", level_name)));
                 let _ = fs::remove_dir_all(wp.join("world_the_end"));
+                let _ = fs::remove_dir_all(modern_base.join("the_end"));
             }
             _ => return Err(format!("Dimension inconnue: {}", dimension_id)),
         }

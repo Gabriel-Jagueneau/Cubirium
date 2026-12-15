@@ -164,6 +164,12 @@ function showToast(msg, type = 'info', options = {}) {
     }
   }
 
+  const slot = document.createElement('div');
+  slot.className = 'toast-slot';
+
+  const slotInner = document.createElement('div');
+  slotInner.className = 'toast-slot-inner';
+
   const el = document.createElement('div');
   el.className = `toast ${effectiveType}`;
   el.style.setProperty('--toast-duration', `${duration}ms`);
@@ -171,7 +177,7 @@ function showToast(msg, type = 'info', options = {}) {
   const actionHtml = isUndo
     ? `<button type="button" class="toast-undo-btn">${escapeHtml(options.undoLabel || 'Annuler')}</button>`
     : `<button type="button" class="toast-close-btn" aria-label="Fermer la notification" title="Fermer">
-         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
            <line x1="18" y1="6" x2="6" y2="18"></line>
            <line x1="6" y1="6" x2="18" y2="18"></line>
          </svg>
@@ -188,16 +194,18 @@ function showToast(msg, type = 'info', options = {}) {
     </div>
   `;
 
+  slotInner.appendChild(el);
+  slot.appendChild(slotInner);
+
   let settled = false;
   let timer = null;
 
   const removeFromDom = () => {
     const idx = activeToasts.indexOf(entry);
     if (idx !== -1) activeToasts.splice(idx, 1);
-    el.classList.remove('show');
-    el.classList.add('hiding');
+    slot.classList.remove('is-open');
     setTimeout(() => {
-      if (el.parentNode) el.parentNode.removeChild(el);
+      if (slot.parentNode) slot.parentNode.removeChild(slot);
     }, 260);
   };
 
@@ -218,7 +226,7 @@ function showToast(msg, type = 'info', options = {}) {
     }
   };
 
-  const entry = { el, isUndo, dismiss, commitNow };
+  const entry = { el: slot, isUndo, dismiss, commitNow };
   activeToasts.push(entry);
 
   if (isUndo) {
@@ -239,9 +247,11 @@ function showToast(msg, type = 'info', options = {}) {
     }
   }
 
-  toastContainer.appendChild(el);
+  toastContainer.appendChild(slot);
   requestAnimationFrame(() => {
-    el.classList.add('show');
+    requestAnimationFrame(() => {
+      slot.classList.add('is-open');
+    });
   });
 
   timer = setTimeout(() => {
@@ -9377,153 +9387,116 @@ fetch('/api/worlds/export-destination')
   .then(d => { if (d.defaultDestDir) defaultExportDestDir = d.defaultDestDir; })
   .catch(() => { });
 
+const pendingResetDimensions = new Set(); // "worldId::dimensionId"
+
 function renderManageDimensions(worldId) {
   const container = document.getElementById('manageDimensionsList');
   if (!container) return;
 
-  const world = worldsListCache.find(w => w.id === worldId);
-  // Ne garder QUE Overworld, Nether, End s'ils sont chargés et créés
-  const dims = (world && Array.isArray(world.dimensions))
-    ? world.dimensions.filter(d => ['overworld', 'nether', 'the_end'].includes(d.id) && d.isLoaded)
-    : [];
+  const world = worldsListCache.find(w => w.id === worldId) || worldsListRawCache.find(w => w.id === worldId);
+  const rawDims = (world && Array.isArray(world.dimensions)) ? world.dimensions : [];
+  const defaults = [
+    { id: 'overworld', name: 'Overworld', folder: 'world/region', size: '0 o', regionCount: 0, isLoaded: false },
+    { id: 'nether', name: 'Nether', folder: 'world/DIM-1', size: '0 o', regionCount: 0, isLoaded: false },
+    { id: 'the_end', name: "L'End", folder: 'world/DIM1', size: '0 o', regionCount: 0, isLoaded: false }
+  ];
 
-  if (dims.length === 0) {
-    container.innerHTML = `
-      <div style="color: var(--text-dim); font-size: 0.82rem; padding: 12px 14px; background: rgba(0, 0, 0, 0.2); border-radius: 8px; border: 1px dashed rgba(255, 255, 255, 0.1);">
-        Aucune dimension générée ou explorée pour ce monde pour l'instant (le serveur n'a pas encore créé de région).
-      </div>
-    `;
-    return;
-  }
+  const dimIcons = {
+    overworld: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>`,
+    nether: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"></path></svg>`,
+    the_end: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"></path><circle cx="12" cy="12" r="3"></circle></svg>`
+  };
 
-  container.innerHTML = dims.map(d => `
-    <div class="dimension-card" id="dim-card-${d.id}">
-      <div class="dimension-main-row">
-        <div class="dimension-info">
-          <div class="dimension-name-wrap">
-            <span class="dimension-name">${escapeHtml(d.name)}</span>
-            <span class="dimension-badge-loaded">Généré (<span class="dimension-size-text">${escapeHtml(d.size || '0 Mo')}</span>)</span>
+  const dims = defaults.map(def => {
+    const found = rawDims.find(d => d.id === def.id);
+    return found ? { ...def, ...found } : def;
+  });
+
+  container.innerHTML = `<div class="dims-grid">${dims.map(d => {
+    const pendingKey = `${worldId}::${d.id}`;
+    const isPending = pendingResetDimensions.has(pendingKey);
+    const isLoaded = !!d.isLoaded && !isPending;
+    const regions = Number(d.regionCount) || 0;
+    const subText = isPending
+      ? 'Réinitialisation en attente...'
+      : isLoaded
+        ? (regions > 0 ? `${regions} région${regions > 1 ? 's' : ''}` : (d.folder || d.id))
+        : 'Non exploré';
+
+    return `
+      <div class="dim-tile dim-tile--${d.id} ${isLoaded ? 'is-loaded' : 'is-empty'} ${isPending ? 'is-pending-reset' : ''}" id="dim-card-${d.id}" title="${escapeHtml(d.folder || d.id)}">
+        <div class="dim-tile-head">
+          <div class="dim-tile-title-row">
+            <span class="dim-tile-icon">${dimIcons[d.id] || ''}</span>
+            <span class="dim-tile-name">${escapeHtml(d.name)}</span>
           </div>
-          <div class="dimension-meta">
-            <span>Dossier: ${escapeHtml(d.folder || d.id)}</span>
-          </div>
+          <span class="dim-tile-status">${isPending ? 'En attente' : (isLoaded ? 'Généré' : 'Vide')}</span>
         </div>
-        <button type="button" class="btn-reset-dim" id="btn-init-reset-${d.id}"
+        <div class="dim-tile-metrics">
+          <span class="dim-tile-size">${isLoaded ? escapeHtml(d.size || '0 o') : '0 o'}</span>
+          <span class="dim-tile-sub">${escapeHtml(subText)}</span>
+        </div>
+        <button type="button" class="dim-tile-btn" id="btn-reset-dim-${d.id}"
+          ${!isLoaded ? 'disabled' : ''}
           data-world-id="${escapeHtml(worldId)}" data-dim-id="${escapeHtml(d.id)}" data-dim-name="${escapeHtml(d.name)}"
-          onclick="promptDimensionReset(this.dataset.worldId, this.dataset.dimId, this.dataset.dimName)">
-          Réinitialiser
+          onclick="executeDimensionReset(this.dataset.worldId, this.dataset.dimId, this.dataset.dimName, this)">
+          ${isPending ? 'En attente...' : 'Réinitialiser'}
         </button>
       </div>
-
-      <!-- Double Approbation Inline -->
-      <div class="dim-confirm-box" id="dim-confirm-${d.id}" style="display: none;">
-        <div class="dim-confirm-warning">
-          <strong>Confirmation requise</strong> : Tous les blocs, bâtiments et structures de <em>${escapeHtml(d.name)}</em> seront définitivement supprimés et régénérés à neuf lors du prochain lancement.
-        </div>
-        <div class="dim-confirm-actions">
-          <button type="button" class="btn-cancel-dim-confirm" onclick="cancelDimensionReset('${d.id}')">Annuler</button>
-          <button type="button" class="btn-execute-dim-reset" id="btn-exec-reset-${d.id}"
-            data-world-id="${escapeHtml(worldId)}" data-dim-id="${escapeHtml(d.id)}" data-dim-name="${escapeHtml(d.name)}"
-            onclick="executeDimensionReset(this.dataset.worldId, this.dataset.dimId, this.dataset.dimName)">
-            Oui, Réinitialiser Définitivement
-          </button>
-        </div>
-      </div>
-    </div>
-  `).join('');
+    `;
+  }).join('')}</div>`;
 }
 
-// 1ère approbation : Ouvre la demande de confirmation
-function promptDimensionReset(worldId, dimensionId, dimName) {
-  if (serverStatus !== 'STOPPED' && (worldId === activeWorld || serverStatus === 'RUNNING')) {
-    showToast('Arrête d\'abord le serveur avant de réinitialiser une dimension.', 'warning');
-    return;
-  }
-  const confirmBox = document.getElementById(`dim-confirm-${dimensionId}`);
-  const initBtn = document.getElementById(`btn-init-reset-${dimensionId}`);
-  if (confirmBox) confirmBox.style.display = 'flex';
-  if (initBtn) initBtn.style.display = 'none';
-}
-window.promptDimensionReset = promptDimensionReset;
-
-// Annulation de la confirmation
-function cancelDimensionReset(dimensionId) {
-  const confirmBox = document.getElementById(`dim-confirm-${dimensionId}`);
-  const initBtn = document.getElementById(`btn-init-reset-${dimensionId}`);
-  if (confirmBox) confirmBox.style.display = 'none';
-  if (initBtn) initBtn.style.display = 'inline-block';
-}
-window.cancelDimensionReset = cancelDimensionReset;
-
-// 2ème approbation : Exécution avec retour visuel immédiat
-async function executeDimensionReset(worldId, dimensionId, dimName) {
+function executeDimensionReset(worldId, dimensionId, dimName, btnEl = null) {
   if (serverStatus !== 'STOPPED' && (worldId === activeWorld || serverStatus === 'RUNNING')) {
     showToast('Arrête d\'abord le serveur.', 'warning');
     return;
   }
 
-  const execBtn = document.getElementById(`btn-exec-reset-${dimensionId}`);
-  const origBtnText = execBtn ? execBtn.textContent : 'Oui, Réinitialiser Définitivement';
-  if (execBtn) {
-    execBtn.disabled = true;
-    execBtn.textContent = 'En attente...';
-  }
+  const pendingKey = `${worldId}::${dimensionId}`;
+  if (pendingResetDimensions.has(pendingKey)) return;
 
-  const statusBox = document.getElementById('dimResetStatusBox');
-  if (statusBox) {
-    statusBox.style.display = 'flex';
-    statusBox.className = 'action-status-box loading';
-    statusBox.innerHTML = `
-      <div class="action-spinner"></div>
-      <span>Réinitialisation de ${escapeHtml(dimName)} programmée...</span>
-    `;
-  }
+  const scheduleReset = () => {
+    pendingResetDimensions.add(pendingKey);
+    if (renamingWorldId === worldId) renderManageDimensions(worldId);
 
-  showToast(`Réinitialisation de ${dimName} (${worldId})`, 'undo', {
-    duration: 8000,
-    onUndo: () => {
-      if (execBtn) {
-        execBtn.disabled = false;
-        execBtn.textContent = origBtnText;
-      }
-      if (statusBox) statusBox.style.display = 'none';
-      showToast(`Réinitialisation de ${dimName} annulée.`, 'info');
-    },
-    onCommit: async () => {
-      if (execBtn) execBtn.textContent = 'Réinitialisation en cours...';
-      try {
-        const res = await fetch('/api/worlds/reset-dimension', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ worldId, dimensionId }),
-          keepalive: true
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Erreur lors de la réinitialisation');
+    const statusBox = document.getElementById('dimResetStatusBox');
+    if (statusBox) statusBox.style.display = 'none';
 
-        if (statusBox) {
-          statusBox.className = 'action-status-box success';
-          statusBox.innerHTML = `
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"></polyline></svg>
-            <span>${escapeHtml(data.message || `${dimName} réinitialisé avec succès !`)}</span>
-          `;
-        }
-        showToast(data.message || `${dimName} réinitialisé avec succès !`, 'success');
-        await fetchWorlds();
-        renderManageDimensions(worldId);
-      } catch (err) {
-        if (statusBox) {
-          statusBox.className = 'action-status-box error';
-          statusBox.innerHTML = `<span>Erreur : ${escapeHtml(err.message)}</span>`;
-        }
-        showToast(err.message, 'error');
-        if (execBtn) {
-          execBtn.disabled = false;
-          execBtn.textContent = 'Oui, Réinitialiser Définitivement';
+    showToast(`Dimension ${dimName} (${worldId}) réinitialisée`, 'undo', {
+      duration: 8000,
+      onUndo: () => {
+        pendingResetDimensions.delete(pendingKey);
+        if (renamingWorldId === worldId) renderManageDimensions(worldId);
+        showToast(`Réinitialisation de ${dimName} annulée.`, 'info');
+      },
+      onCommit: async () => {
+        try {
+          const res = await fetch('/api/worlds/reset-dimension', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ worldId, dimensionId }),
+            keepalive: true
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || 'Erreur lors de la réinitialisation');
+          pendingResetDimensions.delete(pendingKey);
+          await fetchWorlds();
+          if (renamingWorldId === worldId) renderManageDimensions(worldId);
+        } catch (err) {
+          pendingResetDimensions.delete(pendingKey);
+          if (renamingWorldId === worldId) renderManageDimensions(worldId);
+          showToast(err.message, 'error');
         }
       }
-    }
-  });
+    });
+  };
+
+  if (btnEl) {
+    requireDoubleClickConfirm(btnEl, 'Vous êtes sûr ?', scheduleReset);
+  } else {
+    scheduleReset();
+  }
 }
 window.executeDimensionReset = executeDimensionReset;
 
