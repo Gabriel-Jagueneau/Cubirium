@@ -1979,6 +1979,33 @@ body {
 }
 
 /* Modals */
+@keyframes modalBackdropIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes modalCardIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes tabStepIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 .modal-backdrop {
   position: fixed;
   inset: 0;
@@ -1992,6 +2019,7 @@ body {
   padding: 24px 16px;
   overflow-y: auto;
   box-sizing: border-box;
+  animation: modalBackdropIn 0.2s ease;
 }
 
 .modal-card {
@@ -2006,6 +2034,14 @@ body {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  animation: modalCardIn 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+body.welcome-standalone-window .modal-backdrop,
+body.welcome-standalone-window .modal-card,
+body.about-standalone-window .modal-backdrop,
+body.about-standalone-window .modal-card {
+  animation: none !important;
 }
 
 .modal-header {
@@ -10044,6 +10080,17 @@ body.has-floating-focus .floating-window-backdrop {
 
 .settings-tab-pane.active {
   display: block;
+  animation: tabStepIn 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+#migrateStep1,
+#migrateStep2,
+#migrateStep3,
+#createStep1,
+#createStep2,
+#uninstallStep1,
+#uninstallStep2 {
+  animation: tabStepIn 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* --- Stockage & Sauvegardes internes --- */

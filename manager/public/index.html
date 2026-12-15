@@ -1648,7 +1648,7 @@
             </svg></button>
         </div>
         <div class="modal-content manage-world-content">
-          <!-- 1. Renommer -->
+          <!-- 1. Nom du Monde -->
           <div class="manage-section">
             <h4 class="manage-section-title">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -1662,7 +1662,75 @@
             </form>
           </div>
 
-          <!-- 2. Exportation / Sauvegarde compactée -->
+          <!-- 2. Emplacement des Fichiers -->
+          <div class="manage-section" id="managePathSection">
+            <h4 class="manage-section-title">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+              </svg>
+              Emplacement des Fichiers
+            </h4>
+            <div class="export-box">
+              <div class="export-desc" style="min-width: 0;">
+                <strong>Dossier du monde</strong>
+                <p class="path-display" id="manageWorldFullPath" style="margin-top: 2px; word-break: break-all;">/chemin/vers/le/serveur</p>
+              </div>
+              <button type="button" class="btn-primary-small btn-open-finder" id="btnManageOpenFinderFolder"
+                title="Ouvrir dans le gestionnaire de fichiers" style="flex-shrink: 0;">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+                </svg>
+                <span id="btnManageOpenFinderFolderLabel">Ouvrir le dossier</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 3. Version Minecraft & Migration -->
+          <div class="manage-section">
+            <h4 class="manage-section-title">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="23 4 23 10 17 10"></polyline>
+                <polyline points="1 20 1 14 7 14"></polyline>
+                <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+              </svg>
+              Version Minecraft &amp; Migration
+            </h4>
+            <div class="export-box">
+              <div class="export-desc">
+                <strong id="manageWorldVersionDisplay">Version actuelle : -</strong>
+                <p>Changez la version Minecraft de ce monde avec sauvegarde interne préalable.</p>
+              </div>
+              <button type="button" class="btn-secondary" id="btnOpenMigrateVersion"
+                onclick="openMigrateVersionModal()">
+                Migrer de version
+              </button>
+            </div>
+          </div>
+
+          <!-- 4. Contrôle & Réinitialisation des Dimensions -->
+          <div class="manage-section">
+            <h4 class="manage-section-title">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="10"></circle>
+                <line x1="2" y1="12" x2="22" y2="12"></line>
+                <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z">
+                </path>
+              </svg>
+              Contrôle &amp; Réinitialisation des Dimensions
+            </h4>
+            <p class="manage-section-desc">
+              Régénère une dimension spécifique tout en conservant les inventaires des joueurs.
+            </p>
+            <div class="dimensions-list" id="manageDimensionsList">
+              <!-- Injecté en JavaScript : Overworld, Nether, End si créés -->
+              <div class="loading-state">Détection des dimensions chargées...</div>
+            </div>
+
+            <!-- Indicateur en direct pour la réinitialisation de dimension -->
+            <div class="action-status-box" id="dimResetStatusBox"></div>
+          </div>
+
+          <!-- 5. Sauvegarde et Exportation -->
           <div class="manage-section">
             <h4 class="manage-section-title">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -1687,8 +1755,6 @@
               </button>
             </div>
 
-
-
             <!-- Barre de chargement & progression en direct pour l'exportation -->
             <div class="export-progress-container" id="exportProgressContainer" style="display: none;">
               <div class="export-progress-header">
@@ -1709,75 +1775,7 @@
             <div class="action-status-box" id="exportStatusBox"></div>
           </div>
 
-          <!-- 3. Contrôle des Mondes & Réinitialisation des Dimensions -->
-          <div class="manage-section">
-            <h4 class="manage-section-title">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <circle cx="12" cy="12" r="10"></circle>
-                <line x1="2" y1="12" x2="22" y2="12"></line>
-                <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z">
-                </path>
-              </svg>
-              Contrôle & Réinitialisation des Dimensions
-            </h4>
-            <p class="manage-section-desc">
-              Régénère une dimension spécifique tout en conservant les inventaires des joueurs.
-            </p>
-            <div class="dimensions-list" id="manageDimensionsList">
-              <!-- Injecté en JavaScript : Overworld, Nether, End si créés -->
-              <div class="loading-state">Détection des dimensions chargées...</div>
-            </div>
-
-            <!-- Indicateur en direct pour la réinitialisation de dimension -->
-            <div class="action-status-box" id="dimResetStatusBox"></div>
-          </div>
-
-          <!-- 3b. Migration de Version Minecraft -->
-          <div class="manage-section">
-            <h4 class="manage-section-title">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <polyline points="23 4 23 10 17 10"></polyline>
-                <polyline points="1 20 1 14 7 14"></polyline>
-                <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
-              </svg>
-              Version Minecraft &amp; Migration
-            </h4>
-            <div class="export-box">
-              <div class="export-desc">
-                <strong id="manageWorldVersionDisplay">Version actuelle : -</strong>
-                <p>Changez la version Minecraft de ce monde avec sauvegarde interne préalable.</p>
-              </div>
-              <button type="button" class="btn-secondary" id="btnOpenMigrateVersion"
-                onclick="openMigrateVersionModal()">
-                Migrer de version
-              </button>
-            </div>
-          </div>
-
-          <!-- 4. Emplacement des Fichiers -->
-          <div class="manage-section" id="managePathSection">
-            <h4 class="manage-section-title">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
-              </svg>
-              Emplacement des Fichiers
-            </h4>
-            <div class="export-box">
-              <div class="export-desc" style="min-width: 0;">
-                <strong>Dossier du monde</strong>
-                <p class="path-display" id="manageWorldFullPath" style="margin-top: 2px; word-break: break-all;">/chemin/vers/le/serveur</p>
-              </div>
-              <button type="button" class="btn-primary-small btn-open-finder" id="btnManageOpenFinderFolder"
-                title="Ouvrir dans le gestionnaire de fichiers" style="flex-shrink: 0;">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
-                </svg>
-                <span id="btnManageOpenFinderFolderLabel">Ouvrir le dossier</span>
-              </button>
-            </div>
-          </div>
-
-          <!-- 5. Compactage du Monde -->
+          <!-- 6. Compactage du Monde -->
           <div class="manage-section" id="manageCompactSection">
             <h4 class="manage-section-title">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
