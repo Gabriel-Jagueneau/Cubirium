@@ -9756,7 +9756,13 @@ function resetMorphDeleteButton(btn = activeMorphDeleteBtn) {
   const parent = btn.closest('.world-actions, .world-header-actions');
   if (parent) parent.classList.remove('is-delete-confirming');
   const card = btn.closest('.world-card');
-  if (card) card.classList.remove('is-delete-confirming');
+  if (card) {
+    card.classList.remove('is-delete-confirming');
+    card.querySelectorAll('button[data-locked-by-delete="1"]').forEach((b) => {
+      b.disabled = false;
+      delete b.dataset.lockedByDelete;
+    });
+  }
   if (activeMorphDeleteBtn === btn) activeMorphDeleteBtn = null;
 }
 
@@ -9853,7 +9859,15 @@ function openDeleteWorld(worldId, btnEl = null) {
     const parent = targetBtn.closest('.world-actions, .world-header-actions');
     if (parent) parent.classList.add('is-delete-confirming');
     const card = targetBtn.closest('.world-card');
-    if (card) card.classList.add('is-delete-confirming');
+    if (card) {
+      card.classList.add('is-delete-confirming');
+      card.querySelectorAll('button').forEach((b) => {
+        if (b !== targetBtn && !b.disabled) {
+          b.disabled = true;
+          b.dataset.lockedByDelete = '1';
+        }
+      });
+    }
     activeMorphDeleteBtn = targetBtn;
     activeMorphDeleteTimer = setTimeout(() => {
       resetMorphDeleteButton(targetBtn);

@@ -134,6 +134,12 @@ textarea:disabled,
   cursor: not-allowed !important;
 }
 
+button:disabled:hover,
+button.disabled:hover {
+  transform: none !important;
+  filter: none !important;
+}
+
 input[type="text"]:not(:disabled),
 input[type="number"]:not(:disabled),
 input[type="search"]:not(:disabled),
@@ -809,9 +815,9 @@ body.welcome-standalone-window .app-titlebar {
   line-height: 1;
 }
 
-.btn-card-pin:hover,
-.btn-card-collapse:hover,
-.btn-card-ctrl:hover {
+.btn-card-pin:hover:not(:disabled):not(.disabled),
+.btn-card-collapse:hover:not(:disabled):not(.disabled),
+.btn-card-ctrl:hover:not(:disabled):not(.disabled) {
   background: rgba(255, 255, 255, 0.08);
   color: var(--text-main);
   border-color: rgba(255, 255, 255, 0.12);
@@ -978,30 +984,6 @@ body.welcome-standalone-window .app-titlebar {
 .world-card.is-delete-confirming .world-header-actions > :not(.btn-card-delete) {
   opacity: 0.4;
   transition: opacity 0.2s ease;
-}
-
-.world-actions.is-delete-confirming > :not(.btn-card-delete),
-.world-actions.is-delete-confirming > :not(.btn-card-delete) *,
-.world-header-actions.is-delete-confirming > :not(.btn-card-delete),
-.world-header-actions.is-delete-confirming > :not(.btn-card-delete) *,
-.world-card.is-delete-confirming .world-header-actions > :not(.btn-card-delete),
-.world-card.is-delete-confirming .world-header-actions > :not(.btn-card-delete) * {
-  cursor: not-allowed !important;
-}
-
-.world-card.is-delete-confirming button:not(.btn-card-delete):hover,
-.world-card.is-delete-confirming .primary-action-container > button:hover {
-  transform: none !important;
-  filter: none !important;
-  box-shadow: none !important;
-}
-
-.world-card.is-delete-confirming .btn-card-action:hover,
-.world-card.is-delete-confirming .btn-card-pin:hover,
-.world-card.is-delete-confirming .btn-card-collapse:hover {
-  background: transparent !important;
-  color: inherit !important;
-  border-color: var(--border-color) !important;
 }
 
 .world-actions .primary-action-container > button {
@@ -1236,7 +1218,7 @@ body.welcome-standalone-window .app-titlebar {
   transition: all 0.2s ease;
 }
 
-.btn-primary-small:hover {
+.btn-primary-small:hover:not(:disabled):not(.disabled) {
   background: #059669;
   box-shadow: 0 4px 14px rgba(16, 185, 129, 0.45);
 }
@@ -1917,7 +1899,7 @@ body.welcome-standalone-window .app-titlebar {
   box-shadow: 0 2px 10px rgba(239, 68, 68, 0.14);
 }
 
-.btn-corrupted:hover {
+.btn-corrupted:hover:not(:disabled):not(.disabled) {
   background: rgba(239, 68, 68, 0.28);
   border-color: #f87171;
   color: #ffffff;
@@ -8152,7 +8134,7 @@ button.btn-repair:disabled {
   transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
 }
 
-.btn-corrupted-compact:hover {
+.btn-corrupted-compact:hover:not(:disabled):not(.disabled) {
   background: rgba(239, 68, 68, 0.24);
   border-color: rgba(248, 113, 113, 0.55);
   color: #ffffff;
