@@ -137,6 +137,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/app/open-about", post(post_open_about))
         .route("/api/app/close-about", post(post_close_about))
         .route("/api/app/drag-window", post(post_drag_window))
+        .route("/api/app/toggle-maximize", post(post_toggle_maximize))
         .route("/api/app/check-update", get(get_check_update))
         .route("/api/app/update-summary", get(get_update_summary))
         .route("/api/app/apply-update", post(post_apply_update))
@@ -317,12 +318,36 @@ async fn post_drag_window(
     let label = body
         .as_ref()
         .and_then(|b| b.get("label").and_then(|v| v.as_str()))
-        .unwrap_or("welcome");
-    if matches!(label, "welcome" | "about") {
+        .unwrap_or("main");
+    if matches!(label, "main" | "welcome" | "about") {
         if let Some(ref handle) = state.app_handle {
             use tauri::Manager;
             if let Some(win) = handle.get_webview_window(label) {
                 let _ = win.start_dragging();
+            }
+        }
+    }
+    Json(json!({ "success": true }))
+}
+
+async fn post_toggle_maximize(
+    State(state): State<AppState>,
+    body: Option<Json<Value>>,
+) -> Json<Value> {
+    let label = body
+        .as_ref()
+        .and_then(|b| b.get("label").and_then(|v| v.as_str()))
+        .unwrap_or("main");
+    if matches!(label, "main") {
+        if let Some(ref handle) = state.app_handle {
+            use tauri::Manager;
+            if let Some(win) = handle.get_webview_window(label) {
+                let is_max = win.is_maximized().unwrap_or(false);
+                if is_max {
+                    let _ = win.unmaximize();
+                } else {
+                    let _ = win.maximize();
+                }
             }
         }
     }

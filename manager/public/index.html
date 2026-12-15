@@ -120,6 +120,19 @@
   </div>
 
   <div class="app-container">
+    <!-- Custom Discord-style Top Titlebar (macOS Overlay) -->
+    <header class="app-titlebar" id="appTitlebar">
+      <div class="app-titlebar-left">
+        <img src="/assets/logo.png" alt="Cubirium" class="app-titlebar-logo" draggable="false" />
+        <span class="app-titlebar-brand">Cubirium</span>
+      </div>
+      <div class="app-titlebar-center" id="terminalTitlePill" style="display: none;">
+        <span class="pulse-dot" id="serverPulseDot"></span>
+        <span id="activeWorldTitle">Terminal</span>
+      </div>
+      <div class="app-titlebar-right"></div>
+    </header>
+
     <!-- Main Content Grid -->
     <main class="main-layout">
       <!-- Left Panel: Worlds List (Floating Sidebar) -->
@@ -213,10 +226,6 @@
         <!-- Floating HUD Top Overlay (Infos et contrôles en haut sans bandeau lourd) -->
         <div class="console-hud-top">
           <div class="hud-left">
-            <div class="hud-pill-title" id="terminalTitlePill" style="display: none;">
-              <span class="pulse-dot" id="serverPulseDot"></span>
-              <span id="activeWorldTitle">Terminal</span>
-            </div>
             <span class="terminal-status-tag" id="terminalStatusTag" style="display: none;"></span>
             <div class="players-online" id="playersOnlineBadge" style="display: none;">
               <span id="playersCount"></span>

@@ -15,6 +15,28 @@ const worldsList = document.getElementById('worldsList');
 const worldsCountBadge = document.getElementById('worldsCountBadge');
 const btnRefreshWorlds = document.getElementById('btnRefreshWorlds');
 
+// Custom Discord-style titlebar drag & double-click zoom
+const appTitlebarEl = document.getElementById('appTitlebar');
+if (appTitlebarEl) {
+  appTitlebarEl.addEventListener('mousedown', (e) => {
+    if (e.button !== 0 || e.detail >= 2) return;
+    if (e.target.closest('button, a, input, select, [role="button"]')) return;
+    fetch('/api/app/drag-window', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ label: 'main' })
+    }).catch(() => { });
+  });
+  appTitlebarEl.addEventListener('dblclick', (e) => {
+    if (e.target.closest('button, a, input, select, [role="button"]')) return;
+    fetch('/api/app/toggle-maximize', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ label: 'main' })
+    }).catch(() => { });
+  });
+}
+
 
 const terminalOutput = document.getElementById('terminalOutput');
 const activeWorldTitle = document.getElementById('activeWorldTitle');

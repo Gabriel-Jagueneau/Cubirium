@@ -115,9 +115,89 @@ body {
 }
 
 .app-container {
+  --titlebar-h: 38px;
   display: flex;
   flex-direction: column;
   height: 100vh;
+}
+
+/* Custom Discord-style Top Titlebar */
+.app-titlebar {
+  height: var(--titlebar-h);
+  min-height: var(--titlebar-h);
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: relative;
+  background: #0b0e14;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  padding: 0 14px 0 78px;
+  user-select: none;
+  -webkit-user-select: none;
+  z-index: 60;
+}
+
+.app-titlebar-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  pointer-events: none;
+}
+
+.app-titlebar-logo {
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.app-titlebar-brand {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #94a3b8;
+  letter-spacing: 0.01em;
+}
+
+.app-titlebar-center {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 48vw;
+  pointer-events: none;
+}
+
+.app-titlebar-center #activeWorldTitle {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #e2e8f0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.app-titlebar-center .pulse-dot {
+  width: 8px;
+  height: 8px;
+  min-width: 8px;
+  min-height: 8px;
+}
+
+.app-titlebar-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+body.about-standalone-window .app-titlebar,
+body.welcome-standalone-window .app-titlebar {
+  display: none !important;
 }
 
 /* Main Layout */
@@ -126,7 +206,7 @@ body {
   grid-template-columns: 395px 1fr;
   flex: 1;
   overflow: hidden;
-  height: 100vh;
+  height: calc(100vh - var(--titlebar-h));
   box-sizing: border-box;
   background-color: var(--bg-terminal);
 }
@@ -213,7 +293,7 @@ body {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  height: calc(100vh - 24px);
+  height: calc(100vh - var(--titlebar-h, 38px) - 24px);
   position: relative;
   z-index: 20;
 }
@@ -760,7 +840,7 @@ body {
   border-radius: 0;
   box-shadow: none;
   overflow: hidden;
-  height: 100vh;
+  height: calc(100vh - var(--titlebar-h, 38px));
   margin: 0;
   padding: 0;
   position: relative;
@@ -7962,7 +8042,7 @@ body.is-dragging-card * {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  height: calc(100vh - 24px);
+  height: calc(100vh - var(--titlebar-h, 38px) - 24px);
 }
 
 .skeleton-sidebar-header {
