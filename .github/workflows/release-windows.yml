@@ -1,0 +1,67 @@
+name: Build & Upload Windows Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (ex: v2.0.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    name: Build win-Cubirium.exe (Tauri NSIS)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Setup Node.js (for Tauri CLI)
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Run Rust tests on Windows
+        working-directory: src-tauri
+        run: cargo test
+
+      - name: Build Tauri NSIS installer
+        run: npx --yes @tauri-apps/cli@2 build --bundles nsis
+
+      - name: Prepare win-Cubirium.exe
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          $installer = Get-ChildItem -Path "src-tauri\target\release\bundle\nsis" -Filter "*-setup.exe" | Select-Object -First 1
+          if (-not $installer) {
+            Write-Error "Aucun installeur NSIS trouve dans src-tauri\target\release\bundle\nsis"
+            exit 1
+          }
+          Copy-Item -Path $installer.FullName -Destination "dist\win-Cubirium.exe" -Force
+          $sizeMb = [math]::Round((Get-Item "dist\win-Cubirium.exe").Length / 1MB, 2)
+          Write-Host "Prepare dist\win-Cubirium.exe ($sizeMb Mo)"
+
+      - name: Upload win-Cubirium.exe to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "${{ inputs.tag }}" dist/win-Cubirium.exe --clobber
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: win-Cubirium-${{ inputs.tag }}
+          path: dist/win-Cubirium.exe
+          retention-days: 7

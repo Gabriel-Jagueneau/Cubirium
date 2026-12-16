@@ -351,7 +351,7 @@ async fn ensure_client_loader_version(
         "fabric" => {
             let client = reqwest::Client::builder()
                 .timeout(Duration::from_secs(20))
-                .user_agent("Cubirium/1.7.1")
+                .user_agent(concat!("Cubirium/", env!("CARGO_PKG_VERSION")))
                 .build()
                 .map_err(|e| e.to_string())?;
             let resolved_loader = match loader_ver {
@@ -397,7 +397,7 @@ async fn ensure_client_loader_version(
         "quilt" => {
             let client = reqwest::Client::builder()
                 .timeout(Duration::from_secs(20))
-                .user_agent("Cubirium/1.7.1")
+                .user_agent(concat!("Cubirium/", env!("CARGO_PKG_VERSION")))
                 .build()
                 .map_err(|e| e.to_string())?;
             let resolved_loader = match loader_ver {
@@ -479,7 +479,7 @@ async fn ensure_client_loader_version(
             // 2. Sinon télécharger et exécuter l'installeur client silencieusement (--installClient)
             let client = reqwest::Client::builder()
                 .timeout(Duration::from_secs(60))
-                .user_agent("Cubirium/1.7.1")
+                .user_agent(concat!("Cubirium/", env!("CARGO_PKG_VERSION")))
                 .build()
                 .map_err(|e| e.to_string())?;
 
