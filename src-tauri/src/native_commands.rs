@@ -431,6 +431,7 @@ fn configure_macos_overlay_window(win: &tauri::WebviewWindow, bring_front: bool)
             let set_hides_sel = sel_registerName(c"setHidesOnDeactivate:".as_ptr());
             let set_can_hide_sel = sel_registerName(c"setCanHide:".as_ptr());
             let order_front_sel = sel_registerName(c"orderFrontRegardless".as_ptr());
+            let make_key_sel = sel_registerName(c"makeKeyWindow".as_ptr());
 
             let get_usize: extern "C" fn(*mut c_void, *mut c_void) -> usize =
                 std::mem::transmute(objc_msgSend as *const ());
@@ -443,11 +444,12 @@ fn configure_macos_overlay_window(win: &tauri::WebviewWindow, bring_front: bool)
             let msg_void: extern "C" fn(*mut c_void, *mut c_void) =
                 std::mem::transmute(objc_msgSend as *const ());
 
-            // NSWindowStyleMaskNonactivatingPanel (1 << 7) : ne vole jamais l'activation de l'app ni le Space plein écran
+            // NSWindowStyleMaskNonactivatingPanel (1 << 7) : ne vole jamais l'activation de l'app ni le Space plein écran.
+            // setBecomesKeyOnlyIfNeeded = NO : indispensable pour que WKWebView reçoive les clics sur les boutons !
             let cur_mask = get_usize(ns_win, style_mask_sel);
             msg_usize(ns_win, set_style_mask_sel, cur_mask | (1 << 7));
             msg_bool(ns_win, set_floating_sel, 1);
-            msg_bool(ns_win, set_becomes_key_sel, 1);
+            msg_bool(ns_win, set_becomes_key_sel, 0);
             msg_bool(ns_win, set_works_modal_sel, 1);
 
             // CanJoinAllSpaces (1 << 0) | Stationary (1 << 4) | IgnoresCycle (1 << 6) | FullScreenAuxiliary (1 << 8)
@@ -462,6 +464,7 @@ fn configure_macos_overlay_window(win: &tauri::WebviewWindow, bring_front: bool)
             msg_bool(ns_win, set_can_hide_sel, 0);
             if bring_front {
                 msg_void(ns_win, order_front_sel);
+                msg_void(ns_win, make_key_sel);
             }
         }
     }

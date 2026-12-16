@@ -869,6 +869,52 @@ fn sync_launcher_ui_state(
     Ok(())
 }
 
+/// Ferme proprement le Launcher Minecraft officiel s'il est déjà ouvert
+/// (sans jamais toucher au processus Java du jeu Minecraft en cours),
+/// afin qu'il recharge la nouvelle configuration au redémarrage.
+fn close_official_minecraft_launcher_if_running() {
+    #[cfg(target_os = "macos")]
+    {
+        let is_running = std::process::Command::new("pgrep")
+            .args(["-f", "Minecraft.app/Contents/MacOS/launcher"])
+            .output()
+            .map(|o| o.status.success())
+            .unwrap_or(false);
+        if !is_running {
+            return;
+        }
+        let _ = std::process::Command::new("osascript")
+            .args(["-e", "tell application \"Minecraft\" to quit"])
+            .output();
+        for _ in 0..20 {
+            std::thread::sleep(Duration::from_millis(120));
+            let still = std::process::Command::new("pgrep")
+                .args(["-f", "Minecraft.app/Contents/MacOS/launcher"])
+                .output()
+                .map(|o| o.status.success())
+                .unwrap_or(false);
+            if !still {
+                return;
+            }
+        }
+        let _ = std::process::Command::new("pkill")
+            .args(["-f", "Minecraft.app/Contents/MacOS/launcher"])
+            .output();
+        std::thread::sleep(Duration::from_millis(250));
+    }
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        for proc_name in ["Minecraft.exe", "MinecraftLauncher.exe"] {
+            let _ = std::process::Command::new("taskkill")
+                .args(["/IM", proc_name, "/T"])
+                .creation_flags(0x08000000)
+                .output();
+        }
+        std::thread::sleep(Duration::from_millis(600));
+    }
+}
+
 /// Ouvre l'application officielle Minecraft Launcher (macOS / Windows / Linux).
 pub fn open_official_minecraft_launcher() -> Result<(), String> {
     #[cfg(target_os = "macos")]
@@ -1017,6 +1063,10 @@ pub async fn prepare_and_launch_minecraft_client(
             }
         }
     }
+
+    // 3b. Si le Launcher Minecraft officiel est déjà ouvert, le fermer proprement avant
+    //     d'écrire launcher_profiles.json & launcher_ui_state.json afin qu'il recharge la config.
+    let _ = tokio::task::spawn_blocking(close_official_minecraft_launcher_if_running).await;
 
     // 4. Enregistrer/mettre à jour le profil dans launcher_profiles.json (sélectionné automatiquement)
     let client_ram_gb = resolve_client_ram_gb(world_type);
