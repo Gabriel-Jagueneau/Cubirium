@@ -9401,51 +9401,34 @@ button.confirming-danger:hover:not(:disabled) {
 .welcome-login-sso-hint {
   font-size: 0.72rem;
   color: var(--text-dim);
+  text-align: center;
 }
 
-.welcome-login-divider {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 0.74rem;
-  color: var(--text-dim);
-}
-
-.welcome-login-divider::before,
-.welcome-login-divider::after {
-  content: '';
-  flex: 1;
-  height: 1px;
-  background: rgba(255, 255, 255, 0.08);
-}
-
-.welcome-login-manual {
+.welcome-login-empty {
+  width: 100%;
+  padding: 14px;
+  border-radius: 10px;
+  background: rgba(8, 11, 19, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  text-align: center;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  align-items: center;
+  gap: 10px;
 }
 
-.welcome-login-input {
-  width: 100%;
-  height: 38px;
-  padding: 0 12px;
-  border-radius: 9px;
-  background: rgba(8, 11, 19, 0.8);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  color: #f8fafc;
-  font-size: 0.84rem;
+.welcome-login-empty p {
+  margin: 0;
+  font-size: 0.79rem;
+  line-height: 1.45;
+  color: var(--text-muted);
 }
 
-.welcome-login-input:focus {
-  outline: none;
-  border-color: var(--accent-indigo);
-}
-
-.welcome-login-submit-btn {
-  width: 100%;
-  height: 38px;
-  justify-content: center;
-  border-radius: 9px;
+.welcome-login-refresh-btn {
+  height: 34px;
+  padding: 0 14px;
+  font-size: 0.78rem;
+  border-radius: 8px;
 }
 
 .welcome-login-connected {
@@ -9496,22 +9479,23 @@ button.confirming-danger:hover:not(:disabled) {
   color: #f8fafc;
 }
 
-.mc-manual-add-row {
+.mc-detected-list {
   display: flex;
-  align-items: center;
+  flex-direction: column;
   gap: 8px;
+  margin-top: 10px;
 }
 
-.mc-manual-add-row input {
-  flex: 1;
-  min-width: 0;
-  height: 36px;
-  padding: 0 12px;
-  border-radius: 8px;
-  background: rgba(10, 14, 24, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  color: #f8fafc;
-  font-size: 0.84rem;
+.mc-launcher-refresh-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.mc-launcher-hint {
+  font-size: 0.76rem;
+  color: var(--text-dim);
 }
 
 .mc-manual-add-row input:focus {

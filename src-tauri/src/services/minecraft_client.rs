@@ -149,58 +149,6 @@ pub fn detect_launcher_accounts() -> Vec<DetectedLauncherAccount> {
     found
 }
 
-/// Vérifie un pseudo Minecraft officiel via l'API publique Mojang et retourne `{ uuid, username }`.
-pub async fn lookup_mojang_profile(username: &str) -> Result<(String, String), String> {
-    let trimmed = username.trim();
-    if trimmed.len() < 3
-        || trimmed.len() > 16
-        || !trimmed.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
-    {
-        return Err("Pseudo Minecraft invalide (3 à 16 caractères alphanumériques ou _).".to_string());
-    }
-
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(10))
-        .user_agent("Cubirium/1.7.1")
-        .build()
-        .map_err(|e| e.to_string())?;
-
-    let url = format!(
-        "https://api.mojang.com/users/profiles/minecraft/{}",
-        trimmed
-    );
-    let resp = client
-        .get(&url)
-        .send()
-        .await
-        .map_err(|e| format!("Impossible de contacter l'API Mojang : {}", e))?;
-
-    if resp.status().as_u16() == 404 || resp.status().as_u16() == 204 {
-        return Err(format!("Aucun compte Mojang officiel trouvé pour « {} ».", trimmed));
-    }
-    if !resp.status().is_success() {
-        return Err(format!("Erreur API Mojang (HTTP {}).", resp.status().as_u16()));
-    }
-
-    let val: Value = resp
-        .json()
-        .await
-        .map_err(|e| format!("Réponse Mojang invalide : {}", e))?;
-    let uuid = val["id"]
-        .as_str()
-        .ok_or_else(|| "UUID absent de la réponse Mojang.".to_string())?
-        .trim()
-        .replace('-', "")
-        .to_lowercase();
-    let name = val["name"]
-        .as_str()
-        .unwrap_or(trimmed)
-        .trim()
-        .to_string();
-
-    Ok((uuid, name))
-}
-
 /// Vérifie si un des comptes liés correspond au joueur donné (insensible à la casse).
 pub fn is_linked_account_username(username: &str) -> bool {
     let cfg = get_settings();

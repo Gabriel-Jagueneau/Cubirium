@@ -988,25 +988,32 @@ async fn get_minecraft_accounts() -> Json<Value> {
 }
 
 async fn post_minecraft_account_link(Json(body): Json<Value>) -> impl IntoResponse {
-    let source = body["source"].as_str().unwrap_or("launcher").to_string();
-    let provided_uuid = body["uuid"].as_str().unwrap_or("").trim().to_string();
-    let provided_name = body["username"].as_str().unwrap_or("").trim().to_string();
+    let provided_uuid = body["uuid"]
+        .as_str()
+        .unwrap_or("")
+        .trim()
+        .replace('-', "")
+        .to_lowercase();
 
-    let (uuid, username, final_source) = if !provided_uuid.is_empty() && !provided_name.is_empty() {
-        (provided_uuid, provided_name, source)
-    } else if !provided_name.is_empty() {
-        match minecraft_client::lookup_mojang_profile(&provided_name).await {
-            Ok((u, n)) => (u, n, "mojang_lookup".to_string()),
-            Err(e) => return (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))),
-        }
-    } else {
+    if provided_uuid.is_empty() {
         return (
             StatusCode::BAD_REQUEST,
-            Json(json!({ "error": "Pseudo ou compte Minecraft requis." })),
+            Json(json!({ "error": "Seuls les comptes connectés dans le Launcher Minecraft officiel peuvent être ajoutés." })),
+        );
+    }
+
+    let detected = tokio::task::spawn_blocking(minecraft_client::detect_launcher_accounts)
+        .await
+        .unwrap_or_default();
+
+    let Some(matched) = detected.into_iter().find(|a| a.uuid == provided_uuid) else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "Ce compte n'est pas connecté dans le Launcher Minecraft officiel." })),
         );
     };
 
-    match config::link_minecraft_account(&uuid, &username, &final_source) {
+    match config::link_minecraft_account(&matched.uuid, &matched.username, "launcher") {
         Ok(cfg) => (
             StatusCode::OK,
             Json(json!({

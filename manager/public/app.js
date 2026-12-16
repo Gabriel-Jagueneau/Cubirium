@@ -12428,7 +12428,7 @@ async function fetchMinecraftAccountsState() {
   return mcAccountsState;
 }
 
-async function refreshMinecraftAccountsUI(context = 'both') {
+async function refreshMinecraftAccountsUI(context = 'both', notify = false) {
   await fetchMinecraftAccountsState();
   if (context === 'welcome' || context === 'both') {
     renderWelcomeAccountStep();
@@ -12437,6 +12437,15 @@ async function refreshMinecraftAccountsUI(context = 'both') {
     renderSettingsConnectionsTab();
   }
   updateMcLaunchPromptVisibility(false);
+  if (notify) {
+    const count = (mcAccountsState.detectedAccounts || []).length;
+    showToast(
+      count > 0
+        ? `${count} compte${count > 1 ? 's' : ''} détecté${count > 1 ? 's' : ''} dans le Launcher Minecraft.`
+        : 'Aucun compte connecté trouvé dans le Launcher Minecraft.',
+      'info'
+    );
+  }
 }
 window.refreshMinecraftAccountsUI = refreshMinecraftAccountsUI;
 
@@ -12461,9 +12470,7 @@ function renderWelcomeAccountStep() {
     if (avatarEl) avatarEl.src = getMcAvatarUrl(active.uuid, 64);
     if (nameEl) nameEl.textContent = active.username;
     if (subEl) {
-      subEl.textContent = active.source === 'launcher'
-        ? 'Synchronisé avec le Launcher Minecraft officiel'
-        : 'Compte Mojang officiel vérifié';
+      subEl.textContent = 'Synchronisé avec le Launcher Minecraft officiel';
     }
     // Bouton passer/continuer mis en avant (btn-primary) quand déjà connecté
     if (skipBtn) {
@@ -12482,20 +12489,26 @@ function renderWelcomeAccountStep() {
 
     if (detectedList) {
       const detected = mcAccountsState.detectedAccounts || [];
-      const divider = document.getElementById('welcomeMcDivider');
       if (detected.length > 0) {
-        if (divider) divider.style.display = 'flex';
+        const hintLabel = detected.length > 1
+          ? 'Comptes détectés dans le Launcher Minecraft officiel'
+          : 'Détecté dans le Launcher Minecraft officiel';
         detectedList.innerHTML = detected.map(acc => `
           <button type="button" class="welcome-login-sso-btn"
             onclick="linkDetectedMinecraftAccount('${escapeHtml(acc.uuid)}', '${escapeHtml(acc.username)}', 'welcome')">
             <img class="welcome-login-sso-avatar" src="${getMcAvatarUrl(acc.uuid, 48)}" alt="" onerror="this.src='/assets/favicon.png'" />
             <span class="welcome-login-sso-text">Continuer en tant que <strong>${escapeHtml(acc.username)}</strong></span>
           </button>
-          <span class="welcome-login-sso-hint">Détecté dans le Launcher Minecraft officiel</span>
-        `).join('');
+        `).join('') + `<span class="welcome-login-sso-hint">${hintLabel}</span>`;
       } else {
-        if (divider) divider.style.display = 'none';
-        detectedList.innerHTML = '';
+        detectedList.innerHTML = `
+          <div class="welcome-login-empty">
+            <p>Aucun compte connecté détecté dans le Launcher Minecraft officiel. Connectez-vous dans le Launcher puis actualisez.</p>
+            <button type="button" class="btn-secondary welcome-login-refresh-btn" onclick="refreshMinecraftAccountsUI('welcome')">
+              Actualiser
+            </button>
+          </div>
+        `;
       }
     }
   }
@@ -12549,51 +12562,6 @@ async function linkDetectedMinecraftAccount(uuid, username, context = 'both') {
   }
 }
 window.linkDetectedMinecraftAccount = linkDetectedMinecraftAccount;
-
-async function linkManualMinecraftAccount(context = 'settings') {
-  const input = document.getElementById(context === 'welcome' ? 'welcomeManualMcUsername' : 'settingsManualMcUsername');
-  const btn = document.getElementById(context === 'welcome' ? 'btnWelcomeAddMcAccount' : 'btnSettingsAddMcAccount');
-  const errEl = document.getElementById('welcomeMcError');
-  if (!input) return;
-  const username = input.value.trim();
-  if (!username) return;
-
-  if (errEl) errEl.style.display = 'none';
-  const origLabel = btn ? btn.textContent : '';
-  if (btn) {
-    btn.disabled = true;
-    btn.textContent = 'Vérification...';
-  }
-  try {
-    const res = await fetch('/api/minecraft-accounts/link', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username, source: 'mojang_lookup' })
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Compte introuvable.');
-    input.value = '';
-    await refreshMinecraftAccountsUI(context);
-    if (context === 'welcome') {
-      goToWelcomePage(5);
-    } else {
-      showToast(`Compte Mojang ${username} ajouté.`, 'success');
-    }
-  } catch (err) {
-    if (context === 'welcome' && errEl) {
-      errEl.textContent = err.message;
-      errEl.style.display = 'block';
-    } else {
-      showToast(err.message, 'error');
-    }
-  } finally {
-    if (btn) {
-      btn.disabled = false;
-      btn.textContent = origLabel || 'Ajouter';
-    }
-  }
-}
-window.linkManualMinecraftAccount = linkManualMinecraftAccount;
 
 async function disconnectWelcomeMcAccount() {
   const active = getActiveLinkedMcAccount();
@@ -12657,21 +12625,32 @@ function renderSettingsConnectionsTab() {
     const linkedSet = new Set(linked.map(a => a.uuid));
     const unlinkedDetected = (mcAccountsState.detectedAccounts || []).filter(a => !linkedSet.has(a.uuid));
     if (unlinkedDetected.length > 0) {
-      const first = unlinkedDetected[0];
       detectedBox.style.display = 'flex';
-      detectedBox.innerHTML = `
-        <div class="mc-detected-bar-info">
-          <img class="mc-account-avatar" style="width:24px;height:24px;" src="${getMcAvatarUrl(first.uuid, 32)}" alt="" onerror="this.src='/assets/favicon.png'" />
-          <span>Compte détecté dans le Launcher : <strong>${escapeHtml(first.username)}</strong></span>
+      detectedBox.innerHTML = unlinkedDetected.map(acc => `
+        <div class="mc-detected-bar">
+          <div class="mc-detected-bar-info">
+            <img class="mc-account-avatar" style="width:24px;height:24px;" src="${getMcAvatarUrl(acc.uuid, 32)}" alt="" onerror="this.src='/assets/favicon.png'" />
+            <span>Compte détecté dans le Launcher : <strong>${escapeHtml(acc.username)}</strong></span>
+          </div>
+          <button type="button" class="btn-primary" style="padding: 6px 12px; font-size: 0.76rem;"
+            onclick="linkDetectedMinecraftAccount('${escapeHtml(acc.uuid)}', '${escapeHtml(acc.username)}', 'settings')">
+            Connecter
+          </button>
         </div>
-        <button type="button" class="btn-primary" style="padding: 6px 12px; font-size: 0.76rem;"
-          onclick="linkDetectedMinecraftAccount('${escapeHtml(first.uuid)}', '${escapeHtml(first.username)}', 'settings')">
-          Connecter en 1 clic
-        </button>
-      `;
+      `).join('');
     } else {
       detectedBox.style.display = 'none';
       detectedBox.innerHTML = '';
+    }
+  }
+
+  const launcherHint = document.getElementById('settingsMcLauncherHint');
+  if (launcherHint) {
+    const totalDetected = (mcAccountsState.detectedAccounts || []).length;
+    if (totalDetected === 0) {
+      launcherHint.textContent = 'Connectez-vous dans le Launcher Minecraft officiel puis actualisez.';
+    } else {
+      launcherHint.textContent = 'Pour ajouter un autre compte, connectez-le d\'abord dans le Launcher Minecraft puis actualisez.';
     }
   }
 }

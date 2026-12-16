@@ -2495,22 +2495,19 @@
                 </svg>
                 <h4>Comptes Minecraft officiels</h4>
               </div>
-              <p class="settings-section-desc">Associez un ou plusieurs comptes Mojang officiels pour lancer vos modpacks directement depuis le Launcher Minecraft et activer l'overlay Joueurs en jeu.</p>
+              <p class="settings-section-desc">Associez les comptes connectés dans votre Launcher Minecraft officiel pour lancer vos modpacks en un clic et activer l'overlay Joueurs en jeu.</p>
 
               <div class="storage-backups-list" id="settingsLinkedAccountsList" style="margin-top: 14px;">
                 <div class="storage-empty-row">Chargement des comptes...</div>
               </div>
 
-              <div id="settingsDetectedAccountsBox" class="mc-detected-bar" style="display: none;"></div>
+              <div id="settingsDetectedAccountsBox" class="mc-detected-list" style="display: none;"></div>
 
-              <div class="mc-manual-add-row" style="margin-top: 12px;">
-                <input type="text" id="settingsManualMcUsername" class="settings-text-input"
-                  placeholder="Ajouter un compte officiel (pseudo Minecraft)..." maxlength="16"
-                  spellcheck="false" autocomplete="off"
-                  onkeydown="if(event.key==='Enter'){event.preventDefault();linkManualMinecraftAccount('settings');}" />
-                <button type="button" class="btn-secondary" id="btnSettingsAddMcAccount"
-                  onclick="linkManualMinecraftAccount('settings')">
-                  Ajouter
+              <div class="mc-launcher-refresh-row" style="margin-top: 10px;">
+                <span id="settingsMcLauncherHint" class="mc-launcher-hint">Détection automatique depuis le Launcher Minecraft officiel.</span>
+                <button type="button" class="btn-secondary" id="btnSettingsRefreshMcLauncher"
+                  onclick="refreshMinecraftAccountsUI('settings', true)">
+                  Actualiser
                 </button>
               </div>
             </div>
@@ -3140,25 +3137,13 @@
                 </button>
               </div>
 
-              <!-- État non connecté : bouton 1-clic Launcher + saisie manuelle -->
+              <!-- État non connecté : comptes détectés dans le Launcher Minecraft officiel -->
               <div id="welcomeMcPortalBox" class="welcome-login-form">
                 <div id="welcomeMcDetectedList" class="welcome-login-detected">
                   <div class="welcome-login-loading">
                     <div class="action-spinner" style="width:14px;height:14px;border-width:2px;"></div>
                     <span>Recherche du compte Launcher...</span>
                   </div>
-                </div>
-
-                <div class="welcome-login-divider" id="welcomeMcDivider"><span>ou</span></div>
-
-                <div class="welcome-login-manual">
-                  <input type="text" id="welcomeManualMcUsername" class="welcome-login-input"
-                    placeholder="Pseudo Mojang officiel" maxlength="16" spellcheck="false" autocomplete="off"
-                    onkeydown="if(event.key==='Enter'){event.preventDefault();linkManualMinecraftAccount('welcome');}" />
-                  <button type="button" class="btn-secondary welcome-login-submit-btn" id="btnWelcomeAddMcAccount"
-                    onclick="linkManualMinecraftAccount('welcome')">
-                    Se connecter avec ce pseudo
-                  </button>
                 </div>
                 <div id="welcomeMcError" class="welcome-mc-error" style="display: none;"></div>
               </div>
