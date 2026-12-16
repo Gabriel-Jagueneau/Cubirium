@@ -3179,8 +3179,8 @@ impl MinecraftService {
 
             let out_file = File::create(&tmp_archive)
                 .map_err(|e| format!("Impossible de créer l'archive compactée: {}", e))?;
-            // Zstandard niveau 19 + long-distance matching + multithreading pour ratio maximal
-            let mut encoder = zstd::stream::write::Encoder::new(out_file, 19)
+            // Zstandard niveau 9 + long-distance matching + multithreading : excellent ratio sans blocage prolongé du tampon
+            let mut encoder = zstd::stream::write::Encoder::new(out_file, 9)
                 .map_err(|e| format!("Erreur initialisation Zstandard: {}", e))?;
             let threads = std::thread::available_parallelism()
                 .map(|n| n.get().min(8) as u32)
@@ -3235,16 +3235,16 @@ impl MinecraftService {
                             let ratio = (processed_bytes as f64 / total_bytes as f64).min(0.92);
                             let pct = ((ratio * 90.0).round() as u32).clamp(2, 92);
                             let elapsed = started.elapsed().as_secs_f64();
-                            let eff_speed = if speed_ema > 0.0 {
-                                speed_ema
-                            } else if elapsed > 0.25 && processed_bytes > 0 {
-                                processed_bytes as f64 / elapsed
-                            } else {
-                                0.0
-                            };
-                            let eta_secs = if eff_speed > 0.0 {
+                            // Attendre 1.2s pour éviter le biais de remplissage initial du tampon RAM Zstandard
+                            let eta_secs = if elapsed >= 1.2 && processed_bytes > 0 {
+                                let avg_speed = processed_bytes as f64 / elapsed;
+                                let eff_speed = if speed_ema > 0.0 {
+                                    0.45 * speed_ema + 0.55 * avg_speed
+                                } else {
+                                    avg_speed
+                                };
                                 let rem_bytes = total_bytes.saturating_sub(processed_bytes) as f64;
-                                Some(((rem_bytes / eff_speed) + 1.0).ceil() as u64)
+                                Some(((rem_bytes / eff_speed) + 1.5).ceil() as u64)
                             } else {
                                 None
                             };

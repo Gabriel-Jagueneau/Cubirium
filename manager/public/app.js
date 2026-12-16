@@ -2063,7 +2063,7 @@ function buildWorldCardHtml(w, opts) {
             <div class="world-title-row">
               <span class="world-name">${escapeHtml(w.name)}</span>
             </div>
-            <span class="world-type-badge compacted-badge">${escapeHtml(w.type || 'Vanilla')}${w.worldSize ? ` · ${escapeHtml(w.worldSize)}` : ''}</span>
+            <span class="world-type-badge compacted-badge">${escapeHtml(w.type || 'Vanilla')}${w.worldSize ? ` (${escapeHtml(w.worldSize)})` : ''}</span>
           </div>
 
           <div class="world-header-actions" onclick="event.stopPropagation()">
@@ -2101,7 +2101,7 @@ function buildWorldCardHtml(w, opts) {
             <div class="world-title-row">
               <span class="world-name corrupted-name">${escapeHtml(w.name)}</span>
             </div>
-            <span class="world-type-badge corrupted-badge">Endommagé${w.worldSize ? ` · ${escapeHtml(w.worldSize)}` : ''}</span>
+            <span class="world-type-badge corrupted-badge">Endommagé${w.worldSize ? ` (${escapeHtml(w.worldSize)})` : ''}</span>
           </div>
 
           <div class="world-header-actions" onclick="event.stopPropagation()">
@@ -4902,7 +4902,7 @@ async function applyAnalysisResult(analysis, sourcePath, label) {
     setDropZoneMorph(dropZone, document.getElementById('modDropMorphed'), 'ready', {
       title: label || 'Pack de mods prêt',
       subtitleHtml: `<strong>${escapeHtml(loaderNice)}</strong> détecté pour ${verSummary}`,
-      metaText: `${srvMods} mod(s) serveur retenu(s)${exclMods > 0 ? ` · ${exclMods} client exclu(s)` : ''}`,
+      metaText: `${srvMods} mod(s) serveur retenu(s)${exclMods > 0 ? `, ${exclMods} client exclu(s)` : ''}`,
       replaceLabel: 'Changer'
     });
 
@@ -11594,7 +11594,7 @@ async function refreshStorageSummary() {
             <div class="storage-backup-row">
               <div class="storage-backup-info">
                 <strong title="${escapeHtml(item.name)}">${escapeHtml(item.worldName || item.name)}</strong>
-                <span>${escapeHtml(item.kind)}${dt ? ` · ${dt}` : ''} · ${escapeHtml(item.sizeFormatted)}</span>
+                <span>${escapeHtml(item.kind)}${dt ? `, ${dt}` : ''} (${escapeHtml(item.sizeFormatted)})</span>
               </div>
               <button type="button" class="btn-secondary storage-backup-del" onclick="deleteInternalBackup('${escapeHtml(item.id)}', false, this)" title="Supprimer cette sauvegarde">
                 Supprimer
@@ -11720,6 +11720,7 @@ function formatCompactEtaBtn(secs) {
 let _compactEtaTargetEndMs = null;
 let _compactEtaTimer = null;
 let _compactLastPercent = 0;
+let _compactStartedAtMs = null;
 
 function stopCompactEtaTicker() {
   if (_compactEtaTimer) {
@@ -11728,6 +11729,7 @@ function stopCompactEtaTicker() {
   }
   _compactEtaTargetEndMs = null;
   _compactLastPercent = 0;
+  _compactStartedAtMs = null;
 }
 
 function renderCompactEtaFromTarget() {
@@ -11737,12 +11739,24 @@ function renderCompactEtaFromTarget() {
     sub.textContent = 'Finalisation...';
     return;
   }
+  const now = Date.now();
+  const elapsedSec = _compactStartedAtMs ? (now - _compactStartedAtMs) / 1000 : 0;
   if (_compactEtaTargetEndMs === null) {
     sub.textContent = 'Calcul...';
     return;
   }
-  const remSecs = Math.max(1, Math.ceil((_compactEtaTargetEndMs - Date.now()) / 1000));
-  sub.textContent = formatCompactEtaBtn(remSecs);
+  let remSecs = Math.ceil((_compactEtaTargetEndMs - now) / 1000);
+  // Si le tampon Zstd bloque l'envoi SSE alors qu'on est loin de 95%, recalculer depuis le temps réel écoulé
+  if (remSecs <= 1 && _compactLastPercent < 90) {
+    if (_compactLastPercent >= 5 && elapsedSec >= 1.5) {
+      const estRem = Math.ceil((elapsedSec * (95 - _compactLastPercent)) / _compactLastPercent);
+      sub.textContent = formatCompactEtaBtn(Math.max(2, estRem));
+    } else {
+      sub.textContent = 'Compression...';
+    }
+    return;
+  }
+  sub.textContent = formatCompactEtaBtn(Math.max(1, remSecs));
 }
 
 function ensureCompactEtaTicker() {
@@ -11757,17 +11771,17 @@ function updateCompactProgressUI(d) {
   const pct = document.getElementById('compactProgressPct');
   if (!btn) return;
   btn.classList.add('is-compacting');
+  if (!_compactStartedAtMs) _compactStartedAtMs = Date.now();
   const p = Math.max(0, Math.min(100, Number(d.percent) || 0));
   _compactLastPercent = p;
   if (bar) bar.style.width = `${p}%`;
   if (pct) pct.textContent = `${p}%`;
 
-  if (typeof d.etaSeconds === 'number' && isFinite(d.etaSeconds)) {
+  if (typeof d.etaSeconds === 'number' && isFinite(d.etaSeconds) && d.etaSeconds > 0) {
     const newTarget = Date.now() + d.etaSeconds * 1000;
     if (_compactEtaTargetEndMs === null) {
       _compactEtaTargetEndMs = newTarget;
     } else {
-      // Lissage doux pour éviter les sauts brusques tout en suivant la vitesse réelle
       _compactEtaTargetEndMs = _compactEtaTargetEndMs * 0.4 + newTarget * 0.6;
     }
   }
