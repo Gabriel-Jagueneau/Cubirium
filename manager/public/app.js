@@ -808,33 +808,37 @@ async function startInteractiveWorldRepair() {
     body: JSON.stringify({ worldId: wid })
   }).then(r => r.json()).catch(err => ({ success: false, error: err.message }));
 
+  const repairStartedAt = Date.now();
+  const repairExpectedMs = 7100;
+  const repairEtaTimer = setInterval(() => {
+    if (!pEta) return;
+    const rem = Math.max(0, Math.ceil((repairExpectedMs - (Date.now() - repairStartedAt)) / 1000));
+    pEta.textContent = rem <= 1 ? 'Finalisation...' : `Estimation : ~${rem}s`;
+  }, 250);
+
   try {
     // Étape 1 : Analyse des Journaux & Crash Reports
     setTimelineStep(1, 'active', "Lecture de latest.log et crash-reports/, recherche des erreurs [ERROR]/[FATAL]...");
-    if (pEta) pEta.textContent = "Estimation : ~10s";
     await new Promise(r => setTimeout(r, 1400));
 
     // Étape 2 : Ports Réseau & Sockets (FAILED TO BIND TO PORT)
     setTimelineStep(2, 'active', "Contrôle du port réseau 25565 et fermeture des sockets ou instances Java orphelines...");
-    if (pEta) pEta.textContent = "Estimation : ~8s";
     await new Promise(r => setTimeout(r, 1600));
 
     // Étape 3 : Mémoire Vive & Arguments JVM (OutOfMemoryError)
     setTimelineStep(3, 'active', "Calibration de la mémoire vive (-Xms/-Xmx) et réglage des arguments JVM GC...");
-    if (pEta) pEta.textContent = "Estimation : ~5s";
     await new Promise(r => setTimeout(r, 1500));
 
     // Étape 4 : Intégrité du Monde & Chunks NBT (level.dat / données NBT)
     setTimelineStep(4, 'active', "Vérification de level.dat (level.dat_old), isolation des régions corrompues et purge du cache...");
-    if (pEta) pEta.textContent = "Estimation : ~3s";
     await new Promise(r => setTimeout(r, 1600));
 
     // Étape 5 : Environnement Java, Conflits de Mods & Exécutables
     setTimelineStep(5, 'active', "Synchronisation du JRE, isolation des mixins défaillants et validation de server.properties / EULA...");
-    if (pEta) pEta.textContent = "Finalisation...";
 
     const data = await repairPromise;
     await new Promise(r => setTimeout(r, 1000));
+    clearInterval(repairEtaTimer);
 
     if (pBar) pBar.style.width = '100%';
     if (miniText) miniText.textContent = "Analyse terminée avec succès.";
@@ -992,8 +996,9 @@ function getSuggestedWorldName() {
   return `monde-${nextNum}`;
 }
 
-// Ticker de Runtime chaque seconde (compte exactement le temps d'allumage du serveur sans jamais dériver ni reculer)
+// Ticker de Runtime haute précision (200ms) pour basculer exactement à chaque seconde sans jamais geler 2-3s
 setInterval(() => {
+  const now = Date.now();
   document.querySelectorAll('.runtime-val').forEach(el => {
     const wid = el.getAttribute('data-world-id');
     const isThisRunning = ((serverStatus === 'RUNNING' || serverStatus === 'STARTING' || serverStatus === 'STOPPING') && wid === activeWorld);
@@ -1008,7 +1013,7 @@ setInterval(() => {
       }
       const st = parseInt(startTimeStr, 10);
       if (st > 0) {
-        const elapsed = Math.max(0, Math.floor((Date.now() - st) / 1000));
+        const elapsed = Math.max(0, Math.floor((now - st) / 1000));
         const total = Math.max(prevCurrent, baseRuntime + elapsed);
         const formatted = formatSeconds(total);
         if (el.textContent !== formatted) el.textContent = formatted;
@@ -1023,7 +1028,7 @@ setInterval(() => {
     if (el.textContent !== formatted) el.textContent = formatted;
     el.setAttribute('data-current-runtime', String(curr));
   });
-}, 1000);
+}, 200);
 
 // ----------------------------------------------------
 // UI Renderers, Pinning, Collapsing & Per-World Terminals
@@ -11712,19 +11717,64 @@ function formatCompactEtaBtn(secs) {
   return `~${m}m ${s < 10 ? '0' : ''}${s}s`;
 }
 
+let _compactEtaTargetEndMs = null;
+let _compactEtaTimer = null;
+let _compactLastPercent = 0;
+
+function stopCompactEtaTicker() {
+  if (_compactEtaTimer) {
+    clearInterval(_compactEtaTimer);
+    _compactEtaTimer = null;
+  }
+  _compactEtaTargetEndMs = null;
+  _compactLastPercent = 0;
+}
+
+function renderCompactEtaFromTarget() {
+  const sub = document.getElementById('compactProgressSub');
+  if (!sub) return;
+  if (_compactLastPercent >= 95) {
+    sub.textContent = 'Finalisation...';
+    return;
+  }
+  if (_compactEtaTargetEndMs === null) {
+    sub.textContent = 'Calcul...';
+    return;
+  }
+  const remSecs = Math.max(1, Math.ceil((_compactEtaTargetEndMs - Date.now()) / 1000));
+  sub.textContent = formatCompactEtaBtn(remSecs);
+}
+
+function ensureCompactEtaTicker() {
+  if (_compactEtaTimer) return;
+  _compactEtaTimer = setInterval(renderCompactEtaFromTarget, 250);
+}
+
 function updateCompactProgressUI(d) {
   if (!d) return;
   const btn = document.getElementById('btnCompactWorldFromManage');
   const bar = document.getElementById('compactProgressBar');
   const pct = document.getElementById('compactProgressPct');
-  const sub = document.getElementById('compactProgressSub');
   if (!btn) return;
   btn.classList.add('is-compacting');
   const p = Math.max(0, Math.min(100, Number(d.percent) || 0));
+  _compactLastPercent = p;
   if (bar) bar.style.width = `${p}%`;
   if (pct) pct.textContent = `${p}%`;
-  if (sub) {
-    sub.textContent = p >= 95 ? 'Finalisation...' : formatCompactEtaBtn(d.etaSeconds);
+
+  if (typeof d.etaSeconds === 'number' && isFinite(d.etaSeconds)) {
+    const newTarget = Date.now() + d.etaSeconds * 1000;
+    if (_compactEtaTargetEndMs === null) {
+      _compactEtaTargetEndMs = newTarget;
+    } else {
+      // Lissage doux pour éviter les sauts brusques tout en suivant la vitesse réelle
+      _compactEtaTargetEndMs = _compactEtaTargetEndMs * 0.4 + newTarget * 0.6;
+    }
+  }
+  ensureCompactEtaTicker();
+  renderCompactEtaFromTarget();
+  if (p >= 100) {
+    stopCompactEtaTicker();
   }
 }
 
@@ -11733,6 +11783,7 @@ async function compactCurrentManageWorld() {
   if (!worldId) return;
   const btn = document.getElementById('btnCompactWorldFromManage');
   if (btn) btn.disabled = true;
+  stopCompactEtaTicker();
   updateCompactProgressUI({ percent: 2, etaSeconds: null });
   try {
     const res = await fetch('/api/worlds/compact', {
@@ -11756,6 +11807,7 @@ async function compactCurrentManageWorld() {
     if (bar) bar.style.width = '0%';
     showToast(err.message, 'error');
   } finally {
+    stopCompactEtaTicker();
     if (btn) {
       btn.disabled = false;
       btn.classList.remove('is-compacting');

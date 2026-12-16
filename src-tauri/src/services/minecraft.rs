@@ -3190,7 +3190,10 @@ impl MinecraftService {
 
             let started = std::time::Instant::now();
             let mut last_emit = std::time::Instant::now();
+            let mut last_sample_time = std::time::Instant::now();
+            let mut last_sample_bytes: u64 = 0;
             let mut processed_bytes: u64 = 0;
+            let mut speed_ema: f64 = 0.0;
 
             {
                 let mut tar = tar::Builder::new(&mut encoder);
@@ -3214,15 +3217,34 @@ impl MinecraftService {
                         tar.append_path_with_name(p, rel)
                             .map_err(|e| format!("Erreur archivage {}: {}", name_str, e))?;
                         processed_bytes = processed_bytes.saturating_add(fsz);
-                        if last_emit.elapsed().as_millis() >= 150 {
+                        if last_emit.elapsed().as_millis() >= 200 {
                             last_emit = std::time::Instant::now();
+                            let dt = last_sample_time.elapsed().as_secs_f64();
+                            let dbytes = processed_bytes.saturating_sub(last_sample_bytes) as f64;
+                            if dt >= 0.1 && dbytes > 0.0 {
+                                let inst_speed = dbytes / dt;
+                                speed_ema = if speed_ema <= 0.0 {
+                                    inst_speed
+                                } else {
+                                    0.35 * inst_speed + 0.65 * speed_ema
+                                };
+                                last_sample_time = std::time::Instant::now();
+                                last_sample_bytes = processed_bytes;
+                            }
+
                             let ratio = (processed_bytes as f64 / total_bytes as f64).min(0.92);
                             let pct = ((ratio * 90.0).round() as u32).clamp(2, 92);
                             let elapsed = started.elapsed().as_secs_f64();
-                            let eta_secs = if processed_bytes > 0 && elapsed > 0.3 {
+                            let eff_speed = if speed_ema > 0.0 {
+                                speed_ema
+                            } else if elapsed > 0.25 && processed_bytes > 0 {
+                                processed_bytes as f64 / elapsed
+                            } else {
+                                0.0
+                            };
+                            let eta_secs = if eff_speed > 0.0 {
                                 let rem_bytes = total_bytes.saturating_sub(processed_bytes) as f64;
-                                let speed = processed_bytes as f64 / elapsed;
-                                Some(((rem_bytes / speed) + 0.8).ceil() as u64)
+                                Some(((rem_bytes / eff_speed) + 1.0).ceil() as u64)
                             } else {
                                 None
                             };
