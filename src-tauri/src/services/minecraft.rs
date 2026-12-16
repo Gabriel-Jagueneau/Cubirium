@@ -3082,43 +3082,40 @@ impl MinecraftService {
         static MOD_FILE_RE: once_cell::sync::Lazy<Regex> = once_cell::sync::Lazy::new(|| {
             Regex::new(r"(?i)Mod file:\s*[^\r\n]*?[/\\]mods[/\\]([^\r\n/\\]+\.jar)").unwrap()
         });
-        static MOD_JAR_IN_PATH_RE: once_cell::sync::Lazy<Regex> = once_cell::sync::Lazy::new(|| {
-            Regex::new(r"(?i)[/\\]mods[/\\]([^\r\n/\\:\s]+\.jar)").unwrap()
-        });
 
         let mut candidate_jars: Vec<String> = Vec::new();
         let mut crash_files_to_archive: Vec<PathBuf> = Vec::new();
 
         for (src_path, txt) in &texts {
-            let is_client_dist_crash = txt.contains("DEDICATED_SERVER")
-                || txt.contains("RuntimeDistCleaner")
-                || txt.contains("org/lwjgl/")
-                || txt.contains("org.lwjgl.")
-                || txt.contains("net/minecraft/client/")
-                || txt.contains("net.minecraft.client.");
-            if !is_client_dist_crash {
-                continue;
-            }
-            for cap in MOD_FILE_RE.captures_iter(txt) {
-                if let Some(m) = cap.get(1) {
-                    let jar = m.as_str().trim().to_string();
-                    if !candidate_jars.contains(&jar) {
-                        candidate_jars.push(jar);
-                    }
+            // Découper par bloc "-- Mod loading issue for:" (format officiel Forge / NeoForge)
+            // afin de n'isoler QUE les mods dont la propre section de crash indique un crash client/dist.
+            let mut matched_in_file = false;
+            for section in txt.split("-- Mod loading issue for:").skip(1) {
+                let end = section.find("\n-- ").unwrap_or(section.len());
+                let block = &section[..end];
+                let is_client_dist_crash = block.contains("DEDICATED_SERVER")
+                    || block.contains("RuntimeDistCleaner")
+                    || block.contains("org/lwjgl/")
+                    || block.contains("org.lwjgl.")
+                    || block.contains("net/minecraft/client/")
+                    || block.contains("net.minecraft.client.");
+                if !is_client_dist_crash {
+                    continue;
                 }
-            }
-            if candidate_jars.is_empty() {
-                for cap in MOD_JAR_IN_PATH_RE.captures_iter(txt) {
+                if let Some(cap) = MOD_FILE_RE.captures(block) {
                     if let Some(m) = cap.get(1) {
                         let jar = m.as_str().trim().to_string();
                         if !candidate_jars.contains(&jar) {
                             candidate_jars.push(jar);
                         }
+                        matched_in_file = true;
                     }
                 }
             }
-            if let Some(p) = src_path {
-                crash_files_to_archive.push(p.clone());
+            if matched_in_file {
+                if let Some(p) = src_path {
+                    crash_files_to_archive.push(p.clone());
+                }
             }
         }
 
