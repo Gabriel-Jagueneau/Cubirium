@@ -267,33 +267,8 @@
           </div>
         </div>
 
-        <!-- Console Footer: Popup lancement Minecraft + Saisie de commandes -->
+        <!-- Console Footer: Morph entre Bandeau Lancement Minecraft et Barre de Commandes -->
         <div class="console-footer">
-          <!-- Invitation discrète au lancement automatique de Minecraft (si compte lié) -->
-          <div class="mc-launch-prompt" id="mcLaunchPrompt" style="display: none;">
-            <div class="mc-launch-prompt-left">
-              <img class="mc-launch-prompt-avatar" id="mcLaunchPromptAvatar" src="/assets/favicon.png" alt="" />
-              <div class="mc-launch-prompt-copy">
-                <strong id="mcLaunchPromptTitle">Lancer Minecraft pour ce monde</strong>
-                <span id="mcLaunchPromptSub">Ouvre le Launcher officiel avec votre profil et vos mods prêts</span>
-              </div>
-            </div>
-            <div class="mc-launch-prompt-actions">
-              <button type="button" class="btn-mc-launch-auto" id="btnLaunchMcAuto" onclick="launchMinecraftClientForActiveWorld()">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor">
-                  <polygon points="5 3 19 12 5 21 5 3"></polygon>
-                </svg>
-                <span id="btnLaunchMcAutoLabel">Lancer Minecraft</span>
-              </button>
-              <button type="button" class="mc-launch-prompt-dismiss" onclick="dismissMcLaunchPrompt()" title="Ignorer" aria-label="Ignorer">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                  <line x1="18" y1="6" x2="6" y2="18"></line>
-                  <line x1="6" y1="6" x2="18" y2="18"></line>
-                </svg>
-              </button>
-            </div>
-          </div>
-
           <div class="cmd-suggestions-box" id="cmdSuggestionsBox" style="display: none;">
             <div class="suggestions-header">
               <div class="cmd-syntax-bar" id="cmdSyntaxBar"></div>
@@ -306,20 +281,55 @@
             <div class="suggestions-list" id="suggestionsList"></div>
           </div>
 
-          <form class="cmd-form" id="cmdForm">
-            <div class="cmd-input-wrap">
-              <span class="cmd-prompt">&gt;</span>
-              <input type="text" id="cmdInput" placeholder="Entrer une commande Minecraft..." disabled
-                autocomplete="off" spellcheck="false" />
-              <button type="submit" class="btn-send-inline" id="btnSendCmd" disabled title="Envoyer la commande">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-                  stroke-linecap="round" stroke-linejoin="round">
-                  <line x1="22" y1="2" x2="11" y2="13"></line>
-                  <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
-                </svg>
-              </button>
+          <div class="console-bottom-morph" id="consoleBottomMorph">
+            <!-- Bandeau lancement Minecraft (remplace l'input terminal jusqu'au clic ou dismiss) -->
+            <div class="mc-launch-prompt" id="mcLaunchPrompt" aria-hidden="true">
+              <div class="mc-launch-prompt-left">
+                <img class="mc-launch-prompt-avatar" id="mcLaunchPromptAvatar" src="/assets/favicon.png" alt="" />
+                <div class="mc-launch-prompt-copy">
+                  <strong id="mcLaunchPromptTitle">Lancer Minecraft pour ce monde</strong>
+                  <span id="mcLaunchPromptSub">Ouvre le Launcher officiel avec votre profil et vos mods prêts</span>
+                </div>
+              </div>
+              <div class="mc-launch-prompt-actions">
+                <button type="button" class="btn-mc-launch-auto" id="btnLaunchMcAuto" onclick="launchMinecraftClientForActiveWorld()">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor">
+                    <polygon points="5 3 19 12 5 21 5 3"></polygon>
+                  </svg>
+                  <span id="btnLaunchMcAutoLabel">Lancer Minecraft</span>
+                </button>
+                <button type="button" class="mc-launch-prompt-dismiss" onclick="dismissMcLaunchPrompt()" title="Passer à la console" aria-label="Passer à la console">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <line x1="18" y1="6" x2="6" y2="18"></line>
+                    <line x1="6" y1="6" x2="18" y2="18"></line>
+                  </svg>
+                </button>
+              </div>
             </div>
-          </form>
+
+            <!-- Barre d'écriture console (avec bouton vert à gauche pour rappeler le bandeau rejoindre) -->
+            <form class="cmd-form" id="cmdForm">
+              <div class="cmd-input-wrap">
+                <button type="button" class="btn-mc-reopen-inline" id="btnReopenMcLaunchPrompt"
+                  onclick="reopenMcLaunchPrompt()" title="Lancer Minecraft / Rejoindre le monde"
+                  aria-label="Lancer Minecraft" style="display: none;">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor">
+                    <polygon points="5 3 19 12 5 21 5 3"></polygon>
+                  </svg>
+                </button>
+                <span class="cmd-prompt">&gt;</span>
+                <input type="text" id="cmdInput" placeholder="Entrer une commande Minecraft..." disabled
+                  autocomplete="off" spellcheck="false" />
+                <button type="submit" class="btn-send-inline" id="btnSendCmd" disabled title="Envoyer la commande">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+                    stroke-linecap="round" stroke-linejoin="round">
+                    <line x1="22" y1="2" x2="11" y2="13"></line>
+                    <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+                  </svg>
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       </section>
     </main>

@@ -9735,8 +9735,54 @@ button.confirming-danger:hover:not(:disabled) {
 }
 
 /* ==========================================================================
-   Popup Console : Invitation lancement Minecraft automatique
+   Console Bottom Morph : Bandeau Lancement Minecraft <-> Barre de Commandes
    ========================================================================== */
+.console-bottom-morph {
+  position: relative;
+  width: 100%;
+  min-height: 44px;
+  display: grid;
+  align-items: end;
+  pointer-events: none;
+}
+
+.console-bottom-morph > .mc-launch-prompt,
+.console-bottom-morph > .cmd-form {
+  grid-area: 1 / 1;
+  transition:
+    opacity 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 0.24s;
+}
+
+.console-bottom-morph > .mc-launch-prompt {
+  opacity: 0;
+  transform: scale(0.985) translateY(4px);
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.console-bottom-morph > .cmd-form {
+  opacity: 1;
+  transform: scale(1) translateY(0);
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.console-bottom-morph.is-showing-launch > .mc-launch-prompt {
+  opacity: 1;
+  transform: scale(1) translateY(0);
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.console-bottom-morph.is-showing-launch > .cmd-form {
+  opacity: 0;
+  transform: scale(0.985) translateY(4px);
+  visibility: hidden;
+  pointer-events: none;
+}
+
 .mc-launch-prompt {
   display: flex;
   align-items: center;
@@ -9744,25 +9790,40 @@ button.confirming-danger:hover:not(:disabled) {
   gap: 14px;
   width: 100%;
   box-sizing: border-box;
-  margin-bottom: -2px;
-  padding: 10px 14px;
+  margin-bottom: 0;
+  padding: 9px 12px;
+  min-height: 52px;
   border-radius: var(--radius-md, 12px);
   background: rgba(16, 22, 36, 0.96);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
   border: 1px solid rgba(16, 185, 129, 0.34);
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.42);
-  pointer-events: auto;
-  animation: mcPromptSlideUp 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
 }
 
-@keyframes mcPromptSlideUp {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+.btn-mc-reopen-inline {
+  width: 30px;
+  height: 30px;
+  margin-left: -4px;
+  margin-right: 10px;
+  border-radius: 8px;
+  border: none;
+  background: #10b981;
+  color: #032116;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background-color 0.16s ease, transform 0.14s ease;
+}
+
+.btn-mc-reopen-inline:hover {
+  background: #34d399;
+}
+
+.btn-mc-reopen-inline:active {
+  transform: scale(0.95);
 }
 
 .mc-launch-prompt-left {

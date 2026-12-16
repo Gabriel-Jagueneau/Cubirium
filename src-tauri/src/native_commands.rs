@@ -410,12 +410,16 @@ fn configure_macos_overlay_window(win: &tauri::WebviewWindow, bring_front: bool)
     }
     if let Ok(ns_win) = win.ns_window() {
         unsafe {
+            let style_mask_sel = sel_registerName(c"styleMask".as_ptr());
+            let set_style_mask_sel = sel_registerName(c"setStyleMask:".as_ptr());
             let set_behavior_sel = sel_registerName(c"setCollectionBehavior:".as_ptr());
             let set_level_sel = sel_registerName(c"setLevel:".as_ptr());
             let set_hides_sel = sel_registerName(c"setHidesOnDeactivate:".as_ptr());
             let set_can_hide_sel = sel_registerName(c"setCanHide:".as_ptr());
             let order_front_sel = sel_registerName(c"orderFrontRegardless".as_ptr());
 
+            let get_usize: extern "C" fn(*mut c_void, *mut c_void) -> usize =
+                std::mem::transmute(objc_msgSend as *const ());
             let msg_usize: extern "C" fn(*mut c_void, *mut c_void, usize) =
                 std::mem::transmute(objc_msgSend as *const ());
             let msg_isize: extern "C" fn(*mut c_void, *mut c_void, isize) =
@@ -425,8 +429,12 @@ fn configure_macos_overlay_window(win: &tauri::WebviewWindow, bring_front: bool)
             let msg_void: extern "C" fn(*mut c_void, *mut c_void) =
                 std::mem::transmute(objc_msgSend as *const ());
 
+            // Ajouter NSWindowStyleMaskNonactivatingPanel (1 << 7) pour empêcher macOS d'activer
+            // l'app Cubirium et de basculer hors du Space plein écran de Minecraft.
+            let cur_mask = get_usize(ns_win, style_mask_sel);
+            msg_usize(ns_win, set_style_mask_sel, cur_mask | (1 << 7));
+
             // CanJoinAllSpaces (1 << 0) | Stationary (1 << 4) | IgnoresCycle (1 << 6) | FullScreenAuxiliary (1 << 8)
-            // Permet d'apparaître par-dessus les Spaces plein écran natifs de macOS sans quitter le jeu.
             msg_usize(
                 ns_win,
                 set_behavior_sel,
@@ -449,14 +457,14 @@ pub fn show_players_overlay_internal(app: &AppHandle) -> Result<(), String> {
 
     if let Some(existing) = app.get_webview_window("players-overlay") {
         let _ = existing.set_position(tauri::Position::Logical(tauri::LogicalPosition::new(pos_x, pos_y)));
-        let _ = existing.set_always_on_top(true);
-        let _ = existing.set_visible_on_all_workspaces(true);
         #[cfg(target_os = "macos")]
         {
             configure_macos_overlay_window(&existing, true);
         }
         #[cfg(not(target_os = "macos"))]
         {
+            let _ = existing.set_always_on_top(true);
+            let _ = existing.set_visible_on_all_workspaces(true);
             let _ = existing.show();
             let _ = existing.set_focus();
         }
@@ -477,11 +485,15 @@ pub fn show_players_overlay_internal(app: &AppHandle) -> Result<(), String> {
         .resizable(false)
         .decorations(false)
         .transparent(true)
-        .always_on_top(true)
-        .visible_on_all_workspaces(true)
+        .focused(false)
         .skip_taskbar(true)
         .shadow(true)
         .visible(false);
+
+    #[cfg(not(target_os = "macos"))]
+    let builder = builder
+        .always_on_top(true)
+        .visible_on_all_workspaces(true);
 
     let win = builder.build().map_err(|e| e.to_string())?;
     #[cfg(target_os = "macos")]

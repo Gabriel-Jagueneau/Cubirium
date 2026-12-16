@@ -12807,30 +12807,47 @@ function isHostCurrentlyInOwnWorld() {
   return currentPlayersList.some(p => linked.some(a => a.username.toLowerCase() === String(p || '').toLowerCase()));
 }
 
-function updateMcLaunchPromptVisibility(statusChanged = false) {
-  const promptEl = document.getElementById('mcLaunchPrompt');
-  if (!promptEl) return;
+let mcLaunchPromptForcedOpen = false;
 
-  if (serverStatus === 'STOPPED' || !activeWorld) {
+function updateMcLaunchPromptVisibility(statusChanged = false) {
+  const morphEl = document.getElementById('consoleBottomMorph');
+  const promptEl = document.getElementById('mcLaunchPrompt');
+  const reopenBtn = document.getElementById('btnReopenMcLaunchPrompt');
+  if (!morphEl || !promptEl) return;
+
+  const isActivePhase = (serverStatus === 'STARTING' || serverStatus === 'RUNNING');
+  if (serverStatus === 'STOPPED' || !activeWorld || !isActivePhase) {
     mcLaunchPromptDismissedForRun = null;
-    promptEl.style.display = 'none';
+    mcLaunchPromptForcedOpen = false;
+    morphEl.classList.remove('is-showing-launch');
+    promptEl.setAttribute('aria-hidden', 'true');
+    if (reopenBtn) reopenBtn.style.display = 'none';
     return;
   }
 
   // Si un nouveau monde vient de démarrer, réinitialiser le dismiss
   if (statusChanged && serverStatus === 'STARTING' && mcLaunchPromptDismissedForRun && mcLaunchPromptDismissedForRun !== activeWorld) {
     mcLaunchPromptDismissedForRun = null;
+    mcLaunchPromptForcedOpen = false;
   }
 
   const activeAccount = getActiveLinkedMcAccount();
-  if (!activeAccount || mcLaunchPromptDismissedForRun === activeWorld || isHostCurrentlyInOwnWorld()) {
-    promptEl.style.display = 'none';
+  if (!activeAccount) {
+    morphEl.classList.remove('is-showing-launch');
+    promptEl.setAttribute('aria-hidden', 'true');
+    if (reopenBtn) reopenBtn.style.display = 'none';
     return;
   }
 
-  const isActivePhase = (serverStatus === 'STARTING' || serverStatus === 'RUNNING');
-  if (!isActivePhase) {
-    promptEl.style.display = 'none';
+  // Toujours proposer le bouton vert à gauche dans l'input terminal tant qu'un compte est lié et le monde actif
+  if (reopenBtn) reopenBtn.style.display = 'inline-flex';
+
+  const shouldShowBanner = mcLaunchPromptForcedOpen
+    || (mcLaunchPromptDismissedForRun !== activeWorld && !isHostCurrentlyInOwnWorld());
+
+  if (!shouldShowBanner) {
+    morphEl.classList.remove('is-showing-launch');
+    promptEl.setAttribute('aria-hidden', 'true');
     return;
   }
 
@@ -12845,18 +12862,30 @@ function updateMcLaunchPromptVisibility(statusChanged = false) {
   if (subEl) {
     subEl.textContent = `Ouvre le Launcher Minecraft avec le profil ${launcherLabel} prêt à lancer`;
   }
-  promptEl.style.display = 'flex';
+  morphEl.classList.add('is-showing-launch');
+  promptEl.setAttribute('aria-hidden', 'false');
 }
 window.updateMcLaunchPromptVisibility = updateMcLaunchPromptVisibility;
 
 function dismissMcLaunchPrompt() {
+  mcLaunchPromptForcedOpen = false;
   if (activeWorld) {
     mcLaunchPromptDismissedForRun = activeWorld;
   }
+  const morphEl = document.getElementById('consoleBottomMorph');
   const promptEl = document.getElementById('mcLaunchPrompt');
-  if (promptEl) promptEl.style.display = 'none';
+  if (morphEl) morphEl.classList.remove('is-showing-launch');
+  if (promptEl) promptEl.setAttribute('aria-hidden', 'true');
 }
 window.dismissMcLaunchPrompt = dismissMcLaunchPrompt;
+
+function reopenMcLaunchPrompt() {
+  if (!activeWorld || !getActiveLinkedMcAccount()) return;
+  mcLaunchPromptDismissedForRun = null;
+  mcLaunchPromptForcedOpen = true;
+  updateMcLaunchPromptVisibility(false);
+}
+window.reopenMcLaunchPrompt = reopenMcLaunchPrompt;
 
 async function launchMinecraftClientForActiveWorld() {
   if (!activeWorld || isLaunchingMinecraftClient) return;
