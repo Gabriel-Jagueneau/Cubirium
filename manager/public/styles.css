@@ -7710,7 +7710,10 @@ body.is-dragging-card * {
    ========================================================================== */
 .global-drop-overlay {
   position: fixed;
-  inset: 0;
+  top: var(--titlebar-h, 34px);
+  right: 0;
+  bottom: 0;
+  left: 0;
   background: rgba(10, 15, 30, 0.72);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
@@ -8715,7 +8718,10 @@ body.welcome-standalone-window .welcome-stage-card {
 /* --- Interactive Spotlight Walkthrough --- */
 .wt-overlay {
   position: fixed;
-  inset: 0;
+  top: var(--titlebar-h, 34px);
+  right: 0;
+  bottom: 0;
+  left: 0;
   z-index: 2500;
   pointer-events: auto;
   animation: wtFadeIn 0.2s ease;
@@ -8739,9 +8745,10 @@ body.welcome-standalone-window .welcome-stage-card {
 
 .wt-mask-svg {
   position: fixed;
-  inset: 0;
+  top: var(--titlebar-h, 34px);
+  left: 0;
   width: 100vw;
-  height: 100vh;
+  height: calc(100vh - var(--titlebar-h, 34px));
   pointer-events: none;
 }
 

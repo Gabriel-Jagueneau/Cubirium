@@ -11274,25 +11274,28 @@ function renderWalkthroughStep() {
   const target = document.querySelector(step.selector);
   const vw = window.innerWidth;
   const vh = window.innerHeight;
+  const titlebarEl = document.getElementById('appTitlebar');
+  const titlebarH = (titlebarEl && titlebarEl.offsetHeight) ? titlebarEl.offsetHeight : 34;
+  const minTop = titlebarH + 6;
   const pad = typeof step.pad === 'number' ? step.pad : 8;
 
-  let rect = { left: vw / 2 - 140, top: vh / 2 - 60, width: 280, height: 120 };
+  let rect = { left: vw / 2 - 140, top: Math.max(minTop, vh / 2 - 60), width: 280, height: 120 };
   if (step.anchor === 'console-top-right') {
     const consoleEl = document.querySelector('.console-panel');
     const targetRect = target ? target.getBoundingClientRect() : null;
     if (targetRect && targetRect.width >= 120 && targetRect.height >= 24) {
       rect = {
         left: Math.max(8, targetRect.left - pad),
-        top: Math.max(8, targetRect.top - pad),
+        top: Math.max(minTop, targetRect.top - pad),
         width: Math.min(vw - 16, targetRect.width + pad * 2),
-        height: Math.min(vh - 16, targetRect.height + pad * 2)
+        height: Math.min(vh - minTop - 8, targetRect.height + pad * 2)
       };
     } else if (consoleEl) {
       const cr = consoleEl.getBoundingClientRect();
       const boxW = Math.min(340, Math.max(220, cr.width * 0.42));
       rect = {
         left: Math.max(8, cr.right - boxW - 14),
-        top: Math.max(8, cr.top + 12),
+        top: Math.max(minTop, cr.top + 12),
         width: boxW,
         height: 48
       };
@@ -11301,7 +11304,7 @@ function renderWalkthroughStep() {
     const r = target.getBoundingClientRect();
     if (r.width > 0 && r.height > 0) {
       const left = Math.max(8, r.left - pad);
-      const top = Math.max(8, r.top - pad);
+      const top = Math.max(minTop, r.top - pad);
       rect = {
         left,
         top,
@@ -11312,7 +11315,7 @@ function renderWalkthroughStep() {
   }
 
   cutout.setAttribute('x', String(rect.left));
-  cutout.setAttribute('y', String(rect.top));
+  cutout.setAttribute('y', String(Math.max(4, rect.top - titlebarH)));
   cutout.setAttribute('width', String(rect.width));
   cutout.setAttribute('height', String(rect.height));
 
@@ -11322,9 +11325,9 @@ function renderWalkthroughStep() {
   const bRight = document.getElementById('wtBlurRight');
   if (bTop && bBottom && bLeft && bRight) {
     bTop.style.left = '0px';
-    bTop.style.top = '0px';
+    bTop.style.top = `${titlebarH}px`;
     bTop.style.width = `${vw}px`;
-    bTop.style.height = `${Math.max(0, rect.top)}px`;
+    bTop.style.height = `${Math.max(0, rect.top - titlebarH)}px`;
 
     bBottom.style.left = '0px';
     bBottom.style.top = `${rect.top + rect.height}px`;
@@ -11347,10 +11350,11 @@ function renderWalkthroughStep() {
   ring.style.width = `${rect.width}px`;
   ring.style.height = `${rect.height}px`;
 
-  // Position coachmark centered along the highlighted target axis without clipping
+  // Position coachmark centered along the highlighted target axis without clipping or touching titlebar
   const cw = coach.offsetWidth || 350;
   const ch = coach.offsetHeight || 210;
   const gap = 18;
+  const minCy = titlebarH + 14;
   let cx;
   let cy;
 
@@ -11375,7 +11379,7 @@ function renderWalkthroughStep() {
   }
 
   cx = Math.max(16, Math.min(vw - cw - 16, cx));
-  cy = Math.max(16, Math.min(vh - ch - 16, cy));
+  cy = Math.max(minCy, Math.min(vh - ch - 16, cy));
   coach.style.left = `${Math.round(cx)}px`;
   coach.style.top = `${Math.round(cy)}px`;
 }
