@@ -2140,6 +2140,7 @@ body.welcome-standalone-window .app-titlebar {
 .modal-card {
   width: 580px;
   max-width: 90vw;
+  height: min(78vh, 720px);
   max-height: calc(100vh - var(--titlebar-h, 34px) - 32px);
   margin: auto;
   background: var(--bg-surface);
@@ -3748,7 +3749,6 @@ select option {
 .options-modal {
   width: 840px;
   max-width: 95vw;
-  max-height: 88vh;
 }
 
 .options-modal-content {
@@ -3756,7 +3756,8 @@ select option {
   overflow-y: auto;
   overflow-y: overlay;
   scrollbar-gutter: stable;
-  max-height: 580px;
+  flex: 1;
+  min-height: 0;
 }
 
 .options-grid {
@@ -3940,8 +3941,6 @@ select option {
 .players-modal {
   width: 800px;
   max-width: 95vw;
-  min-height: 540px;
-  max-height: 85vh;
   overflow: visible !important;
 }
 
@@ -4650,7 +4649,6 @@ select option {
 .modal-extra-large.player-detail-card {
   width: 1030px;
   max-width: 95vw;
-  max-height: 90vh;
   background: var(--bg-surface);
   border: 1px solid var(--border-color);
   border-radius: var(--radius-lg);
@@ -7393,7 +7391,6 @@ body.is-dragging-card * {
 .uninstall-modal-card {
   width: 530px;
   max-width: 92vw;
-  max-height: calc(100vh - 48px);
   padding: 0;
   overflow: hidden;
   display: flex;
@@ -8903,8 +8900,6 @@ body.has-floating-focus .floating-window-backdrop {
 #appSettingsModal .modal-card-large {
   width: 720px;
   max-width: 92vw;
-  height: 78vh;
-  max-height: 760px;
   display: flex;
   flex-direction: column;
 }
