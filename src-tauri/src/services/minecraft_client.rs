@@ -149,14 +149,6 @@ pub fn detect_launcher_accounts() -> Vec<DetectedLauncherAccount> {
     found
 }
 
-/// Vérifie si un des comptes liés correspond au joueur donné (insensible à la casse).
-pub fn is_linked_account_username(username: &str) -> bool {
-    let cfg = get_settings();
-    cfg.linked_accounts
-        .iter()
-        .any(|a| a.username.eq_ignore_ascii_case(username.trim()))
-}
-
 /// Vérifie si l'utilisateur hôte (un de ses comptes liés) est actuellement connecté dans son propre serveur.
 pub fn is_host_in_players_list(players: &[String]) -> bool {
     let cfg = get_settings();

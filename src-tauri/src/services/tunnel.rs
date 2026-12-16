@@ -221,11 +221,6 @@ impl TunnelService {
         inner.public_world_info = info;
     }
 
-    pub async fn set_local_port(&self, port: u16) {
-        let mut inner = self.inner.write().await;
-        inner.local_port = port;
-    }
-
     fn snapshot(inner: &TunnelInner) -> TunnelState {
         let last_logs: Vec<String> = inner
             .logs

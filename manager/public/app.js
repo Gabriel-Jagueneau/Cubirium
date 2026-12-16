@@ -10096,13 +10096,6 @@ function switchLegalTab(tab, btn) {
       else b.classList.remove('active');
     }
   });
-
-  const pill = document.getElementById('legalSlidingPill');
-  const targetBtn = btn || document.getElementById(`btnLegalTab${tab.charAt(0).toUpperCase() + tab.slice(1)}`);
-  if (pill && targetBtn) {
-    pill.style.width = targetBtn.offsetWidth + 'px';
-    pill.style.transform = `translateX(${targetBtn.offsetLeft}px)`;
-  }
 }
 window.switchLegalTab = switchLegalTab;
 

@@ -162,7 +162,7 @@ impl ModTextureService {
         )?;
         let mut base = image::load_from_memory(&base_bytes).ok()?.to_rgba8();
         let (tr, tg, tb) = match color_opt {
-            Some(c) => (((c >> 16) & 0xff) as u32, ((c >> 8) & 0xff) as u32, (c & 0xff) as u32),
+            Some(c) => ((c >> 16) & 0xff, (c >> 8) & 0xff, c & 0xff),
             None => (160u32, 101u32, 64u32),
         };
         for p in base.pixels_mut() {
