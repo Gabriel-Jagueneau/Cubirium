@@ -577,6 +577,7 @@ pub async fn start_players_overlay_drag(app: AppHandle) -> Result<(), String> {
 pub async fn terminate_app(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
     let _ = state.minecraft.stop_world(false, None).await;
     let _ = state.tunnel.stop().await;
+    let _ = tokio::task::spawn_blocking(minecraft_client::cleanup_temporary_launcher_profiles).await;
     app.exit(0);
     Ok(())
 }

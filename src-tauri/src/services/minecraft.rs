@@ -1786,6 +1786,10 @@ impl MinecraftService {
 
             mc_wait.write_world_runtime(&wpath_wait, final_rt, st_ms);
             mc_wait.tunnel.stop().await;
+            let _ = tokio::task::spawn_blocking(
+                crate::services::minecraft_client::cleanup_temporary_launcher_profiles,
+            )
+            .await;
             mc_wait
                 .append_log(
                     Some(&wid_wait),

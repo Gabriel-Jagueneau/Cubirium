@@ -621,17 +621,17 @@ fn upsert_launcher_profile(
         root["profiles"] = json!({});
     }
 
+    // Supprimer toute ancienne configuration temporaire Cubirium afin de n'en garder qu'une seule active
+    if let Some(map) = root["profiles"].as_object_mut() {
+        map.retain(|k, _| !k.starts_with("cubirium_"));
+    }
+
     let profile_key = sanitize_profile_key(world_id);
     let now_iso = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
     let profile_name = format!("Cubirium - {}", world_id);
 
-    let existing_created = root["profiles"][&profile_key]["created"]
-        .as_str()
-        .map(|s| s.to_string())
-        .unwrap_or_else(|| now_iso.clone());
-
     root["profiles"][&profile_key] = json!({
-        "created": existing_created,
+        "created": now_iso,
         "gameDir": instance_dir.to_string_lossy(),
         "icon": icon_uri,
         "lastUsed": now_iso,
@@ -655,11 +655,100 @@ fn upsert_launcher_profile(
         version_id,
         instance_dir,
         icon_uri,
-        &existing_created,
+        &now_iso,
         &now_iso,
     );
 
     Ok(profile_name)
+}
+
+/// Supprime les configurations temporaires `cubirium_*` du Launcher Minecraft officiel
+/// (appelé à l'arrêt du serveur, à la fermeture et au démarrage de Cubirium).
+pub fn cleanup_temporary_launcher_profiles() {
+    let Some(mc_dir) = official_minecraft_dir() else {
+        return;
+    };
+    let profiles_path = mc_dir.join("launcher_profiles.json");
+    let mut fallback_profile: Option<(String, Value)> = None;
+
+    if let Ok(raw) = fs::read_to_string(&profiles_path) {
+        if let Ok(mut root) = serde_json::from_str::<Value>(&raw) {
+            let mut modified = false;
+            if let Some(map) = root["profiles"].as_object_mut() {
+                let before = map.len();
+                map.retain(|k, _| !k.starts_with("cubirium_"));
+                if map.len() != before {
+                    modified = true;
+                }
+                // Chercher le profil "latest-release" de l'utilisateur pour restaurer proprement la sélection
+                if let Some((k, v)) = map
+                    .iter()
+                    .find(|(_, v)| v["type"].as_str() == Some("latest-release"))
+                    .or_else(|| map.iter().next())
+                {
+                    fallback_profile = Some((k.clone(), v.clone()));
+                }
+            }
+            if root["selectedProfile"]
+                .as_str()
+                .map(|s| s.starts_with("cubirium_"))
+                .unwrap_or(false)
+            {
+                if let Some((ref fk, _)) = fallback_profile {
+                    root["selectedProfile"] = json!(fk);
+                } else if let Some(obj) = root.as_object_mut() {
+                    obj.remove("selectedProfile");
+                }
+                modified = true;
+            }
+            if modified {
+                if let Ok(serialized) = serde_json::to_string_pretty(&root) {
+                    let _ = fs::write(&profiles_path, serialized);
+                }
+            }
+        }
+    }
+
+    // Nettoyer aussi launcher_ui_state.json s'il pointe encore vers une config cubirium_*
+    let state_path = mc_dir.join("launcher_ui_state.json");
+    if let Ok(raw) = fs::read_to_string(&state_path) {
+        if let Some(json_start) = raw.find('{') {
+            let prefix = &raw[..json_start];
+            if let Ok(mut root) = serde_json::from_str::<Value>(&raw[json_start..]) {
+                if let Some(ui_str) = root["data"]["UiSettings"].as_str() {
+                    if let Ok(mut ui_settings) = serde_json::from_str::<Value>(ui_str) {
+                        let is_cubirium_selected = ui_settings["homePageLastSelected"]
+                            ["javaConfiguration"]["id"]
+                            .as_str()
+                            .map(|s| s.starts_with("cubirium_"))
+                            .unwrap_or(false);
+                        if is_cubirium_selected {
+                            if let Some((fk, fv)) = fallback_profile {
+                                ui_settings["homePageLastSelected"]["javaConfiguration"] = json!({
+                                    "id": fk,
+                                    "name": fv["name"].as_str().unwrap_or(""),
+                                    "type": fv["type"].as_str().unwrap_or("latest-release"),
+                                    "versionId": fv["lastVersionId"].as_str().unwrap_or("latest-release"),
+                                    "icon": fv["icon"].as_str().unwrap_or("Grass"),
+                                    "created": fv["created"].as_str().unwrap_or("1970-01-02T00:00:00.000Z"),
+                                    "lastUsed": fv["lastUsed"].as_str().unwrap_or("1970-01-02T00:00:00.000Z"),
+                                    "resolution": {}
+                                });
+                            } else if let Some(obj) = ui_settings.as_object_mut() {
+                                obj.remove("homePageLastSelected");
+                            }
+                            if let Ok(new_ui_str) = serde_json::to_string(&ui_settings) {
+                                root["data"]["UiSettings"] = Value::String(new_ui_str);
+                                if let Ok(body) = serde_json::to_string_pretty(&root) {
+                                    let _ = fs::write(&state_path, format!("{}{}", prefix, body));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 /// Met à jour `launcher_ui_state.json` (en préservant son en-tête `#$ ... $#`) pour que le

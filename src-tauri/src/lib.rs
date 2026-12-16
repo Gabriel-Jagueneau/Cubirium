@@ -113,6 +113,11 @@ pub fn run() {
                 eprintln!("[Cubirium] Raccourci overlay non enregistré: {}", e);
             }
 
+            // Nettoyer d'éventuelles configurations temporaires Cubirium restées dans le Launcher Minecraft
+            tokio::task::spawn_blocking(
+                services::minecraft_client::cleanup_temporary_launcher_profiles,
+            );
+
             // Watcher zéro-CPU sur le bus SSE : ferme immédiatement l'overlay Joueurs si l'hôte quitte son monde ou arrête le serveur
             let overlay_watch_handle = app.handle().clone();
             let mut overlay_rx = app_state.sse_tx.subscribe();
@@ -237,6 +242,10 @@ pub fn run() {
                             async {
                                 let _ = st.minecraft.stop_world(false, None).await;
                                 let _ = st.tunnel.stop().await;
+                                let _ = tokio::task::spawn_blocking(
+                                    services::minecraft_client::cleanup_temporary_launcher_profiles,
+                                )
+                                .await;
                             },
                         )
                         .await;
