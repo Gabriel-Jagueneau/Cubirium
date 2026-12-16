@@ -11717,78 +11717,19 @@ function formatCompactEtaBtn(secs) {
   return `~${m}m ${s < 10 ? '0' : ''}${s}s`;
 }
 
-let _compactEtaTargetEndMs = null;
-let _compactEtaTimer = null;
-let _compactLastPercent = 0;
-let _compactStartedAtMs = null;
-
-function stopCompactEtaTicker() {
-  if (_compactEtaTimer) {
-    clearInterval(_compactEtaTimer);
-    _compactEtaTimer = null;
-  }
-  _compactEtaTargetEndMs = null;
-  _compactLastPercent = 0;
-  _compactStartedAtMs = null;
-}
-
-function renderCompactEtaFromTarget() {
-  const sub = document.getElementById('compactProgressSub');
-  if (!sub) return;
-  if (_compactLastPercent >= 95) {
-    sub.textContent = 'Finalisation...';
-    return;
-  }
-  const now = Date.now();
-  const elapsedSec = _compactStartedAtMs ? (now - _compactStartedAtMs) / 1000 : 0;
-  if (_compactEtaTargetEndMs === null) {
-    sub.textContent = 'Calcul...';
-    return;
-  }
-  let remSecs = Math.ceil((_compactEtaTargetEndMs - now) / 1000);
-  // Si le tampon Zstd bloque l'envoi SSE alors qu'on est loin de 95%, recalculer depuis le temps réel écoulé
-  if (remSecs <= 1 && _compactLastPercent < 90) {
-    if (_compactLastPercent >= 5 && elapsedSec >= 1.5) {
-      const estRem = Math.ceil((elapsedSec * (95 - _compactLastPercent)) / _compactLastPercent);
-      sub.textContent = formatCompactEtaBtn(Math.max(2, estRem));
-    } else {
-      sub.textContent = 'Compression...';
-    }
-    return;
-  }
-  sub.textContent = formatCompactEtaBtn(Math.max(1, remSecs));
-}
-
-function ensureCompactEtaTicker() {
-  if (_compactEtaTimer) return;
-  _compactEtaTimer = setInterval(renderCompactEtaFromTarget, 250);
-}
-
 function updateCompactProgressUI(d) {
   if (!d) return;
   const btn = document.getElementById('btnCompactWorldFromManage');
   const bar = document.getElementById('compactProgressBar');
   const pct = document.getElementById('compactProgressPct');
+  const sub = document.getElementById('compactProgressSub');
   if (!btn) return;
   btn.classList.add('is-compacting');
-  if (!_compactStartedAtMs) _compactStartedAtMs = Date.now();
   const p = Math.max(0, Math.min(100, Number(d.percent) || 0));
-  _compactLastPercent = p;
   if (bar) bar.style.width = `${p}%`;
   if (pct) pct.textContent = `${p}%`;
-
-  if (typeof d.etaSeconds === 'number' && isFinite(d.etaSeconds) && d.etaSeconds > 0) {
-    const newTarget = Date.now() + d.etaSeconds * 1000;
-    if (_compactEtaTargetEndMs === null) {
-      _compactEtaTargetEndMs = newTarget;
-    } else {
-      _compactEtaTargetEndMs = _compactEtaTargetEndMs * 0.4 + newTarget * 0.6;
-    }
-  }
-  ensureCompactEtaTicker();
-  renderCompactEtaFromTarget();
-  if (p >= 100) {
-    stopCompactEtaTicker();
+  if (sub) {
+    sub.textContent = p >= 95 ? 'Finalisation...' : formatCompactEtaBtn(d.etaSeconds);
   }
 }
 
@@ -11797,7 +11738,6 @@ async function compactCurrentManageWorld() {
   if (!worldId) return;
   const btn = document.getElementById('btnCompactWorldFromManage');
   if (btn) btn.disabled = true;
-  stopCompactEtaTicker();
   updateCompactProgressUI({ percent: 2, etaSeconds: null });
   try {
     const res = await fetch('/api/worlds/compact', {
@@ -11821,7 +11761,6 @@ async function compactCurrentManageWorld() {
     if (bar) bar.style.width = '0%';
     showToast(err.message, 'error');
   } finally {
-    stopCompactEtaTicker();
     if (btn) {
       btn.disabled = false;
       btn.classList.remove('is-compacting');
