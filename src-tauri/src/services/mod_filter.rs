@@ -119,6 +119,7 @@ static HARD_CLIENT_OVERRIDES: Lazy<Vec<Regex>> = Lazy::new(|| {
         r"(?i)animatica",
         r"(?i)fabricskyboxes",
         r"(?i)bobby-",
+        r"(?i)^cwb[_-]|cubes[_-]?without[_-]?borders",
     ]
     .iter()
     .filter_map(|p| Regex::new(p).ok())
@@ -445,7 +446,10 @@ pub fn inspect_jar(jar_path: &Path, is_server_pack: bool) -> AnalyzedMod {
             is_client_only = true;
             reason = "Mod graphique/client détecté par nom".to_string();
         }
-    } else if HARD_CLIENT_OVERRIDES.iter().any(|r| r.is_match(&filename)) {
+    } else if HARD_CLIENT_OVERRIDES
+        .iter()
+        .any(|r| r.is_match(&filename) || r.is_match(&mod_id))
+    {
         is_client_only = true;
         reason = "Mod de rendu client incompatible serveur".to_string();
     }

@@ -1528,7 +1528,12 @@ impl MinecraftService {
         let _ = fs::write(&p, lines.join("\n") + "\n");
     }
 
-    pub async fn start_world(self: &Arc<Self>, world_id: &str, force: bool) -> Result<MinecraftState, String> {
+    pub fn start_world<'a>(
+        self: &'a Arc<Self>,
+        world_id: &'a str,
+        force: bool,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<MinecraftState, String>> + Send + 'a>> {
+        Box::pin(async move {
         let world_path = self.resolve_world_path(world_id)?;
         if world_path.join(".cubirium-compacted.json").exists() {
             return Err("Ce monde est compacté. Décompactez-le avant de le lancer.".to_string());
@@ -1802,6 +1807,35 @@ impl MinecraftService {
                     || was_starting
                     || launched_at.elapsed() < Duration::from_secs(10));
             if abnormal {
+                // Auto-isolation des mods client-only qui ont provoqué un crash DEDICATED_SERVER / LWJGL au démarrage
+                let auto_isolated = if was_starting {
+                    let wp_clone = wpath_wait.clone();
+                    tokio::task::spawn_blocking(move || Self::isolate_crashing_client_mods(&wp_clone))
+                        .await
+                        .unwrap_or_default()
+                } else {
+                    Vec::new()
+                };
+
+                if !auto_isolated.is_empty() && Self::try_consume_auto_heal_budget(&wid_wait) {
+                    mc_wait
+                        .append_log(
+                            Some(&wid_wait),
+                            &format!(
+                                "Mod(s) client incompatible(s) isolé(s) automatiquement ({}) — redémarrage du serveur...",
+                                auto_isolated.join(", ")
+                            ),
+                        )
+                        .await;
+                    let mc_retry = Arc::clone(&mc_wait);
+                    let wid_retry = wid_wait.clone();
+                    tokio::spawn(Box::pin(async move {
+                        tokio::time::sleep(Duration::from_millis(600)).await;
+                        let _ = mc_retry.start_world(&wid_retry, false).await;
+                    }));
+                    return;
+                }
+
                 let reason = format!(
                     "Arrêt inattendu du serveur (code {}).",
                     exit_code.unwrap_or(-1)
@@ -1833,6 +1867,7 @@ impl MinecraftService {
         });
 
         Ok(state_now)
+        })
     }
 
     async fn handle_server_log_line(&self, world_id: &str, version: &str, raw_line: &str) {
@@ -2905,7 +2940,18 @@ impl MinecraftService {
             }
         }
 
-        // 4b. Isoler d'éventuels mods purement client/rendu restés dans mods/ (évite les crashs LWJGL au démarrage)
+        // 4b. Isoler les mods client responsables d'un crash récent (crash-reports / latest.log)
+        let mut suspected_mod: Option<String> = None;
+        let crash_isolated = Self::isolate_crashing_client_mods(&wp);
+        if !crash_isolated.is_empty() {
+            suspected_mod = crash_isolated.first().cloned();
+            fixes.push(format!(
+                "Mod(s) client fautif(s) isolé(s) depuis le rapport de crash : {}",
+                crash_isolated.join(", ")
+            ));
+        }
+
+        // 4c. Isoler d'éventuels mods purement client/rendu restés dans mods/ (évite les crashs LWJGL au démarrage)
         let mods_dir = wp.join("mods");
         if mods_dir.is_dir() {
             let client_only_dir = wp.join(".cubirium-client-only-mods");
@@ -2970,11 +3016,132 @@ impl MinecraftService {
             "success": true,
             "corrupted": false,
             "diagnosis": "Diagnostic et réparation terminés.",
-            "suspectedMod": Value::Null,
+            "suspectedMod": suspected_mod,
             "fixes": fixes,
             "message": "Le monde a été réparé et est prêt à redémarrer.",
             "report": report,
         }))
+    }
+
+    /// Limite les redémarrages d'auto-guérison à 5 tentatives par fenêtre de 3 minutes pour éviter toute boucle infinie.
+    fn try_consume_auto_heal_budget(world_id: &str) -> bool {
+        static BUDGET: once_cell::sync::Lazy<std::sync::Mutex<HashMap<String, (Instant, u8)>>> =
+            once_cell::sync::Lazy::new(|| std::sync::Mutex::new(HashMap::new()));
+        let Ok(mut map) = BUDGET.lock() else {
+            return false;
+        };
+        let now = Instant::now();
+        let entry = map.entry(world_id.to_string()).or_insert((now, 0));
+        if now.duration_since(entry.0) > Duration::from_secs(180) {
+            *entry = (now, 0);
+        }
+        if entry.1 >= 5 {
+            return false;
+        }
+        entry.1 += 1;
+        true
+    }
+
+    /// Analyse les rapports de crash FML/NeoForge/Forge/Fabric (`crash-reports/*.txt` et `logs/latest.log`)
+    /// pour détecter les mods client-only ayant planté sur serveur dédié (`DEDICATED_SERVER`, `RuntimeDistCleaner`,
+    /// `org/lwjgl`, `net/minecraft/client`) et les déplacer vers `.cubirium-client-only-mods/`.
+    fn isolate_crashing_client_mods(world_path: &Path) -> Vec<String> {
+        let mods_dir = world_path.join("mods");
+        if !mods_dir.is_dir() {
+            return Vec::new();
+        }
+        let client_only_dir = world_path.join(".cubirium-client-only-mods");
+        let mut texts: Vec<(Option<PathBuf>, String)> = Vec::new();
+
+        // 1. Rapports de crash récents (.txt non archivés)
+        let crash_dir = world_path.join("crash-reports");
+        if let Ok(rd) = fs::read_dir(&crash_dir) {
+            let mut files: Vec<PathBuf> = rd
+                .flatten()
+                .map(|e| e.path())
+                .filter(|p| p.extension().map(|x| x == "txt").unwrap_or(false))
+                .collect();
+            files.sort_by_key(|p| {
+                fs::metadata(p)
+                    .and_then(|m| m.modified())
+                    .ok()
+            });
+            if let Some(latest_crash) = files.into_iter().rev().next() {
+                if let Ok(txt) = fs::read_to_string(&latest_crash) {
+                    texts.push((Some(latest_crash), txt));
+                }
+            }
+        }
+
+        // 2. logs/latest.log en complément
+        let latest_log = world_path.join("logs").join("latest.log");
+        if let Ok(txt) = fs::read_to_string(&latest_log) {
+            texts.push((None, txt));
+        }
+
+        static MOD_FILE_RE: once_cell::sync::Lazy<Regex> = once_cell::sync::Lazy::new(|| {
+            Regex::new(r"(?i)Mod file:\s*[^\r\n]*?[/\\]mods[/\\]([^\r\n/\\]+\.jar)").unwrap()
+        });
+        static MOD_JAR_IN_PATH_RE: once_cell::sync::Lazy<Regex> = once_cell::sync::Lazy::new(|| {
+            Regex::new(r"(?i)[/\\]mods[/\\]([^\r\n/\\:\s]+\.jar)").unwrap()
+        });
+
+        let mut candidate_jars: Vec<String> = Vec::new();
+        let mut crash_files_to_archive: Vec<PathBuf> = Vec::new();
+
+        for (src_path, txt) in &texts {
+            let is_client_dist_crash = txt.contains("DEDICATED_SERVER")
+                || txt.contains("RuntimeDistCleaner")
+                || txt.contains("org/lwjgl/")
+                || txt.contains("org.lwjgl.")
+                || txt.contains("net/minecraft/client/")
+                || txt.contains("net.minecraft.client.");
+            if !is_client_dist_crash {
+                continue;
+            }
+            for cap in MOD_FILE_RE.captures_iter(txt) {
+                if let Some(m) = cap.get(1) {
+                    let jar = m.as_str().trim().to_string();
+                    if !candidate_jars.contains(&jar) {
+                        candidate_jars.push(jar);
+                    }
+                }
+            }
+            if candidate_jars.is_empty() {
+                for cap in MOD_JAR_IN_PATH_RE.captures_iter(txt) {
+                    if let Some(m) = cap.get(1) {
+                        let jar = m.as_str().trim().to_string();
+                        if !candidate_jars.contains(&jar) {
+                            candidate_jars.push(jar);
+                        }
+                    }
+                }
+            }
+            if let Some(p) = src_path {
+                crash_files_to_archive.push(p.clone());
+            }
+        }
+
+        let mut moved = Vec::new();
+        for jar in candidate_jars {
+            let src = mods_dir.join(&jar);
+            if src.is_file() {
+                let _ = fs::create_dir_all(&client_only_dir);
+                let dst = client_only_dir.join(&jar);
+                if fs::rename(&src, &dst).is_ok() {
+                    moved.push(jar);
+                }
+            }
+        }
+
+        if !moved.is_empty() {
+            for p in crash_files_to_archive {
+                let renamed = p.with_extension("txt.repaired");
+                let _ = fs::rename(&p, &renamed);
+            }
+        }
+
+        moved
     }
 
     pub async fn get_migration_status(&self, world_id: &str) -> Value {
