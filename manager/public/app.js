@@ -1614,47 +1614,80 @@ function openWorldContextMenu(worldId, clientX, clientY) {
   const isServerRunning = (serverStatus !== 'STOPPED');
   const isActionDisabled = isServerRunning || isRunning;
   const isPinned = getPinnedWorldIds().includes(w.id);
-
-  let primaryItem;
-  if (isRunning) {
-    if (isDownloadingJava) {
-      primaryItem = { label: 'Téléchargement...', className: 'primary', disabled: true, icon: CTX_ICONS.spinner };
-    } else if (isCardStarting) {
-      primaryItem = { label: 'Annuler le lancement', className: 'stop', disabled: false, icon: CTX_ICONS.stop, onClick: () => stopActiveWorld() };
-    } else if (isCardStopping) {
-      primaryItem = { label: 'Arrêt en cours...', className: 'stop', disabled: true, icon: CTX_ICONS.spinner };
-    } else {
-      primaryItem = { label: 'Arrêter', className: 'stop', disabled: false, icon: CTX_ICONS.stop, onClick: () => stopActiveWorld() };
-    }
-  } else if (w.isCorrupted) {
-    primaryItem = { label: 'Ouvrir le dossier', className: '', disabled: false, icon: CTX_ICONS.folder, onClick: () => openWorldFolder(w.id) };
-  } else if (w.needsRepair) {
-    primaryItem = { label: 'Réparer', className: 'repair', disabled: isServerRunning, icon: CTX_ICONS.repair, onClick: () => triggerWorldRepair(w.id) };
-  } else {
-    primaryItem = { label: 'Lancer', className: 'primary', disabled: isServerRunning, icon: CTX_ICONS.play, onClick: () => startWorld(w.id) };
-  }
-
   const hasLinkedMcAccount = typeof getActiveLinkedMcAccount === 'function' && !!getActiveLinkedMcAccount();
-  const canLaunchClientOnly = hasLinkedMcAccount && !w.isCompacted && !w.isCorrupted;
 
-  const menuSpec = [
-    primaryItem,
-    ...(canLaunchClientOnly ? [
-      { label: 'Lancer le client', disabled: false, icon: CTX_ICONS.client, onClick: () => launchMinecraftClientOnly(w.id) }
-    ] : []),
-    ...(w.isCorrupted && !isRunning ? [
+  let menuSpec = [];
+
+  if (w.isCompacted) {
+    // Monde compacté : uniquement Décompacter + Supprimer
+    menuSpec = [
+      { label: 'Décompacter', className: 'primary', disabled: isServerRunning, icon: CTX_ICONS.refresh, onClick: () => uncompactWorld(w.id, null) },
+      { type: 'separator' },
+      { label: 'Supprimer', className: 'danger', disabled: isServerRunning, icon: CTX_ICONS.trash, onClick: () => openDeleteWorld(w.id) }
+    ];
+  } else if (isCardStopping) {
+    // Arrêt en cours
+    menuSpec = [
+      { label: 'Arrêt en cours...', className: 'stop', disabled: true, icon: CTX_ICONS.spinner }
+    ];
+  } else if (isCardStarting || (isRunning && isDownloadingJava)) {
+    // En lancement
+    menuSpec = [
+      isDownloadingJava
+        ? { label: 'Téléchargement...', className: 'primary', disabled: true, icon: CTX_ICONS.spinner }
+        : { label: 'Annuler le lancement', className: 'stop', disabled: false, icon: CTX_ICONS.stop, onClick: () => stopActiveWorld() },
+      ...(hasLinkedMcAccount ? [
+        { label: 'Lancer le client', disabled: false, icon: CTX_ICONS.client, onClick: () => launchMinecraftClientOnly(w.id) }
+      ] : []),
+      { type: 'separator' },
+      { label: isPinned ? 'Désépingler' : 'Épingler', className: isPinned ? 'pinned' : '', disabled: false, icon: CTX_ICONS.pin(isPinned), onClick: () => togglePinWorld(w.id) }
+    ];
+  } else if (isRunning) {
+    // Monde en ligne
+    menuSpec = [
+      { label: 'Arrêter', className: 'stop', disabled: false, icon: CTX_ICONS.stop, onClick: () => stopActiveWorld() },
+      ...(hasLinkedMcAccount ? [
+        { label: 'Lancer Minecraft', className: 'primary', disabled: false, icon: CTX_ICONS.client, onClick: () => launchMinecraftClientForActiveWorld() }
+      ] : []),
+      { type: 'separator' },
+      { label: 'Joueurs', disabled: false, icon: CTX_ICONS.players, onClick: () => openPlayersManager(w.id) },
+      { type: 'separator' },
+      { label: isPinned ? 'Désépingler' : 'Épingler', className: isPinned ? 'pinned' : '', disabled: false, icon: CTX_ICONS.pin(isPinned), onClick: () => togglePinWorld(w.id) }
+    ];
+  } else if (w.isCorrupted) {
+    // Monde cassé / corrompu
+    menuSpec = [
+      { label: 'Ouvrir le dossier', disabled: false, icon: CTX_ICONS.folder, onClick: () => openWorldFolder(w.id) },
       { label: 'Tenter une réparation', className: 'repair', disabled: isServerRunning, icon: CTX_ICONS.repair, onClick: () => triggerWorldRepair(w.id) },
-      { label: 'Forcer le démarrage', className: '', disabled: isServerRunning, icon: CTX_ICONS.play, onClick: () => startWorld(w.id, true) }
-    ] : []),
-    { type: 'separator' },
-    { label: 'Joueurs', disabled: false, icon: CTX_ICONS.players, onClick: () => openPlayersManager(w.id) },
-    { label: 'Paramètres', disabled: isActionDisabled, icon: CTX_ICONS.sliders, onClick: () => openEditProps(w.id) },
-    { label: 'Éditer', disabled: isActionDisabled, icon: CTX_ICONS.settings, onClick: () => openRenameWorld(w.id) },
-    { type: 'separator' },
-    { label: isPinned ? 'Désépingler' : 'Épingler', className: isPinned ? 'pinned' : '', disabled: false, icon: CTX_ICONS.pin(isPinned), onClick: () => togglePinWorld(w.id) },
-    { type: 'separator' },
-    { label: 'Supprimer', className: 'danger', disabled: isActionDisabled, icon: CTX_ICONS.trash, onClick: () => openDeleteWorld(w.id) }
-  ];
+      { type: 'separator' },
+      { label: 'Supprimer', className: 'danger', disabled: isActionDisabled, icon: CTX_ICONS.trash, onClick: () => openDeleteWorld(w.id) }
+    ];
+  } else if (w.needsRepair) {
+    // Monde à réparer
+    menuSpec = [
+      { label: 'Réparer', className: 'repair', disabled: isServerRunning, icon: CTX_ICONS.repair, onClick: () => triggerWorldRepair(w.id) },
+      { label: 'Ouvrir le dossier', disabled: false, icon: CTX_ICONS.folder, onClick: () => openWorldFolder(w.id) },
+      { type: 'separator' },
+      { label: 'Éditer', disabled: isActionDisabled, icon: CTX_ICONS.settings, onClick: () => openRenameWorld(w.id) },
+      { label: 'Supprimer', className: 'danger', disabled: isActionDisabled, icon: CTX_ICONS.trash, onClick: () => openDeleteWorld(w.id) }
+    ];
+  } else {
+    // Monde arrêté normal
+    menuSpec = [
+      { label: 'Lancer', className: 'primary', disabled: isServerRunning, icon: CTX_ICONS.play, onClick: () => startWorld(w.id) },
+      ...(hasLinkedMcAccount ? [
+        { label: 'Lancer le client', disabled: false, icon: CTX_ICONS.client, onClick: () => launchMinecraftClientOnly(w.id) }
+      ] : []),
+      { type: 'separator' },
+      { label: 'Joueurs', disabled: false, icon: CTX_ICONS.players, onClick: () => openPlayersManager(w.id) },
+      { label: 'Paramètres', disabled: isActionDisabled, icon: CTX_ICONS.sliders, onClick: () => openEditProps(w.id) },
+      { label: 'Éditer', disabled: isActionDisabled, icon: CTX_ICONS.settings, onClick: () => openRenameWorld(w.id) },
+      { type: 'separator' },
+      { label: isPinned ? 'Désépingler' : 'Épingler', className: isPinned ? 'pinned' : '', disabled: false, icon: CTX_ICONS.pin(isPinned), onClick: () => togglePinWorld(w.id) },
+      { type: 'separator' },
+      { label: 'Supprimer', className: 'danger', disabled: isActionDisabled, icon: CTX_ICONS.trash, onClick: () => openDeleteWorld(w.id) }
+    ];
+  }
 
   renderCustomContextMenu(menuSpec, clientX, clientY);
 }
@@ -12427,6 +12460,150 @@ function showUpdateOfferModal(updateData) {
   if (normalView) normalView.style.display = 'block';
   if (progressView) progressView.style.display = 'none';
   if (footer) footer.style.display = 'flex';
+  if (closeBtn) closeBtn.style.display = 'block';
+
+  modal.style.display = 'flex';
+}
+
+function closeUpdateOfferModal() {
+  const modal = document.getElementById('updateOfferModal');
+  if (modal) modal.style.display = 'none';
+  updateOfferPostponedThisSession = true;
+}
+
+async function startInAppUpdate() {
+  if (!pendingUpdateData) return;
+
+  const normalView = document.getElementById('updateOfferNormalView');
+  const progressView = document.getElementById('updateOfferProgressView');
+  const footer = document.getElementById('updateOfferFooter');
+  const closeBtn = document.getElementById('btnCloseUpdateOfferModal');
+  const title = document.getElementById('updateProgressTitle');
+  const sub = document.getElementById('updateProgressSubtitle');
+
+  if (normalView) normalView.style.display = 'none';
+  if (progressView) progressView.style.display = 'block';
+  if (footer) footer.style.display = 'none';
+  const spinner = progressView ? progressView.querySelector('.update-spinner') : null;
+  if (spinner) spinner.style.display = 'block';
+  const existingErrorIcon = progressView ? progressView.querySelector('.update-error-icon') : null;
+  if (existingErrorIcon) existingErrorIcon.style.display = 'none';
+
+  if (title) title.textContent = "Téléchargement de la mise à jour...";
+  if (sub) sub.textContent = `Téléchargement et application des composants v${pendingUpdateData.latestVersion}...`;
+
+  try {
+    const res = await fetch('/api/app/apply-update', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        targetVersion: pendingUpdateData.latestVersion,
+        releaseName: pendingUpdateData.releaseName,
+        releaseNotes: pendingUpdateData.releaseNotes
+      })
+    });
+
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      const err = new Error(data.error || "Erreur lors de l'application de la mise à jour.");
+      if (data.details) err.details = data.details;
+      throw err;
+    }
+
+    if (title) title.textContent = "Mise à jour installée avec succès !";
+    if (sub) sub.textContent = "Rechargement automatique de l'application...";
+
+    setTimeout(() => {
+      window.location.reload();
+    }, 2200);
+  } catch (err) {
+    if (spinner) spinner.style.display = 'none';
+
+    let errorIcon = progressView ? progressView.querySelector('.update-error-icon') : null;
+    if (!errorIcon && progressView) {
+      errorIcon = document.createElement('div');
+      errorIcon.className = 'update-error-icon';
+      errorIcon.innerHTML = `<svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>`;
+      progressView.insertBefore(errorIcon, title);
+    }
+    if (errorIcon) errorIcon.style.display = 'flex';
+
+    if (title) title.textContent = "Échec de la mise à jour";
+    if (sub) {
+      const errorMsg = err.message || "Une erreur est survenue lors de la mise à jour.";
+      const errorDetails = err.details || "";
+      sub.innerHTML = `
+        <div style="color: var(--text-muted); margin-bottom: 8px;">${escapeHtml(errorMsg)}</div>
+        ${errorDetails ? `<div class="update-error-box"><code>${escapeHtml(errorDetails)}</code></div>` : ''}
+      `;
+    }
+
+    if (footer) footer.style.display = 'flex';
+    if (closeBtn) closeBtn.style.display = 'block';
+    const acceptBtn = document.getElementById('btnAcceptUpdate');
+    if (acceptBtn) {
+      acceptBtn.textContent = "Réessayer";
+      acceptBtn.onclick = () => {
+        if (errorIcon) errorIcon.style.display = 'none';
+        if (spinner) spinner.style.display = 'block';
+        if (normalView) normalView.style.display = 'block';
+        if (progressView) progressView.style.display = 'none';
+        acceptBtn.textContent = "Mettre à jour";
+        acceptBtn.onclick = startInAppUpdate;
+      };
+    }
+  }
+}
+
+// ==========================================================================
+// Comptes Minecraft Officiels, Lancement Auto Launcher & Overlay Joueurs en Jeu
+// ==========================================================================
+let mcAccountsState = {
+  linkedAccounts: [],
+  activeAccountUuid: '',
+  detectedAccounts: [],
+  launcherInstalled: false,
+  overlayShortcut: 'Alt+J',
+  overlayEnabled: true
+};
+let mcLaunchPromptDismissedForRun = null; // worldId dismissed for current run session
+let isLaunchingMinecraftClient = false;
+
+function getMcAvatarUrl(uuid, size = 48) {
+  const clean = String(uuid || '').replace(/[^a-fA-F0-9]/g, '');
+  if (!clean) return '/assets/favicon.png';
+  return `https://mc-heads.net/avatar/${clean}/${size}`;
+}
+
+function getActiveLinkedMcAccount() {
+  const list = mcAccountsState.linkedAccounts || [];
+  if (list.length === 0) return null;
+  if (mcAccountsState.activeAccountUuid) {
+    const match = list.find(a => a.uuid === mcAccountsState.activeAccountUuid);
+    if (match) return match;
+  }
+  return list[0];
+}
+
+async function fetchMinecraftAccountsState() {
+  try {
+    const res = await fetch('/api/minecraft-accounts');
+    if (!res.ok) return mcAccountsState;
+    const data = await res.json();
+    mcAccountsState = {
+      linkedAccounts: Array.isArray(data.linkedAccounts) ? data.linkedAccounts : [],
+      activeAccountUuid: data.activeAccountUuid || '',
+      detectedAccounts: Array.isArray(data.detectedAccounts) ? data.detectedAccounts : [],
+      launcherInstalled: !!data.launcherInstalled,
+      overlayShortcut: data.overlayShortcut || 'Alt+J',
+      overlayEnabled: data.overlayEnabled !== false
+    };
+  } catch (_) { }
+  return mcAccountsState;
+}
+
+async function refreshMinecraftAccountsUI(context = 'both', notify = false) {
+  await fetchMinecraftAccountsState();
   if (context === 'welcome' || context === 'both') {
     renderWelcomeAccountStep();
   }
