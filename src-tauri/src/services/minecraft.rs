@@ -2905,6 +2905,38 @@ impl MinecraftService {
             }
         }
 
+        // 4b. Isoler d'éventuels mods purement client/rendu restés dans mods/ (évite les crashs LWJGL au démarrage)
+        let mods_dir = wp.join("mods");
+        if mods_dir.is_dir() {
+            let client_only_dir = wp.join(".cubirium-client-only-mods");
+            let mut moved_client_mods = 0usize;
+            if let Ok(rd) = fs::read_dir(&mods_dir) {
+                for e in rd.flatten() {
+                    let p = e.path();
+                    if p.is_file()
+                        && p.extension()
+                            .map(|x| x.eq_ignore_ascii_case("jar"))
+                            .unwrap_or(false)
+                    {
+                        let info = crate::services::mod_filter::inspect_jar(&p, false);
+                        if info.is_client_only {
+                            let _ = fs::create_dir_all(&client_only_dir);
+                            let dst = client_only_dir.join(e.file_name());
+                            if fs::rename(&p, &dst).is_ok() {
+                                moved_client_mods += 1;
+                            }
+                        }
+                    }
+                }
+            }
+            if moved_client_mods > 0 {
+                fixes.push(format!(
+                    "{} mod(s) client incompatible(s) isolé(s) pour le jeu client",
+                    moved_client_mods
+                ));
+            }
+        }
+
         // 5. Ensure launch binary exists
         let version = self.get_world_version(&wp);
         if !self.can_launch_world(&wp) {
