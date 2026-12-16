@@ -196,7 +196,7 @@ select:not(:disabled) {
   padding: 0 14px 0 88px;
   user-select: none;
   -webkit-user-select: none;
-  z-index: 60;
+  z-index: 3000;
 }
 
 body.platform-windows .app-titlebar {
@@ -2120,7 +2120,10 @@ body.welcome-standalone-window .app-titlebar {
 
 .modal-backdrop {
   position: fixed;
-  inset: 0;
+  top: var(--titlebar-h, 34px);
+  right: 0;
+  bottom: 0;
+  left: 0;
   background: rgba(0, 0, 0, 0.7);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
@@ -2128,7 +2131,7 @@ body.welcome-standalone-window .app-titlebar {
   align-items: center;
   justify-content: center;
   z-index: 100;
-  padding: 24px 16px;
+  padding: 20px 16px;
   overflow-y: auto;
   box-sizing: border-box;
   animation: modalBackdropIn 0.2s ease;
@@ -2137,7 +2140,7 @@ body.welcome-standalone-window .app-titlebar {
 .modal-card {
   width: 580px;
   max-width: 90vw;
-  max-height: 88vh;
+  max-height: calc(100vh - var(--titlebar-h, 34px) - 32px);
   margin: auto;
   background: var(--bg-surface);
   border: 1px solid var(--border-color);
@@ -8776,7 +8779,10 @@ body.welcome-standalone-window .welcome-stage-card {
 /* Voile doux + flou sur la fenêtre principale quand une fenêtre flottante a le focus */
 .floating-window-backdrop {
   position: fixed;
-  inset: 0;
+  top: var(--titlebar-h, 34px);
+  right: 0;
+  bottom: 0;
+  left: 0;
   z-index: 2400;
   background: rgba(5, 8, 15, 0.45);
   backdrop-filter: blur(6px);
