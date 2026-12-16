@@ -9509,12 +9509,14 @@ button.confirming-danger:hover:not(:disabled) {
   color: var(--text-dim);
 }
 
+.settings-section.is-disabled-setting,
 .settings-prop-card.is-disabled-setting {
   opacity: 0.46;
   filter: grayscale(0.45);
   cursor: not-allowed;
 }
 
+.settings-section.is-disabled-setting input[type="range"],
 .settings-prop-card.is-disabled-setting input[type="range"] {
   cursor: not-allowed !important;
   pointer-events: none;

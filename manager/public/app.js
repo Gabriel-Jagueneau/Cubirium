@@ -11531,11 +11531,13 @@ function onSettingsClientMaxRamInput(val) {
 window.onSettingsClientMaxRamInput = onSettingsClientMaxRamInput;
 
 function syncClientRamCardLockState() {
+  const section = document.getElementById('settingsClientRamSection');
   const card = document.getElementById('settingsClientRamCard');
   const slider = document.getElementById('settingsClientMaxRamGb');
   const desc = document.getElementById('settingsClientRamDesc');
   const hasLinkedMc = !!(mcAccountsState && Array.isArray(mcAccountsState.linkedAccounts) && mcAccountsState.linkedAccounts.length > 0);
-  if (card) card.classList.toggle('is-disabled-setting', !hasLinkedMc);
+  if (section) section.classList.toggle('is-disabled-setting', !hasLinkedMc);
+  if (card) card.classList.toggle('is-disabled-setting', false);
   if (slider) slider.disabled = !hasLinkedMc;
   if (desc) {
     desc.innerHTML = hasLinkedMc
