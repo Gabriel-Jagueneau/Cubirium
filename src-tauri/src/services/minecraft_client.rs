@@ -639,13 +639,84 @@ fn upsert_launcher_profile(
         "name": profile_name,
         "type": "custom"
     });
+    root["selectedProfile"] = json!(&profile_key);
 
     let serialized = serde_json::to_string_pretty(&root)
         .map_err(|e| format!("Sérialisation launcher_profiles.json échouée: {}", e))?;
     fs::write(&profiles_path, serialized)
         .map_err(|e| format!("Écriture launcher_profiles.json échouée: {}", e))?;
 
+    // Forcer le Launcher officiel sur l'onglet "Minecraft: Java Edition -> Jouer"
+    // avec le profil Cubirium sélectionné (évite d'arriver sur Realms ou un autre onglet).
+    let _ = sync_launcher_ui_state(
+        mc_dir,
+        &profile_key,
+        &profile_name,
+        version_id,
+        instance_dir,
+        icon_uri,
+        &existing_created,
+        &now_iso,
+    );
+
     Ok(profile_name)
+}
+
+/// Met à jour `launcher_ui_state.json` (en préservant son en-tête `#$ ... $#`) pour que le
+/// Launcher officiel s'ouvre directement sur la page Java -> Jouer avec le profil Cubirium.
+fn sync_launcher_ui_state(
+    mc_dir: &Path,
+    profile_key: &str,
+    profile_name: &str,
+    version_id: &str,
+    instance_dir: &Path,
+    icon_uri: &str,
+    created_iso: &str,
+    last_used_iso: &str,
+) -> Result<(), String> {
+    let state_path = mc_dir.join("launcher_ui_state.json");
+    if !state_path.exists() {
+        return Ok(());
+    }
+    let raw = fs::read_to_string(&state_path).map_err(|e| e.to_string())?;
+    let Some(json_start) = raw.find('{') else {
+        return Ok(());
+    };
+    let prefix = &raw[..json_start];
+    let mut root: Value = serde_json::from_str(&raw[json_start..]).map_err(|e| e.to_string())?;
+
+    let mut ui_settings: Value = root["data"]["UiSettings"]
+        .as_str()
+        .and_then(|s| serde_json::from_str(s).ok())
+        .unwrap_or_else(|| json!({}));
+
+    ui_settings["lastVisitedPage"] = json!("java");
+    ui_settings["homePageLastSelected"] = json!({
+        "productId": "java",
+        "displayName": "Minecraft: Java Edition",
+        "versionId": "retail",
+        "javaConfiguration": {
+            "id": profile_key,
+            "name": profile_name,
+            "type": "custom",
+            "versionId": version_id,
+            "gameDir": instance_dir.to_string_lossy(),
+            "icon": icon_uri,
+            "created": created_iso,
+            "lastUsed": last_used_iso,
+            "resolution": {}
+        }
+    });
+
+    let ui_settings_str = serde_json::to_string(&ui_settings).map_err(|e| e.to_string())?;
+    if !root["data"].is_object() {
+        root["data"] = json!({});
+    }
+    root["data"]["UiSettings"] = Value::String(ui_settings_str);
+
+    let body = serde_json::to_string_pretty(&root).map_err(|e| e.to_string())?;
+    fs::write(&state_path, format!("{}{}", prefix, body)).map_err(|e| e.to_string())?;
+    Ok(())
 }
 
 /// Ouvre l'application officielle Minecraft Launcher (macOS / Windows / Linux).
