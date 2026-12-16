@@ -1,7 +1,7 @@
 use crate::services::config::{
     self, app_support_dir, expand_tilde, get_real_system_downloads_dir, legacy_app_support_dir,
 };
-use crate::services::{mod_filter, player_data};
+use crate::services::{minecraft_client, mod_filter, player_data};
 use crate::AppState;
 use axum::body::Body;
 use axum::extract::{DefaultBodyLimit, Multipart, Query, Request, State};
@@ -156,6 +156,15 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/domain/check", get(get_domain_check))
         .route("/api/domain/generate", get(get_domain_generate).post(get_domain_generate))
         .route("/api/domain/claim", post(post_domain_claim))
+        // Minecraft accounts, official launcher integration & in-game overlay
+        .route("/api/minecraft-accounts", get(get_minecraft_accounts))
+        .route("/api/minecraft-accounts/link", post(post_minecraft_account_link))
+        .route("/api/minecraft-accounts/unlink", post(post_minecraft_account_unlink))
+        .route("/api/minecraft-accounts/active", post(post_minecraft_account_active))
+        .route("/api/minecraft-client/launch", post(post_minecraft_client_launch))
+        .route("/api/overlay/shortcut", post(post_overlay_shortcut))
+        .route("/api/overlay/close", post(post_overlay_close))
+        .route("/api/overlay/toggle", post(post_overlay_toggle))
         // Worlds
         .route("/api/worlds", get(get_worlds))
         .route("/api/worlds/create", post(post_world_create))
@@ -318,7 +327,7 @@ async fn post_drag_window(
         .as_ref()
         .and_then(|b| b.get("label").and_then(|v| v.as_str()))
         .unwrap_or("main");
-    if matches!(label, "main" | "welcome" | "about") {
+    if matches!(label, "main" | "welcome" | "about" | "players-overlay") {
         if let Some(ref handle) = state.app_handle {
             use tauri::Manager;
             if let Some(win) = handle.get_webview_window(label) {
@@ -956,6 +965,224 @@ async fn post_domain_claim(
             Json(json!({ "error": msg })),
         ),
     }
+}
+
+// ==================== MINECRAFT ACCOUNTS, LAUNCHER & OVERLAY ====================
+
+async fn get_minecraft_accounts() -> Json<Value> {
+    let cfg = config::get_settings();
+    let detected = tokio::task::spawn_blocking(minecraft_client::detect_launcher_accounts)
+        .await
+        .unwrap_or_default();
+    let launcher_installed = tokio::task::spawn_blocking(minecraft_client::is_official_launcher_installed)
+        .await
+        .unwrap_or(false);
+    Json(json!({
+        "linkedAccounts": cfg.linked_accounts,
+        "activeAccountUuid": cfg.active_account_uuid,
+        "detectedAccounts": detected,
+        "launcherInstalled": launcher_installed,
+        "overlayShortcut": cfg.overlay_shortcut,
+        "overlayEnabled": cfg.overlay_enabled,
+    }))
+}
+
+async fn post_minecraft_account_link(Json(body): Json<Value>) -> impl IntoResponse {
+    let source = body["source"].as_str().unwrap_or("launcher").to_string();
+    let provided_uuid = body["uuid"].as_str().unwrap_or("").trim().to_string();
+    let provided_name = body["username"].as_str().unwrap_or("").trim().to_string();
+
+    let (uuid, username, final_source) = if !provided_uuid.is_empty() && !provided_name.is_empty() {
+        (provided_uuid, provided_name, source)
+    } else if !provided_name.is_empty() {
+        match minecraft_client::lookup_mojang_profile(&provided_name).await {
+            Ok((u, n)) => (u, n, "mojang_lookup".to_string()),
+            Err(e) => return (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))),
+        }
+    } else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "Pseudo ou compte Minecraft requis." })),
+        );
+    };
+
+    match config::link_minecraft_account(&uuid, &username, &final_source) {
+        Ok(cfg) => (
+            StatusCode::OK,
+            Json(json!({
+                "success": true,
+                "linkedAccounts": cfg.linked_accounts,
+                "activeAccountUuid": cfg.active_account_uuid,
+            })),
+        ),
+        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))),
+    }
+}
+
+async fn post_minecraft_account_unlink(Json(body): Json<Value>) -> impl IntoResponse {
+    let uuid = body["uuid"].as_str().unwrap_or("");
+    match config::unlink_minecraft_account(uuid) {
+        Ok(cfg) => (
+            StatusCode::OK,
+            Json(json!({
+                "success": true,
+                "linkedAccounts": cfg.linked_accounts,
+                "activeAccountUuid": cfg.active_account_uuid,
+            })),
+        ),
+        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))),
+    }
+}
+
+async fn post_minecraft_account_active(Json(body): Json<Value>) -> impl IntoResponse {
+    let uuid = body["uuid"].as_str().unwrap_or("");
+    match config::set_active_minecraft_account(uuid) {
+        Ok(cfg) => (
+            StatusCode::OK,
+            Json(json!({
+                "success": true,
+                "linkedAccounts": cfg.linked_accounts,
+                "activeAccountUuid": cfg.active_account_uuid,
+            })),
+        ),
+        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))),
+    }
+}
+
+async fn post_minecraft_client_launch(
+    State(state): State<AppState>,
+    Json(body): Json<Value>,
+) -> impl IntoResponse {
+    let wid = body["worldId"].as_str().unwrap_or("").trim().to_string();
+    if wid.is_empty() {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "worldId requis." })),
+        );
+    }
+
+    let world_path = match state.minecraft.resolve_world_path(&wid) {
+        Ok(p) => p,
+        Err(e) => return (StatusCode::NOT_FOUND, Json(json!({ "error": e }))),
+    };
+
+    let worlds = state.minecraft.list_worlds().await;
+    let found = worlds
+        .iter()
+        .find(|w| w["id"].as_str() == Some(wid.as_str()));
+
+    let world_type = found
+        .and_then(|w| w["type"].as_str())
+        .unwrap_or("Vanilla")
+        .to_string();
+    let mc_version = found
+        .and_then(|w| w["version"].as_str())
+        .unwrap_or("1.21.1")
+        .to_string();
+    let launcher_ver = found
+        .and_then(|w| w["launcherVersion"].as_str())
+        .unwrap_or("")
+        .to_string();
+    let port = found
+        .and_then(|w| w["port"].as_str())
+        .unwrap_or("25565")
+        .to_string();
+
+    let tun = state.tunnel.get_state().await;
+    let server_address = if let Some(ref pub_addr) = tun.public_address {
+        if !pub_addr.trim().is_empty() {
+            pub_addr.clone()
+        } else {
+            format!("localhost:{}", port)
+        }
+    } else if let Some(ref sub) = tun.subdomain {
+        if !sub.trim().is_empty() {
+            format!("{}.cubirium.fr", sub.trim())
+        } else {
+            format!("localhost:{}", port)
+        }
+    } else {
+        format!("localhost:{}", port)
+    };
+
+    // Résoudre un binaire Java valide (utile uniquement si un installeur client Forge/NeoForge doit tourner)
+    let is_modded = world_type.eq_ignore_ascii_case("moddé") || world_type.eq_ignore_ascii_case("modded");
+    let req_java = crate::services::installers::compute_required_java(&mc_version);
+    let java_exec = match state.minecraft.ensure_java_ready(req_java, is_modded).await {
+        Ok(info) => info.exec_file,
+        Err(_) => "java".to_string(),
+    };
+
+    match minecraft_client::prepare_and_launch_minecraft_client(
+        &world_path,
+        &wid,
+        &world_type,
+        &mc_version,
+        &launcher_ver,
+        &server_address,
+        &state.public_dir,
+        &java_exec,
+    )
+    .await
+    {
+        Ok(val) => (StatusCode::OK, Json(val)),
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": e }))),
+    }
+}
+
+async fn post_overlay_shortcut(
+    State(state): State<AppState>,
+    Json(body): Json<Value>,
+) -> impl IntoResponse {
+    let mut cfg = config::get_settings();
+    let shortcut = body["shortcut"]
+        .as_str()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| cfg.overlay_shortcut.clone());
+    let enabled = body["enabled"].as_bool().unwrap_or(cfg.overlay_enabled);
+
+    if let Some(ref handle) = state.app_handle {
+        if let Err(e) = crate::native_commands::register_overlay_shortcut(handle, &shortcut, enabled) {
+            return (StatusCode::BAD_REQUEST, Json(json!({ "error": e })));
+        }
+        if !enabled {
+            crate::native_commands::hide_players_overlay_internal(handle);
+        }
+    }
+
+    let patch = json!({
+        "overlayShortcut": shortcut,
+        "overlayEnabled": enabled,
+    });
+    match config::save_settings_patch(&patch) {
+        Ok(updated) => {
+            cfg = updated;
+            (
+                StatusCode::OK,
+                Json(json!({
+                    "success": true,
+                    "overlayShortcut": cfg.overlay_shortcut,
+                    "overlayEnabled": cfg.overlay_enabled,
+                })),
+            )
+        }
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": e }))),
+    }
+}
+
+async fn post_overlay_close(State(state): State<AppState>) -> Json<Value> {
+    if let Some(ref handle) = state.app_handle {
+        crate::native_commands::hide_players_overlay_internal(handle);
+    }
+    Json(json!({ "success": true }))
+}
+
+async fn post_overlay_toggle(State(state): State<AppState>) -> Json<Value> {
+    if let Some(ref handle) = state.app_handle {
+        crate::native_commands::toggle_players_overlay_if_in_world(handle);
+    }
+    Json(json!({ "success": true }))
 }
 
 // ==================== WORLDS ====================

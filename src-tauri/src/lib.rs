@@ -81,6 +81,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .setup(|app| {
             let res_dir = app.path().resource_dir().ok();
             let public_dir = resolve_public_dir(res_dir.as_deref());
@@ -101,6 +102,47 @@ pub fn run() {
 
             // Start embedded Axum HTTP + SSE server on 127.0.0.1:4567
             let router = api::build_router(app_state.clone());
+
+            // Enregistrer le raccourci global natif de l'overlay Joueurs en jeu
+            let init_cfg = services::config::get_settings();
+            if let Err(e) = native_commands::register_overlay_shortcut(
+                app.handle(),
+                &init_cfg.overlay_shortcut,
+                init_cfg.overlay_enabled,
+            ) {
+                eprintln!("[Cubirium] Raccourci overlay non enregistré: {}", e);
+            }
+
+            // Watcher zéro-CPU sur le bus SSE : ferme immédiatement l'overlay Joueurs si l'hôte quitte son monde ou arrête le serveur
+            let overlay_watch_handle = app.handle().clone();
+            let mut overlay_rx = app_state.sse_tx.subscribe();
+            tauri::async_runtime::spawn(async move {
+                while let Ok(ev) = overlay_rx.recv().await {
+                    let ev_type = ev["type"].as_str().unwrap_or("");
+                    if ev_type != "status" && ev_type != "players" {
+                        continue;
+                    }
+                    let is_visible = overlay_watch_handle
+                        .get_webview_window("players-overlay")
+                        .and_then(|w| w.is_visible().ok())
+                        .unwrap_or(false);
+                    if !is_visible {
+                        continue;
+                    }
+                    let st = overlay_watch_handle.state::<AppState>();
+                    let mc = st.minecraft.get_state().await;
+                    let still_in_own_world = mc.status == "RUNNING"
+                        && mc.active_world.is_some()
+                        && services::minecraft_client::is_host_in_players_list(&mc.players);
+                    if !still_in_own_world {
+                        let h = overlay_watch_handle.clone();
+                        let _ = overlay_watch_handle.run_on_main_thread(move || {
+                            native_commands::hide_players_overlay_internal(&h);
+                        });
+                    }
+                }
+            });
+
             let welcome_handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
                 match tokio::net::TcpListener::bind("127.0.0.1:4567").await {
@@ -252,6 +294,9 @@ pub fn run() {
                         api.prevent_close();
                         let _ = window.hide();
                         native_commands::set_main_floating_backdrop(window.app_handle(), false);
+                    } else if window.label() == "players-overlay" {
+                        api.prevent_close();
+                        let _ = window.hide();
                     } else if window.label() == "welcome" {
                         native_commands::set_main_floating_backdrop(window.app_handle(), false);
                         if let Some(main_win) = window.app_handle().get_webview_window("main") {
@@ -291,6 +336,8 @@ pub fn run() {
             native_commands::open_welcome_window,
             native_commands::close_welcome_window,
             native_commands::start_welcome_drag,
+            native_commands::close_players_overlay,
+            native_commands::start_players_overlay_drag,
             native_commands::terminate_app,
             native_commands::uninstall_app,
         ])

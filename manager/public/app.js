@@ -2893,6 +2893,10 @@ function updateMinecraftState(state) {
     showToast(`Monde ${activeWorld} en ligne !`, 'success');
   }
 
+  if (typeof updateMcLaunchPromptVisibility === 'function') {
+    updateMcLaunchPromptVisibility(previousStatus !== serverStatus || previousActiveWorld !== activeWorld);
+  }
+
   if (previousStatus !== serverStatus || previousActiveWorld !== activeWorld) {
     fetchWorlds();
   }
@@ -3416,6 +3420,9 @@ function initSSE() {
       } else if (msg.type === 'players') {
         currentPlayersList = msg.data || [];
         updateTerminalHeader();
+        if (typeof updateMcLaunchPromptVisibility === 'function') {
+          updateMcLaunchPromptVisibility(false);
+        }
         if (playersModal && playersModal.style.display !== 'none') {
           refreshPlayersData();
         }
@@ -10913,6 +10920,11 @@ window.closeWelcomeModal = closeWelcomeModal;
 
 window.onWelcomeWindowClosed = function (shouldStartWalkthrough) {
   isWelcomeDismissed = true;
+  if (typeof fetchMinecraftAccountsState === 'function') {
+    fetchMinecraftAccountsState().then(() => {
+      if (typeof updateMcLaunchPromptVisibility === 'function') updateMcLaunchPromptVisibility(false);
+    });
+  }
   const modal = document.getElementById('welcomeModal');
   if (modal) modal.style.display = 'none';
   if (typeof dismissSplashLoader === 'function') {
@@ -10956,12 +10968,15 @@ let welcomeAlreadyClaimedSubdomain = null;
 function goToWelcomePage(pageNumber) {
   const stage = document.getElementById('welcomeStageCard');
   if (stage) {
-    stage.classList.toggle('is-inner-step', pageNumber > 1);
+    stage.classList.toggle('is-inner-step', pageNumber > 1 && pageNumber < 5);
+    stage.classList.toggle('is-ready-step', pageNumber === 5);
   }
   const pages = [
     document.getElementById('welcomePage1'),
     document.getElementById('welcomePage2'),
-    document.getElementById('welcomePage3')
+    document.getElementById('welcomePage3'),
+    document.getElementById('welcomePage4'),
+    document.getElementById('welcomePage5')
   ];
 
   pages.forEach((el, idx) => {
@@ -10977,6 +10992,10 @@ function goToWelcomePage(pageNumber) {
     runSystemBenchmark();
   } else if (pageNumber === 3) {
     initWelcomeDomainStep();
+  } else if (pageNumber === 4) {
+    refreshMinecraftAccountsUI('welcome');
+  } else if (pageNumber === 5) {
+    renderWelcomeReadyRecap();
   }
 }
 window.goToWelcomePage = goToWelcomePage;
@@ -10998,10 +11017,8 @@ function startWalkthroughFromSettings() {
 window.startWalkthroughFromSettings = startWalkthroughFromSettings;
 
 function setWelcomeConfirmButtonsDisabled(disabled) {
-  const confirmBtn = document.getElementById('btnConfirmWelcome');
-  const tourBtn = document.getElementById('btnConfirmWelcomeTour');
-  if (confirmBtn) confirmBtn.disabled = disabled;
-  if (tourBtn) tourBtn.disabled = disabled;
+  const nextBtn = document.getElementById('btnWelcomeNextToAccount');
+  if (nextBtn) nextBtn.disabled = disabled;
 }
 
 async function initWelcomeDomainStep() {
@@ -11103,18 +11120,18 @@ function onWelcomeDomainInput(rawValue) {
 }
 window.onWelcomeDomainInput = onWelcomeDomainInput;
 
-async function confirmWelcomeDomainAndClose(startWalkthrough = false) {
+async function confirmWelcomeDomainAndGoToAccount() {
   const input = document.getElementById('welcomeDomainInput');
   const statusEl = document.getElementById('welcomeDomainStatus');
-  const confirmBtn = document.getElementById('btnConfirmWelcome');
+  const nextBtn = document.getElementById('btnWelcomeNextToAccount');
   const sub = input ? input.value.trim().toLowerCase() : '';
   if (!sub || !welcomeDomainReady) return;
 
   setWelcomeConfirmButtonsDisabled(true);
-  if (confirmBtn) confirmBtn.textContent = 'Validation...';
+  if (nextBtn) nextBtn.querySelector('span').textContent = 'Validation...';
   try {
     if (welcomeAlreadyClaimedSubdomain && sub === welcomeAlreadyClaimedSubdomain) {
-      await closeWelcomeModal(startWalkthrough);
+      goToWelcomePage(4);
       return;
     }
     const res = await fetch('/api/domain/claim', {
@@ -11124,10 +11141,11 @@ async function confirmWelcomeDomainAndClose(startWalkthrough = false) {
     });
     const data = await res.json();
     if (res.ok && data.success) {
+      welcomeAlreadyClaimedSubdomain = data.subdomain.toLowerCase();
       if (settingsCustomDomainPrefix) settingsCustomDomainPrefix.value = data.subdomain;
       tunnelAddress = data.fullDomain;
       if (typeof updateTerminalHeader === 'function') updateTerminalHeader();
-      await closeWelcomeModal(startWalkthrough);
+      goToWelcomePage(4);
     } else {
       welcomeDomainReady = false;
       setDomainStatusEl(statusEl, 'error', data.error || 'Cette adresse vient d\'être prise. Choisissez-en une autre.');
@@ -11137,10 +11155,10 @@ async function confirmWelcomeDomainAndClose(startWalkthrough = false) {
     setDomainStatusEl(statusEl, 'error', 'Erreur réseau lors de la réservation de votre adresse.');
     setWelcomeConfirmButtonsDisabled(false);
   } finally {
-    if (confirmBtn) confirmBtn.textContent = 'Ouvrir Cubirium';
+    if (nextBtn) nextBtn.querySelector('span').textContent = 'Suivant';
   }
 }
-window.confirmWelcomeDomainAndClose = confirmWelcomeDomainAndClose;
+window.confirmWelcomeDomainAndGoToAccount = confirmWelcomeDomainAndGoToAccount;
 
 // ==========================================================================
 // Walkthrough interactif Spotlight (optionnel)
@@ -11149,14 +11167,14 @@ const WALKTHROUGH_STEPS = [
   {
     selector: '#btnOpenCreateModal',
     title: 'Créer ou importer un monde',
-    desc: 'Choisissez Vanilla, Crossplay (Java et Bedrock) ou un modloader (Fabric, Forge, NeoForge). Vous pouvez aussi glisser une sauvegarde .zip ou un modpack .mrpack.',
-    tip: 'Les mods réservés au client sont automatiquement écartés côté serveur.',
+    desc: 'Choisissez Vanilla, Crossplay (Java et Bedrock) ou un modloader (Fabric, Forge, NeoForge). Vous pouvez aussi glisser directement un modpack ou une sauvegarde .zip dans la fenêtre.',
+    tip: 'Les mods client sont écartés côté serveur mais conservés automatiquement pour lancer votre jeu.',
     icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>'
   },
   {
     selector: '#worldsList',
     title: 'Vos mondes',
-    desc: 'Retrouvez ici vos serveurs, leur temps de jeu, la gestion des joueurs, server.properties, les migrations de version et l\'export ZIP.',
+    desc: 'Retrouvez ici vos serveurs, leur temps de jeu, la gestion des joueurs, server.properties, le compactage et les sauvegardes.',
     tip: 'Un clic droit sur une carte ouvre directement toutes les actions.',
     icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path></svg>'
   },
@@ -11166,21 +11184,21 @@ const WALKTHROUGH_STEPS = [
     placement: 'bottom',
     title: 'Adresse publique et tunnel',
     desc: 'Quand un monde tourne, votre adresse .cubirium.fr apparaît en haut à droite. Cliquez dessus pour la copier et l\'envoyer à vos amis.',
-    tip: 'Les boutons à droite permettent aussi de démarrer ou d\'arrêter le monde actif.',
+    tip: 'Votre serveur est aussi ajouté automatiquement dans la liste Multijoueur quand vous lancez Minecraft depuis Cubirium.',
     icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>'
   },
   {
     selector: '.console-panel',
     pad: 0,
-    title: 'Console du serveur',
-    desc: 'Suivez les logs en direct et envoyez vos commandes Minecraft depuis la barre du bas avec auto-complétion (/tp, /gamemode, /give, /op).',
-    tip: '',
+    title: 'Console et lancement Minecraft',
+    desc: 'Suivez les logs en direct et envoyez vos commandes depuis la barre du bas. Quand un monde démarre avec un compte Minecraft lié, une invitation apparaît au-dessus de la console pour ouvrir directement le Launcher avec vos mods prêts.',
+    tip: 'Une fois en jeu sur votre serveur, appuyez sur votre raccourci (Alt+J par défaut) pour afficher l\'overlay Joueurs en haut à gauche.',
     icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line></svg>'
   },
   {
     selector: '#btnOpenAppSettings',
-    title: 'Paramètres',
-    desc: 'Modifiez votre sous-domaine, choisissez le dossier d\'export des sauvegardes ou relancez le test matériel quand vous voulez.',
+    title: 'Paramètres et Connexions',
+    desc: 'Gérez vos comptes Minecraft liés, personnalisez le raccourci de l\'overlay en jeu dans l\'onglet Connexions, ajustez la RAM ou libérez de l\'espace disque.',
     tip: '',
     icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>'
   }
@@ -11524,6 +11542,8 @@ function switchSettingsTab(tabId) {
   }
   if (tabId === 'storage') {
     refreshStorageSummary();
+  } else if (tabId === 'connections') {
+    refreshMinecraftAccountsUI('settings');
   }
 }
 window.switchSettingsTab = switchSettingsTab;
@@ -12359,5 +12379,752 @@ async function startInAppUpdate() {
       };
     }
   }
+}
+
+// ==========================================================================
+// Comptes Minecraft Officiels, Lancement Auto Launcher & Overlay Joueurs en Jeu
+// ==========================================================================
+let mcAccountsState = {
+  linkedAccounts: [],
+  activeAccountUuid: '',
+  detectedAccounts: [],
+  launcherInstalled: false,
+  overlayShortcut: 'Alt+J',
+  overlayEnabled: true
+};
+let mcLaunchPromptDismissedForRun = null; // worldId dismissed for current run session
+let isLaunchingMinecraftClient = false;
+
+function getMcAvatarUrl(uuid, size = 48) {
+  const clean = String(uuid || '').replace(/[^a-fA-F0-9]/g, '');
+  if (!clean) return '/assets/favicon.png';
+  return `https://mc-heads.net/avatar/${clean}/${size}`;
+}
+
+function getActiveLinkedMcAccount() {
+  const list = mcAccountsState.linkedAccounts || [];
+  if (list.length === 0) return null;
+  if (mcAccountsState.activeAccountUuid) {
+    const match = list.find(a => a.uuid === mcAccountsState.activeAccountUuid);
+    if (match) return match;
+  }
+  return list[0];
+}
+
+async function fetchMinecraftAccountsState() {
+  try {
+    const res = await fetch('/api/minecraft-accounts');
+    if (!res.ok) return mcAccountsState;
+    const data = await res.json();
+    mcAccountsState = {
+      linkedAccounts: Array.isArray(data.linkedAccounts) ? data.linkedAccounts : [],
+      activeAccountUuid: data.activeAccountUuid || '',
+      detectedAccounts: Array.isArray(data.detectedAccounts) ? data.detectedAccounts : [],
+      launcherInstalled: !!data.launcherInstalled,
+      overlayShortcut: data.overlayShortcut || 'Alt+J',
+      overlayEnabled: data.overlayEnabled !== false
+    };
+  } catch (_) { }
+  return mcAccountsState;
+}
+
+async function refreshMinecraftAccountsUI(context = 'both') {
+  await fetchMinecraftAccountsState();
+  if (context === 'welcome' || context === 'both') {
+    renderWelcomeAccountStep();
+  }
+  if (context === 'settings' || context === 'both') {
+    renderSettingsConnectionsTab();
+  }
+  updateMcLaunchPromptVisibility(false);
+}
+window.refreshMinecraftAccountsUI = refreshMinecraftAccountsUI;
+
+function renderWelcomeAccountStep() {
+  const connectedBox = document.getElementById('welcomeMcConnectedBox');
+  const portalBox = document.getElementById('welcomeMcPortalBox');
+  const avatarEl = document.getElementById('welcomeMcConnectedAvatar');
+  const nameEl = document.getElementById('welcomeMcConnectedName');
+  const subEl = document.getElementById('welcomeMcConnectedSub');
+  const detectedList = document.getElementById('welcomeMcDetectedList');
+  const skipBtn = document.getElementById('btnWelcomeSkipOrNextAccount');
+  const skipLabel = document.getElementById('welcomeSkipOrNextLabel');
+  const errEl = document.getElementById('welcomeMcError');
+  if (!connectedBox || !portalBox) return;
+
+  if (errEl) errEl.style.display = 'none';
+  const active = getActiveLinkedMcAccount();
+
+  if (active) {
+    connectedBox.style.display = 'flex';
+    portalBox.style.display = 'none';
+    if (avatarEl) avatarEl.src = getMcAvatarUrl(active.uuid, 64);
+    if (nameEl) nameEl.textContent = active.username;
+    if (subEl) {
+      subEl.textContent = active.source === 'launcher'
+        ? 'Synchronisé avec le Launcher Minecraft officiel'
+        : 'Compte Mojang officiel vérifié';
+    }
+    // Bouton passer/continuer mis en avant (btn-primary) quand déjà connecté
+    if (skipBtn) {
+      skipBtn.classList.remove('btn-secondary');
+      skipBtn.classList.add('btn-primary');
+    }
+    if (skipLabel) skipLabel.textContent = 'Continuer';
+  } else {
+    connectedBox.style.display = 'none';
+    portalBox.style.display = 'flex';
+    if (skipBtn) {
+      skipBtn.classList.remove('btn-primary');
+      skipBtn.classList.add('btn-secondary');
+    }
+    if (skipLabel) skipLabel.textContent = 'Passer cette étape';
+
+    if (detectedList) {
+      const detected = mcAccountsState.detectedAccounts || [];
+      if (detected.length > 0) {
+        detectedList.innerHTML = detected.map(acc => `
+          <div class="welcome-mc-detected-row">
+            <div class="welcome-mc-profile-left">
+              <img class="welcome-mc-avatar" src="${getMcAvatarUrl(acc.uuid, 48)}" alt="" onerror="this.src='/assets/favicon.png'" />
+              <div class="welcome-mc-detected-info">
+                <strong>${escapeHtml(acc.username)}</strong>
+                <span>Détecté dans le Launcher Minecraft officiel</span>
+              </div>
+            </div>
+            <button type="button" class="btn-primary" style="padding: 7px 14px; font-size: 0.8rem;"
+              onclick="linkDetectedMinecraftAccount('${escapeHtml(acc.uuid)}', '${escapeHtml(acc.username)}', 'welcome')">
+              Connecter
+            </button>
+          </div>
+        `).join('');
+      } else {
+        detectedList.innerHTML = `
+          <div class="welcome-mc-loading-row">
+            <span>Aucun compte détecté automatiquement dans le Launcher Minecraft. Vous pouvez saisir votre pseudo officiel ci-dessous ou passer cette étape.</span>
+          </div>
+        `;
+      }
+    }
+  }
+}
+
+function renderWelcomeReadyRecap() {
+  const recap = document.getElementById('welcomeReadyRecap');
+  if (!recap) return;
+  const chips = [];
+  const subInput = document.getElementById('welcomeDomainInput');
+  const dom = (subInput && subInput.value.trim()) ? `${subInput.value.trim()}.cubirium.fr` : (tunnelAddress || '');
+  if (dom) {
+    chips.push(`<span class="welcome-ready-chip">${escapeHtml(dom)}</span>`);
+  }
+  const active = getActiveLinkedMcAccount();
+  if (active) {
+    chips.push(`
+      <span class="welcome-ready-chip">
+        <img src="${getMcAvatarUrl(active.uuid, 32)}" alt="" onerror="this.src='/assets/favicon.png'" />
+        <span>${escapeHtml(active.username)}</span>
+      </span>
+    `);
+  }
+  recap.innerHTML = chips.join('');
+}
+
+async function linkDetectedMinecraftAccount(uuid, username, context = 'both') {
+  const errEl = document.getElementById('welcomeMcError');
+  if (errEl) errEl.style.display = 'none';
+  try {
+    const res = await fetch('/api/minecraft-accounts/link', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ uuid, username, source: 'launcher' })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Échec de la connexion du compte.');
+    await refreshMinecraftAccountsUI(context);
+    if (context === 'welcome') {
+      goToWelcomePage(5);
+    } else {
+      showToast(`Compte ${username} connecté.`, 'success');
+    }
+  } catch (err) {
+    if (context === 'welcome' && errEl) {
+      errEl.textContent = err.message;
+      errEl.style.display = 'block';
+    } else {
+      showToast(err.message, 'error');
+    }
+  }
+}
+window.linkDetectedMinecraftAccount = linkDetectedMinecraftAccount;
+
+async function linkManualMinecraftAccount(context = 'settings') {
+  const input = document.getElementById(context === 'welcome' ? 'welcomeManualMcUsername' : 'settingsManualMcUsername');
+  const btn = document.getElementById(context === 'welcome' ? 'btnWelcomeAddMcAccount' : 'btnSettingsAddMcAccount');
+  const errEl = document.getElementById('welcomeMcError');
+  if (!input) return;
+  const username = input.value.trim();
+  if (!username) return;
+
+  if (errEl) errEl.style.display = 'none';
+  const origLabel = btn ? btn.textContent : '';
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = 'Vérification...';
+  }
+  try {
+    const res = await fetch('/api/minecraft-accounts/link', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, source: 'mojang_lookup' })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Compte introuvable.');
+    input.value = '';
+    await refreshMinecraftAccountsUI(context);
+    if (context === 'welcome') {
+      goToWelcomePage(5);
+    } else {
+      showToast(`Compte Mojang ${username} ajouté.`, 'success');
+    }
+  } catch (err) {
+    if (context === 'welcome' && errEl) {
+      errEl.textContent = err.message;
+      errEl.style.display = 'block';
+    } else {
+      showToast(err.message, 'error');
+    }
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = origLabel || 'Ajouter';
+    }
+  }
+}
+window.linkManualMinecraftAccount = linkManualMinecraftAccount;
+
+async function disconnectWelcomeMcAccount() {
+  const active = getActiveLinkedMcAccount();
+  if (!active) return;
+  try {
+    const res = await fetch('/api/minecraft-accounts/unlink', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ uuid: active.uuid })
+    });
+    if (!res.ok) throw new Error('Erreur lors de la déconnexion.');
+    await refreshMinecraftAccountsUI('welcome');
+  } catch (err) {
+    const errEl = document.getElementById('welcomeMcError');
+    if (errEl) {
+      errEl.textContent = err.message;
+      errEl.style.display = 'block';
+    }
+  }
+}
+window.disconnectWelcomeMcAccount = disconnectWelcomeMcAccount;
+
+function renderSettingsConnectionsTab() {
+  const listEl = document.getElementById('settingsLinkedAccountsList');
+  const detectedBox = document.getElementById('settingsDetectedAccountsBox');
+  const toggleEl = document.getElementById('settingsOverlayEnabled');
+  const shortcutEl = document.getElementById('settingsOverlayShortcutDisplay');
+
+  if (toggleEl) toggleEl.checked = mcAccountsState.overlayEnabled !== false;
+  if (shortcutEl) shortcutEl.textContent = mcAccountsState.overlayShortcut || 'Alt+J';
+
+  const linked = mcAccountsState.linkedAccounts || [];
+  const activeUuid = mcAccountsState.activeAccountUuid || (linked[0] ? linked[0].uuid : '');
+
+  if (listEl) {
+    if (linked.length === 0) {
+      listEl.innerHTML = `<div class="storage-empty-row">Aucun compte Minecraft lié pour le moment.</div>`;
+    } else {
+      listEl.innerHTML = linked.map(acc => {
+        const isActive = acc.uuid === activeUuid;
+        return `
+          <div class="mc-account-row">
+            <div class="mc-account-left">
+              <img class="mc-account-avatar" src="${getMcAvatarUrl(acc.uuid, 48)}" alt="" onerror="this.src='/assets/favicon.png'" />
+              <div class="mc-account-meta">
+                <strong>${escapeHtml(acc.username)}</strong>
+                <span class="${isActive ? 'is-active-label' : ''}">${isActive ? 'Compte actif' : 'Compte lié'}</span>
+              </div>
+            </div>
+            <div class="mc-account-actions">
+              ${!isActive ? `<button type="button" class="btn-secondary storage-backup-del" onclick="setActiveMinecraftAccount('${escapeHtml(acc.uuid)}')">Utiliser</button>` : ''}
+              <button type="button" class="btn-secondary storage-backup-del" onclick="unlinkMinecraftAccount('${escapeHtml(acc.uuid)}', '${escapeHtml(acc.username)}', this)">Déconnecter</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+  }
+
+  if (detectedBox) {
+    const linkedSet = new Set(linked.map(a => a.uuid));
+    const unlinkedDetected = (mcAccountsState.detectedAccounts || []).filter(a => !linkedSet.has(a.uuid));
+    if (unlinkedDetected.length > 0) {
+      const first = unlinkedDetected[0];
+      detectedBox.style.display = 'flex';
+      detectedBox.innerHTML = `
+        <div class="mc-detected-bar-info">
+          <img class="mc-account-avatar" style="width:24px;height:24px;" src="${getMcAvatarUrl(first.uuid, 32)}" alt="" onerror="this.src='/assets/favicon.png'" />
+          <span>Compte détecté dans le Launcher : <strong>${escapeHtml(first.username)}</strong></span>
+        </div>
+        <button type="button" class="btn-primary" style="padding: 6px 12px; font-size: 0.76rem;"
+          onclick="linkDetectedMinecraftAccount('${escapeHtml(first.uuid)}', '${escapeHtml(first.username)}', 'settings')">
+          Connecter en 1 clic
+        </button>
+      `;
+    } else {
+      detectedBox.style.display = 'none';
+      detectedBox.innerHTML = '';
+    }
+  }
+}
+
+async function setActiveMinecraftAccount(uuid) {
+  try {
+    const res = await fetch('/api/minecraft-accounts/active', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ uuid })
+    });
+    if (!res.ok) throw new Error('Impossible de changer de compte actif.');
+    await refreshMinecraftAccountsUI('settings');
+    showToast('Compte Minecraft actif mis à jour.', 'success');
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+window.setActiveMinecraftAccount = setActiveMinecraftAccount;
+
+function unlinkMinecraftAccount(uuid, username, btnEl) {
+  requireDoubleClickConfirm(btnEl, 'Déconnecter', async () => {
+    try {
+      const res = await fetch('/api/minecraft-accounts/unlink', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ uuid })
+      });
+      if (!res.ok) throw new Error('Erreur lors de la déconnexion.');
+      await refreshMinecraftAccountsUI('settings');
+      showToast(`Compte ${username} déconnecté.`, 'info');
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  });
+}
+window.unlinkMinecraftAccount = unlinkMinecraftAccount;
+
+// --- Paramètres Overlay : Activation & Enregistrement du raccourci clavier ---
+let _isRecordingOverlayShortcut = false;
+
+async function onToggleOverlayEnabled(enabled) {
+  try {
+    const res = await fetch('/api/overlay/shortcut', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ enabled: !!enabled, shortcut: mcAccountsState.overlayShortcut })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Erreur enregistrement overlay.');
+    mcAccountsState.overlayEnabled = !!data.overlayEnabled;
+    showToast(enabled ? 'Overlay Joueurs en jeu activé.' : 'Overlay Joueurs en jeu désactivé.', 'info');
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+window.onToggleOverlayEnabled = onToggleOverlayEnabled;
+
+function keyEventToTauriShortcut(e) {
+  const mods = [];
+  if (e.metaKey || e.ctrlKey) mods.push('CommandOrControl');
+  if (e.altKey) mods.push('Alt');
+  if (e.shiftKey) mods.push('Shift');
+
+  const ignoreOnly = ['Control', 'Shift', 'Alt', 'Meta', 'CapsLock', 'Tab'];
+  if (ignoreOnly.includes(e.key)) return null;
+
+  let mainKey = '';
+  if (/^F([1-9]|1[0-2])$/i.test(e.key)) {
+    mainKey = e.key.toUpperCase();
+  } else if (e.code && e.code.startsWith('Key') && e.code.length === 4) {
+    mainKey = e.code.slice(3).toUpperCase();
+  } else if (e.code && e.code.startsWith('Digit') && e.code.length === 6) {
+    mainKey = e.code.slice(5);
+  } else if (e.key.length === 1 && /[a-zA-Z0-9]/.test(e.key)) {
+    mainKey = e.key.toUpperCase();
+  } else {
+    return null;
+  }
+
+  // Exiger au moins un modificateur sauf pour les touches de fonction F1-F12
+  if (mods.length === 0 && !mainKey.startsWith('F')) {
+    return null;
+  }
+  return [...mods, mainKey].join('+');
+}
+
+function startRecordingOverlayShortcut() {
+  const btn = document.getElementById('btnRecordOverlayShortcut');
+  const disp = document.getElementById('settingsOverlayShortcutDisplay');
+  if (!btn || !disp) return;
+  if (_isRecordingOverlayShortcut) return;
+
+  _isRecordingOverlayShortcut = true;
+  btn.classList.add('is-recording');
+  disp.textContent = 'Appuyez...';
+
+  const cleanup = () => {
+    _isRecordingOverlayShortcut = false;
+    btn.classList.remove('is-recording');
+    window.removeEventListener('keydown', onKey, true);
+    window.removeEventListener('mousedown', onOutside, true);
+  };
+
+  const onOutside = (ev) => {
+    if (!btn.contains(ev.target)) {
+      disp.textContent = mcAccountsState.overlayShortcut || 'Alt+J';
+      cleanup();
+    }
+  };
+
+  const onKey = async (ev) => {
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (ev.key === 'Escape') {
+      disp.textContent = mcAccountsState.overlayShortcut || 'Alt+J';
+      cleanup();
+      return;
+    }
+    const combo = keyEventToTauriShortcut(ev);
+    if (!combo) return;
+    cleanup();
+    disp.textContent = combo;
+    try {
+      const res = await fetch('/api/overlay/shortcut', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ shortcut: combo, enabled: mcAccountsState.overlayEnabled })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Raccourci refusé par le système.');
+      mcAccountsState.overlayShortcut = data.overlayShortcut;
+      disp.textContent = data.overlayShortcut;
+      showToast(`Raccourci overlay enregistré : ${data.overlayShortcut}`, 'success');
+    } catch (err) {
+      disp.textContent = mcAccountsState.overlayShortcut || 'Alt+J';
+      showToast(err.message, 'error');
+    }
+  };
+
+  window.addEventListener('keydown', onKey, true);
+  window.addEventListener('mousedown', onOutside, true);
+}
+window.startRecordingOverlayShortcut = startRecordingOverlayShortcut;
+
+// --- Popup Console : Invitation au lancement automatique de Minecraft ---
+function isHostCurrentlyInOwnWorld() {
+  if (serverStatus !== 'RUNNING' || !activeWorld) return false;
+  const linked = mcAccountsState.linkedAccounts || [];
+  if (linked.length === 0 || !Array.isArray(currentPlayersList) || currentPlayersList.length === 0) return false;
+  return currentPlayersList.some(p => linked.some(a => a.username.toLowerCase() === String(p || '').toLowerCase()));
+}
+
+function updateMcLaunchPromptVisibility(statusChanged = false) {
+  const promptEl = document.getElementById('mcLaunchPrompt');
+  if (!promptEl) return;
+
+  if (serverStatus === 'STOPPED' || !activeWorld) {
+    mcLaunchPromptDismissedForRun = null;
+    promptEl.style.display = 'none';
+    return;
+  }
+
+  // Si un nouveau monde vient de démarrer, réinitialiser le dismiss
+  if (statusChanged && serverStatus === 'STARTING' && mcLaunchPromptDismissedForRun && mcLaunchPromptDismissedForRun !== activeWorld) {
+    mcLaunchPromptDismissedForRun = null;
+  }
+
+  const activeAccount = getActiveLinkedMcAccount();
+  if (!activeAccount || mcLaunchPromptDismissedForRun === activeWorld || isHostCurrentlyInOwnWorld()) {
+    promptEl.style.display = 'none';
+    return;
+  }
+
+  const isActivePhase = (serverStatus === 'STARTING' || serverStatus === 'RUNNING');
+  if (!isActivePhase) {
+    promptEl.style.display = 'none';
+    return;
+  }
+
+  const avatarEl = document.getElementById('mcLaunchPromptAvatar');
+  const titleEl = document.getElementById('mcLaunchPromptTitle');
+  const subEl = document.getElementById('mcLaunchPromptSub');
+  const worldObj = (worldsListCache || []).find(w => w.id === activeWorld);
+  const launcherLabel = worldObj ? (worldObj.launcherVersion || worldObj.type || 'Minecraft') : 'Minecraft';
+
+  if (avatarEl) avatarEl.src = getMcAvatarUrl(activeAccount.uuid, 48);
+  if (titleEl) titleEl.textContent = `Jouer sur ${activeWorld} (${activeAccount.username})`;
+  if (subEl) {
+    subEl.textContent = `Ouvre le Launcher Minecraft avec le profil ${launcherLabel} prêt à lancer`;
+  }
+  promptEl.style.display = 'flex';
+}
+window.updateMcLaunchPromptVisibility = updateMcLaunchPromptVisibility;
+
+function dismissMcLaunchPrompt() {
+  if (activeWorld) {
+    mcLaunchPromptDismissedForRun = activeWorld;
+  }
+  const promptEl = document.getElementById('mcLaunchPrompt');
+  if (promptEl) promptEl.style.display = 'none';
+}
+window.dismissMcLaunchPrompt = dismissMcLaunchPrompt;
+
+async function launchMinecraftClientForActiveWorld() {
+  if (!activeWorld || isLaunchingMinecraftClient) return;
+  const targetId = activeWorld;
+  const btn = document.getElementById('btnLaunchMcAuto');
+  const label = document.getElementById('btnLaunchMcAutoLabel');
+  isLaunchingMinecraftClient = true;
+  if (btn) btn.disabled = true;
+  if (label) label.textContent = 'Préparation...';
+
+  try {
+    const res = await fetch('/api/minecraft-client/launch', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ worldId: targetId })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Impossible de lancer Minecraft.');
+    const modsNote = data.modsSynced > 0 ? ` (${data.modsSynced} mods prêts)` : '';
+    showToast(`Launcher Minecraft ouvert avec « ${data.profileName} »${modsNote}. Cliquez sur Jouer !`, 'success');
+    dismissMcLaunchPrompt();
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    isLaunchingMinecraftClient = false;
+    if (btn) btn.disabled = false;
+    if (label) label.textContent = 'Lancer Minecraft';
+  }
+}
+window.launchMinecraftClientForActiveWorld = launchMinecraftClientForActiveWorld;
+
+// Hydrater les comptes Minecraft au démarrage de la fenêtre principale
+if (!new URLSearchParams(window.location.search).get('view')) {
+  fetchMinecraftAccountsState().then(() => updateMcLaunchPromptVisibility(false));
+}
+
+// ==========================================================================
+// Bootstrap Fenêtre Flottante Overlay "Joueurs" en Jeu (?view=players-overlay)
+// ==========================================================================
+let _overlayActiveTab = 'online';
+let _overlayWorldId = null;
+let _overlayPlayersData = { online: [], ops: [], whitelist: [], banned: [] };
+
+function closePlayersOverlayWindow() {
+  fetch('/api/overlay/close', { method: 'POST' }).catch(() => { });
+}
+window.closePlayersOverlayWindow = closePlayersOverlayWindow;
+
+function switchOverlayTab(tab) {
+  _overlayActiveTab = tab;
+  document.querySelectorAll('.players-overlay-tab').forEach(b => {
+    b.classList.toggle('active', b.getAttribute('data-ov-tab') === tab);
+  });
+  renderPlayersOverlayBody();
+}
+window.switchOverlayTab = switchOverlayTab;
+
+async function overlayRunPlayerAction(action, playerName, btnEl) {
+  if (!_overlayWorldId || !playerName) return;
+  const exec = async () => {
+    try {
+      let endpoint = '/api/worlds/command';
+      let payload = { worldId: _overlayWorldId, command: '' };
+      if (action === 'op') payload.command = `op ${playerName}`;
+      else if (action === 'deop') payload.command = `deop ${playerName}`;
+      else if (action === 'heal') payload.command = `effect give ${playerName} minecraft:instant_health 1 10 true`;
+      else if (action === 'kick') payload.command = `kick ${playerName} Expulsé par l'hôte`;
+      else if (action === 'ban') payload.command = `ban ${playerName} Banni par l'hôte`;
+      else if (action === 'pardon') payload.command = `pardon ${playerName}`;
+      else if (action === 'wl-remove') payload.command = `whitelist remove ${playerName}`;
+
+      await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      setTimeout(() => refreshPlayersOverlay(), 350);
+    } catch (_) { }
+  };
+
+  if ((action === 'kick' || action === 'ban') && btnEl) {
+    requireDoubleClickConfirm(btnEl, action === 'ban' ? 'Ban' : 'Kick', exec);
+  } else {
+    await exec();
+  }
+}
+window.overlayRunPlayerAction = overlayRunPlayerAction;
+
+function renderPlayersOverlayBody() {
+  const body = document.getElementById('playersOverlayBody');
+  const cOn = document.getElementById('ovCountOnline');
+  const cWl = document.getElementById('ovCountWhitelist');
+  const cBan = document.getElementById('ovCountBanned');
+  const countSubtitle = document.getElementById('overlayOnlineCount');
+  if (!body) return;
+
+  const online = _overlayPlayersData.online || [];
+  const opsSet = new Set((_overlayPlayersData.ops || []).map(o => (typeof o === 'string' ? o : (o.name || '')).toLowerCase()));
+  const wl = _overlayPlayersData.whitelist || [];
+  const banned = _overlayPlayersData.banned || [];
+
+  if (cOn) cOn.textContent = String(online.length);
+  if (cWl) cWl.textContent = String(wl.length);
+  if (cBan) cBan.textContent = String(banned.length);
+  if (countSubtitle) {
+    countSubtitle.textContent = `${online.length} connecté${online.length > 1 ? 's' : ''}`;
+  }
+
+  if (_overlayActiveTab === 'online') {
+    if (online.length === 0) {
+      body.innerHTML = `<div class="players-overlay-empty">Aucun joueur connecté actuellement.</div>`;
+      return;
+    }
+    body.innerHTML = online.map(name => {
+      const isOp = opsSet.has(name.toLowerCase());
+      return `
+        <div class="players-overlay-row">
+          <div class="players-overlay-player">
+            <img class="players-overlay-head" src="https://mc-heads.net/avatar/${encodeURIComponent(name)}/32" alt="" onerror="this.src='/assets/favicon.png'" />
+            <span class="players-overlay-name">${escapeHtml(name)}</span>
+            ${isOp ? '<span class="players-overlay-op-tag">OP</span>' : ''}
+          </div>
+          <div class="players-overlay-actions">
+            <button type="button" class="ov-act-btn" title="${isOp ? 'Retirer OP' : 'Mettre OP'}"
+              onclick="overlayRunPlayerAction('${isOp ? 'deop' : 'op'}', '${escapeHtml(name)}', this)">${isOp ? 'De-OP' : 'OP'}</button>
+            <button type="button" class="ov-act-btn" title="Expulser"
+              onclick="overlayRunPlayerAction('kick', '${escapeHtml(name)}', this)">Kick</button>
+            <button type="button" class="ov-act-btn danger" title="Bannir"
+              onclick="overlayRunPlayerAction('ban', '${escapeHtml(name)}', this)">Ban</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+  } else if (_overlayActiveTab === 'whitelist') {
+    if (wl.length === 0) {
+      body.innerHTML = `<div class="players-overlay-empty">Whitelist vide.</div>`;
+      return;
+    }
+    body.innerHTML = wl.map(item => {
+      const name = typeof item === 'string' ? item : (item.name || '');
+      return `
+        <div class="players-overlay-row">
+          <div class="players-overlay-player">
+            <img class="players-overlay-head" src="https://mc-heads.net/avatar/${encodeURIComponent(name)}/32" alt="" onerror="this.src='/assets/favicon.png'" />
+            <span class="players-overlay-name">${escapeHtml(name)}</span>
+          </div>
+          <div class="players-overlay-actions">
+            <button type="button" class="ov-act-btn danger" onclick="overlayRunPlayerAction('wl-remove', '${escapeHtml(name)}', this)">Retirer</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+  } else {
+    if (banned.length === 0) {
+      body.innerHTML = `<div class="players-overlay-empty">Aucun joueur banni.</div>`;
+      return;
+    }
+    body.innerHTML = banned.map(item => {
+      const name = typeof item === 'string' ? item : (item.name || '');
+      return `
+        <div class="players-overlay-row">
+          <div class="players-overlay-player">
+            <img class="players-overlay-head" src="https://mc-heads.net/avatar/${encodeURIComponent(name)}/32" alt="" onerror="this.src='/assets/favicon.png'" />
+            <span class="players-overlay-name">${escapeHtml(name)}</span>
+          </div>
+          <div class="players-overlay-actions">
+            <button type="button" class="ov-act-btn" onclick="overlayRunPlayerAction('pardon', '${escapeHtml(name)}', this)">Débannir</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+}
+
+async function refreshPlayersOverlay() {
+  try {
+    const [stRes, accRes] = await Promise.all([
+      fetch('/api/status'),
+      fetch('/api/minecraft-accounts')
+    ]);
+    const st = stRes.ok ? await stRes.json() : null;
+    const acc = accRes.ok ? await accRes.json() : null;
+    const mc = st && st.minecraft ? st.minecraft : null;
+    _overlayWorldId = mc ? mc.activeWorld : null;
+
+    const nameEl = document.getElementById('overlayWorldName');
+    const kbdEl = document.getElementById('overlayShortcutBadge');
+    if (nameEl) nameEl.textContent = _overlayWorldId ? `Joueurs (${_overlayWorldId})` : 'Joueurs';
+    if (kbdEl && acc && acc.overlayShortcut) kbdEl.textContent = acc.overlayShortcut;
+
+    if (!_overlayWorldId) {
+      _overlayPlayersData = { online: [], ops: [], whitelist: [], banned: [] };
+      renderPlayersOverlayBody();
+      return;
+    }
+
+    const pRes = await fetch(`/api/worlds/players?worldId=${encodeURIComponent(_overlayWorldId)}`);
+    const pData = pRes.ok ? await pRes.json() : {};
+    _overlayPlayersData = {
+      online: (mc && Array.isArray(mc.players)) ? mc.players : (pData.online || []),
+      ops: Array.isArray(pData.ops) ? pData.ops : [],
+      whitelist: Array.isArray(pData.whitelist) ? pData.whitelist : [],
+      banned: Array.isArray(pData.banned) ? pData.banned : []
+    };
+    renderPlayersOverlayBody();
+  } catch (_) { }
+}
+window.refreshPlayersOverlay = refreshPlayersOverlay;
+
+if (new URLSearchParams(window.location.search).get('view') === 'players-overlay') {
+  document.body.classList.add('players-overlay-window');
+  const root = document.getElementById('playersOverlayRoot');
+  if (root) {
+    document.body.appendChild(root);
+    root.style.display = 'flex';
+  }
+  const hdr = document.getElementById('playersOverlayHeader');
+  if (hdr) {
+    hdr.addEventListener('mousedown', (e) => {
+      if (e.button !== 0 || e.target.closest('button')) return;
+      fetch('/api/app/drag-window', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ label: 'players-overlay' })
+      }).catch(() => { });
+    });
+  }
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closePlayersOverlayWindow();
+  });
+  refreshPlayersOverlay();
+  // Écoute SSE temps réel pour synchroniser instantanément les connexions/déconnexions
+  try {
+    const ovSse = new EventSource('/api/events');
+    ovSse.onmessage = (ev) => {
+      try {
+        const msg = JSON.parse(ev.data);
+        if (msg.type === 'players' || msg.type === 'status') {
+          refreshPlayersOverlay();
+        }
+      } catch (_) { }
+    };
+  } catch (_) { }
 }
 

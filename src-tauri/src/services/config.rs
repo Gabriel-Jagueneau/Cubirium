@@ -21,6 +21,29 @@ fn settings_cache() -> &'static std::sync::RwLock<Option<SettingsCacheEntry>> {
     CACHE.get_or_init(|| std::sync::RwLock::new(None))
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct LinkedMinecraftAccount {
+    pub uuid: String,
+    pub username: String,
+    #[serde(default = "default_account_source")]
+    pub source: String,
+    #[serde(default)]
+    pub linked_at: i64,
+}
+
+fn default_account_source() -> String {
+    "launcher".to_string()
+}
+
+fn default_overlay_shortcut() -> String {
+    "Alt+J".to_string()
+}
+
+fn default_overlay_enabled() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppSettings {
@@ -54,6 +77,14 @@ pub struct AppSettings {
     pub tunnel_client_id: String,
     #[serde(default)]
     pub tunnel_owner_token: String,
+    #[serde(default)]
+    pub linked_accounts: Vec<LinkedMinecraftAccount>,
+    #[serde(default)]
+    pub active_account_uuid: String,
+    #[serde(default = "default_overlay_shortcut")]
+    pub overlay_shortcut: String,
+    #[serde(default = "default_overlay_enabled")]
+    pub overlay_enabled: bool,
     #[serde(flatten)]
     pub extra: BTreeMap<String, Value>,
 }
@@ -104,6 +135,10 @@ impl Default for AppSettings {
             domain_claimed: false,
             tunnel_client_id: String::new(),
             tunnel_owner_token: String::new(),
+            linked_accounts: Vec::new(),
+            active_account_uuid: String::new(),
+            overlay_shortcut: default_overlay_shortcut(),
+            overlay_enabled: default_overlay_enabled(),
             extra: BTreeMap::new(),
         };
         ensure_client_identity(&mut s);
@@ -452,8 +487,88 @@ pub fn save_settings_patch(patch: &Value) -> Result<AppSettings, String> {
         if let Some(v) = obj.get("domainClaimed").and_then(|v| v.as_bool()) {
             cfg.domain_claimed = v;
         }
+        if let Some(v) = obj.get("overlayShortcut").and_then(|v| v.as_str()) {
+            let trimmed = v.trim();
+            if !trimmed.is_empty() && trimmed.len() <= 64 {
+                cfg.overlay_shortcut = trimmed.to_string();
+            }
+        }
+        if let Some(v) = obj.get("overlayEnabled").and_then(|v| v.as_bool()) {
+            cfg.overlay_enabled = v;
+        }
+        if let Some(v) = obj.get("activeAccountUuid").and_then(|v| v.as_str()) {
+            let clean = v.trim().replace('-', "").to_lowercase();
+            if clean.is_empty() || cfg.linked_accounts.iter().any(|a| a.uuid == clean) {
+                cfg.active_account_uuid = clean;
+            }
+        }
     }
 
+    ensure_client_identity(&mut cfg);
+    write_settings_file(&config_path(), &cfg)?;
+    Ok(cfg)
+}
+
+pub fn link_minecraft_account(
+    uuid: &str,
+    username: &str,
+    source: &str,
+) -> Result<AppSettings, String> {
+    let clean_uuid = uuid.trim().replace('-', "").to_lowercase();
+    let clean_name = username.trim().to_string();
+    if clean_uuid.len() != 32 || !clean_uuid.chars().all(|c| c.is_ascii_hexdigit()) {
+        return Err("UUID Minecraft invalide.".to_string());
+    }
+    if clean_name.is_empty() || clean_name.len() > 32 {
+        return Err("Pseudo Minecraft invalide.".to_string());
+    }
+    let mut cfg = get_settings();
+    let now_ms = chrono::Utc::now().timestamp_millis();
+    if let Some(existing) = cfg
+        .linked_accounts
+        .iter_mut()
+        .find(|a| a.uuid == clean_uuid)
+    {
+        existing.username = clean_name;
+        existing.source = source.to_string();
+        existing.linked_at = now_ms;
+    } else {
+        cfg.linked_accounts.push(LinkedMinecraftAccount {
+            uuid: clean_uuid.clone(),
+            username: clean_name,
+            source: source.to_string(),
+            linked_at: now_ms,
+        });
+    }
+    cfg.active_account_uuid = clean_uuid;
+    ensure_client_identity(&mut cfg);
+    write_settings_file(&config_path(), &cfg)?;
+    Ok(cfg)
+}
+
+pub fn unlink_minecraft_account(uuid: &str) -> Result<AppSettings, String> {
+    let clean_uuid = uuid.trim().replace('-', "").to_lowercase();
+    let mut cfg = get_settings();
+    cfg.linked_accounts.retain(|a| a.uuid != clean_uuid);
+    if cfg.active_account_uuid == clean_uuid {
+        cfg.active_account_uuid = cfg
+            .linked_accounts
+            .first()
+            .map(|a| a.uuid.clone())
+            .unwrap_or_default();
+    }
+    ensure_client_identity(&mut cfg);
+    write_settings_file(&config_path(), &cfg)?;
+    Ok(cfg)
+}
+
+pub fn set_active_minecraft_account(uuid: &str) -> Result<AppSettings, String> {
+    let clean_uuid = uuid.trim().replace('-', "").to_lowercase();
+    let mut cfg = get_settings();
+    if !cfg.linked_accounts.iter().any(|a| a.uuid == clean_uuid) {
+        return Err("Compte introuvable dans les connexions.".to_string());
+    }
+    cfg.active_account_uuid = clean_uuid;
     ensure_client_identity(&mut cfg);
     write_settings_file(&config_path(), &cfg)?;
     Ok(cfg)

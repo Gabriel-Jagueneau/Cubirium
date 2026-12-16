@@ -267,8 +267,33 @@
           </div>
         </div>
 
-        <!-- Console Footer: Saisie de commandes -->
+        <!-- Console Footer: Popup lancement Minecraft + Saisie de commandes -->
         <div class="console-footer">
+          <!-- Invitation discrète au lancement automatique de Minecraft (si compte lié) -->
+          <div class="mc-launch-prompt" id="mcLaunchPrompt" style="display: none;">
+            <div class="mc-launch-prompt-left">
+              <img class="mc-launch-prompt-avatar" id="mcLaunchPromptAvatar" src="/assets/favicon.png" alt="" />
+              <div class="mc-launch-prompt-copy">
+                <strong id="mcLaunchPromptTitle">Lancer Minecraft pour ce monde</strong>
+                <span id="mcLaunchPromptSub">Ouvre le Launcher officiel avec votre profil et vos mods prêts</span>
+              </div>
+            </div>
+            <div class="mc-launch-prompt-actions">
+              <button type="button" class="btn-mc-launch-auto" id="btnLaunchMcAuto" onclick="launchMinecraftClientForActiveWorld()">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor">
+                  <polygon points="5 3 19 12 5 21 5 3"></polygon>
+                </svg>
+                <span id="btnLaunchMcAutoLabel">Lancer Minecraft</span>
+              </button>
+              <button type="button" class="mc-launch-prompt-dismiss" onclick="dismissMcLaunchPrompt()" title="Ignorer" aria-label="Ignorer">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <line x1="18" y1="6" x2="6" y2="18"></line>
+                  <line x1="6" y1="6" x2="18" y2="18"></line>
+                </svg>
+              </button>
+            </div>
+          </div>
+
           <div class="cmd-suggestions-box" id="cmdSuggestionsBox" style="display: none;">
             <div class="suggestions-header">
               <div class="cmd-syntax-bar" id="cmdSyntaxBar"></div>
@@ -2001,6 +2026,7 @@
           <button type="button" class="players-tab" data-settings-tab="server" onclick="switchSettingsTab('server')">Serveur &amp; RAM</button>
           <button type="button" class="players-tab" data-settings-tab="network" onclick="switchSettingsTab('network')">Réseau</button>
           <button type="button" class="players-tab" data-settings-tab="storage" onclick="switchSettingsTab('storage')">Stockage</button>
+          <button type="button" class="players-tab" data-settings-tab="connections" onclick="switchSettingsTab('connections')">Connexions</button>
         </div>
 
         <div class="modal-content settings-tabbed-content" style="max-height: 68vh; overflow-y: auto; padding: 20px 26px;">
@@ -2457,6 +2483,73 @@
             </div>
           </div>
           </div>
+
+          <!-- ONGLET 5 : CONNEXIONS (Comptes Minecraft officiels & Overlay Joueurs en jeu) -->
+          <div class="settings-tab-pane" id="settingsTabPane-connections">
+            <div class="settings-section">
+              <div class="settings-section-header">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                  stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+                  <circle cx="12" cy="7" r="4"></circle>
+                </svg>
+                <h4>Comptes Minecraft officiels</h4>
+              </div>
+              <p class="settings-section-desc">Associez un ou plusieurs comptes Mojang officiels pour lancer vos modpacks directement depuis le Launcher Minecraft et activer l'overlay Joueurs en jeu.</p>
+
+              <div class="storage-backups-list" id="settingsLinkedAccountsList" style="margin-top: 14px;">
+                <div class="storage-empty-row">Chargement des comptes...</div>
+              </div>
+
+              <div id="settingsDetectedAccountsBox" class="mc-detected-bar" style="display: none;"></div>
+
+              <div class="mc-manual-add-row" style="margin-top: 12px;">
+                <input type="text" id="settingsManualMcUsername" class="settings-text-input"
+                  placeholder="Ajouter un compte officiel (pseudo Minecraft)..." maxlength="16"
+                  spellcheck="false" autocomplete="off"
+                  onkeydown="if(event.key==='Enter'){event.preventDefault();linkManualMinecraftAccount('settings');}" />
+                <button type="button" class="btn-secondary" id="btnSettingsAddMcAccount"
+                  onclick="linkManualMinecraftAccount('settings')">
+                  Ajouter
+                </button>
+              </div>
+            </div>
+
+            <div class="settings-section" style="margin-top: 20px;">
+              <div class="settings-section-header">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                  stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
+                  <line x1="8" y1="21" x2="16" y2="21"></line>
+                  <line x1="12" y1="17" x2="12" y2="21"></line>
+                </svg>
+                <h4>Overlay « Joueurs » en jeu</h4>
+              </div>
+              <p class="settings-section-desc">Ouvre un panneau compact en haut à gauche de Minecraft pour gérer les joueurs connectés. Actif uniquement dans le monde que vous hébergez (fermé automatiquement dès que vous quittez).</p>
+
+              <div class="overlay-setting-row" style="margin-top: 14px;">
+                <div class="overlay-setting-info">
+                  <strong>Activer l'overlay en jeu</strong>
+                  <span>Utilise 0 % de CPU hors jeu et ne s'ouvre pas sur d'autres serveurs.</span>
+                </div>
+                <label class="toggle-switch">
+                  <input type="checkbox" id="settingsOverlayEnabled" checked onchange="onToggleOverlayEnabled(this.checked)" />
+                  <span class="toggle-slider"></span>
+                </label>
+              </div>
+
+              <div class="overlay-setting-row" style="margin-top: 10px;">
+                <div class="overlay-setting-info">
+                  <strong>Raccourci clavier</strong>
+                  <span>Cliquez puis appuyez sur votre combinaison (ex. Alt+J, Ctrl+Shift+P).</span>
+                </div>
+                <button type="button" class="btn-secondary shortcut-recorder-btn" id="btnRecordOverlayShortcut"
+                  onclick="startRecordingOverlayShortcut()">
+                  <kbd id="settingsOverlayShortcutDisplay">Alt+J</kbd>
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
 
         <div class="modal-footer" style="display: flex; justify-content: flex-end; gap: 12px; padding: 18px 26px;">
@@ -2844,7 +2937,8 @@
     <div class="modal-backdrop welcome-backdrop" id="welcomeModal" style="display: none; z-index: 1200;">
       <div class="modal-card welcome-modal-card welcome-stage-card" id="welcomeStageCard">
         <div class="welcome-bg" aria-hidden="true">
-          <img src="/assets/welcome-hero-bg.jpg" alt="" class="welcome-bg-img" />
+          <img src="/assets/welcome-hero-bg.jpg" alt="" class="welcome-bg-img welcome-bg-img-main" />
+          <img src="/assets/welcome-ready-bg.jpg" alt="" class="welcome-bg-img welcome-bg-img-ready" />
           <div class="welcome-bg-overlay"></div>
           <div class="welcome-tricolor-glow"></div>
           <div class="welcome-inner-scrim"></div>
@@ -2870,10 +2964,10 @@
           </div>
         </div>
 
-        <!-- Page 2 / 3 : Matériel & réseau -->
+        <!-- Page 2 / 5 : Matériel & réseau -->
         <div id="welcomePage2" class="welcome-page welcome-page-inner is-after">
           <div class="welcome-step-nav-inline">
-            <span class="welcome-step-indicator">2 / 3</span>
+            <span class="welcome-step-indicator">2 / 5</span>
           </div>
 
           <div class="welcome-inner-body">
@@ -2951,10 +3045,10 @@
           </div>
         </div>
 
-        <!-- Page 3 / 3 : Adresse unique *.cubirium.fr -->
+        <!-- Page 3 / 5 : Adresse unique *.cubirium.fr -->
         <div id="welcomePage3" class="welcome-page welcome-page-inner is-after">
           <div class="welcome-step-nav-inline">
-            <span class="welcome-step-indicator">3 / 3</span>
+            <span class="welcome-step-indicator">3 / 5</span>
           </div>
 
           <div class="welcome-inner-body">
@@ -3009,13 +3103,128 @@
               </svg>
               <span>Précédent</span>
             </button>
+            <button type="button" class="btn-primary" id="btnWelcomeNextToAccount"
+              onclick="confirmWelcomeDomainAndGoToAccount()" disabled>
+              <span>Suivant</span>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+                stroke-linecap="round" stroke-linejoin="round">
+                <line x1="5" y1="12" x2="19" y2="12"></line>
+                <polyline points="12 5 19 12 12 19"></polyline>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Page 4 / 5 : Jumelage du compte Minecraft officiel -->
+        <div id="welcomePage4" class="welcome-page welcome-page-inner is-after">
+          <div class="welcome-step-nav-inline">
+            <span class="welcome-step-indicator">4 / 5</span>
+          </div>
+
+          <div class="welcome-inner-body">
+            <div class="welcome-section-head">
+              <h3 class="welcome-title">Compte Minecraft officiel</h3>
+              <p class="welcome-intro">
+                Jumelez votre compte Mojang pour lancer vos modpacks directement dans le Launcher Minecraft et activer l'overlay Joueurs en jeu.
+              </p>
+            </div>
+
+            <!-- État connecté (persistant si l'utilisateur revient sur cette page) -->
+            <div id="welcomeMcConnectedBox" class="welcome-mc-connected-card" style="display: none;">
+              <div class="welcome-mc-profile-left">
+                <img id="welcomeMcConnectedAvatar" class="welcome-mc-avatar" src="/assets/favicon.png" alt="" />
+                <div class="welcome-mc-profile-info">
+                  <strong id="welcomeMcConnectedName">-</strong>
+                  <span id="welcomeMcConnectedSub">Compte Minecraft officiel connecté</span>
+                </div>
+              </div>
+              <button type="button" class="btn-secondary welcome-mc-disconnect-btn" id="btnWelcomeMcDisconnect"
+                onclick="disconnectWelcomeMcAccount()">
+                Déconnecter
+              </button>
+            </div>
+
+            <!-- État non connecté : détection 1-clic du Launcher officiel + saisie manuelle vérifiée -->
+            <div id="welcomeMcPortalBox" class="welcome-mc-portal-box">
+              <div id="welcomeMcDetectedList" class="welcome-mc-detected-list">
+                <div class="welcome-mc-loading-row">
+                  <div class="action-spinner" style="width:14px;height:14px;border-width:2px;"></div>
+                  <span>Recherche de votre compte dans le Launcher Minecraft...</span>
+                </div>
+              </div>
+
+              <div class="welcome-mc-manual-wrap">
+                <span class="welcome-mc-manual-label">Ou renseignez votre pseudo Mojang officiel</span>
+                <div class="mc-manual-add-row">
+                  <input type="text" id="welcomeManualMcUsername" class="settings-text-input"
+                    placeholder="Pseudo Minecraft officiel..." maxlength="16" spellcheck="false" autocomplete="off"
+                    onkeydown="if(event.key==='Enter'){event.preventDefault();linkManualMinecraftAccount('welcome');}" />
+                  <button type="button" class="btn-secondary" id="btnWelcomeAddMcAccount"
+                    onclick="linkManualMinecraftAccount('welcome')">
+                    Connecter
+                  </button>
+                </div>
+              </div>
+              <div id="welcomeMcError" class="welcome-mc-error" style="display: none;"></div>
+            </div>
+          </div>
+
+          <div class="welcome-inner-actions">
+            <button type="button" class="btn-secondary" onclick="goToWelcomePage(3)">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+                stroke-linecap="round" stroke-linejoin="round">
+                <line x1="19" y1="12" x2="5" y2="12"></line>
+                <polyline points="12 19 5 12 12 5"></polyline>
+              </svg>
+              <span>Précédent</span>
+            </button>
+            <button type="button" class="btn-secondary" id="btnWelcomeSkipOrNextAccount" onclick="goToWelcomePage(5)">
+              <span id="welcomeSkipOrNextLabel">Passer cette étape</span>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+                stroke-linecap="round" stroke-linejoin="round">
+                <line x1="5" y1="12" x2="19" y2="12"></line>
+                <polyline points="12 5 19 12 12 19"></polyline>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Page 5 / 5 : Configuration terminée -->
+        <div id="welcomePage5" class="welcome-page welcome-page-ready is-after">
+          <div class="welcome-step-nav-inline">
+            <span class="welcome-step-indicator">5 / 5</span>
+          </div>
+
+          <div class="welcome-ready-center">
+            <div class="welcome-ready-check" aria-hidden="true">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+                stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="20 6 9 17 4 12"></polyline>
+              </svg>
+            </div>
+            <h2 class="welcome-ready-title">Tout est prêt</h2>
+            <p class="welcome-ready-subtitle" id="welcomeReadySummary">
+              Votre espace Cubirium est configuré. Vous pouvez créer un monde ou glisser un modpack pour jouer immédiatement.
+            </p>
+            <div class="welcome-ready-recap" id="welcomeReadyRecap"></div>
+          </div>
+
+          <div class="welcome-inner-actions">
+            <button type="button" class="btn-secondary" onclick="goToWelcomePage(4)">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+                stroke-linecap="round" stroke-linejoin="round">
+                <line x1="19" y1="12" x2="5" y2="12"></line>
+                <polyline points="12 19 5 12 12 5"></polyline>
+              </svg>
+              <span>Précédent</span>
+            </button>
             <div class="welcome-final-actions">
               <button type="button" class="btn-secondary" id="btnConfirmWelcome"
-                onclick="confirmWelcomeDomainAndClose(false)" disabled>
+                onclick="closeWelcomeModal(false)">
                 Ouvrir Cubirium
               </button>
               <button type="button" class="btn-primary" id="btnConfirmWelcomeTour"
-                onclick="confirmWelcomeDomainAndClose(true)" disabled>
+                onclick="closeWelcomeModal(true)">
                 <span>Visite guidée</span>
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
                   stroke-linecap="round" stroke-linejoin="round">
@@ -3026,6 +3235,45 @@
             </div>
           </div>
         </div>
+      </div>
+    </div>
+
+    <!-- Fenêtre flottante dédiée : Overlay "Joueurs" en jeu (?view=players-overlay) -->
+    <div id="playersOverlayRoot" class="players-overlay-shell" style="display: none;">
+      <div class="players-overlay-header" id="playersOverlayHeader">
+        <div class="players-overlay-title-group">
+          <img src="/assets/logo.png" alt="" class="players-overlay-logo" />
+          <div class="players-overlay-titles">
+            <strong id="overlayWorldName">Joueurs</strong>
+            <span id="overlayOnlineCount">0 connecté</span>
+          </div>
+        </div>
+        <div class="players-overlay-header-right">
+          <kbd class="players-overlay-kbd" id="overlayShortcutBadge">Alt+J</kbd>
+          <button type="button" class="players-overlay-close" onclick="closePlayersOverlayWindow()" title="Masquer">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+              stroke-linecap="round" stroke-linejoin="round">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="players-overlay-tabs">
+        <button type="button" class="players-overlay-tab active" data-ov-tab="online" onclick="switchOverlayTab('online')">
+          En ligne <span class="players-overlay-count" id="ovCountOnline">0</span>
+        </button>
+        <button type="button" class="players-overlay-tab" data-ov-tab="whitelist" onclick="switchOverlayTab('whitelist')">
+          Whitelist <span class="players-overlay-count" id="ovCountWhitelist">0</span>
+        </button>
+        <button type="button" class="players-overlay-tab" data-ov-tab="banned" onclick="switchOverlayTab('banned')">
+          Bannis <span class="players-overlay-count" id="ovCountBanned">0</span>
+        </button>
+      </div>
+
+      <div class="players-overlay-body" id="playersOverlayBody">
+        <div class="players-overlay-empty">Chargement des joueurs...</div>
       </div>
     </div>
 

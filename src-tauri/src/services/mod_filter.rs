@@ -746,12 +746,35 @@ pub fn deploy_server_mods(
     };
 
     let mut installed_list = Vec::new();
-    for m in selected {
+    let mut installed_names = HashSet::new();
+    for m in &selected {
         let src = Path::new(&m.filepath);
         let dst = target_mods_dir.join(&m.filename);
         if src.exists() {
             fs::copy(src, &dst).map_err(|e| format!("Copie mod {} échouée: {}", m.filename, e))?;
             installed_list.push(m.filename.clone());
+            installed_names.insert(m.filename.to_lowercase());
+        }
+    }
+
+    // Conserver les mods client exclus dans .cubirium-client-only-mods pour le lancement CurseForge-style du client
+    if let Some(world_dir) = target_mods_dir.parent() {
+        let client_only_dir = world_dir.join(".cubirium-client-only-mods");
+        let mut all_source_mods: Vec<&AnalyzedMod> = analysis.server_mods.iter().collect();
+        all_source_mods.extend(analysis.client_only_mods.iter());
+        let excluded: Vec<&AnalyzedMod> = all_source_mods
+            .into_iter()
+            .filter(|m| !installed_names.contains(&m.filename.to_lowercase()))
+            .collect();
+        if !excluded.is_empty() {
+            let _ = fs::create_dir_all(&client_only_dir);
+            for m in excluded {
+                let src = Path::new(&m.filepath);
+                let dst = client_only_dir.join(&m.filename);
+                if src.exists() {
+                    let _ = fs::copy(src, &dst);
+                }
+            }
         }
     }
 

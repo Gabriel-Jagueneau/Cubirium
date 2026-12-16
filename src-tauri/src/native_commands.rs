@@ -1,10 +1,12 @@
-use crate::services::config::{app_support_dir, legacy_app_support_dir};
+use crate::services::config::{self, app_support_dir, legacy_app_support_dir};
+use crate::services::minecraft_client;
 use crate::AppState;
 use serde::Deserialize;
 use std::fs;
 use std::path::PathBuf;
 use tauri::{AppHandle, Manager, State, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 use tauri_plugin_opener::OpenerExt;
 
 #[derive(Debug, Default, Deserialize)]
@@ -392,6 +394,147 @@ pub async fn close_welcome_window(
 #[tauri::command]
 pub async fn start_welcome_drag(app: AppHandle) -> Result<(), String> {
     if let Some(win) = app.get_webview_window("welcome") {
+        let _ = win.start_dragging();
+    }
+    Ok(())
+}
+
+// ==================== OVERLAY "JOUEURS" EN JEU ====================
+
+#[cfg(target_os = "macos")]
+fn configure_macos_overlay_window(win: &tauri::WebviewWindow) {
+    use std::ffi::{c_char, c_void};
+    extern "C" {
+        fn sel_registerName(name: *const c_char) -> *mut c_void;
+        fn objc_msgSend();
+    }
+    if let Ok(ns_win) = win.ns_window() {
+        unsafe {
+            let set_behavior_sel = sel_registerName(c"setCollectionBehavior:".as_ptr());
+            let set_level_sel = sel_registerName(c"setLevel:".as_ptr());
+            let msg_usize: extern "C" fn(*mut c_void, *mut c_void, usize) =
+                std::mem::transmute(objc_msgSend as *const ());
+            let msg_isize: extern "C" fn(*mut c_void, *mut c_void, isize) =
+                std::mem::transmute(objc_msgSend as *const ());
+            // CanJoinAllSpaces (1 << 0) | Stationary (1 << 4) | FullScreenAuxiliary (1 << 8)
+            msg_usize(ns_win, set_behavior_sel, (1 << 0) | (1 << 4) | (1 << 8));
+            // NSStatusWindowLevel (25) — flotte proprement au-dessus du jeu
+            msg_isize(ns_win, set_level_sel, 25);
+        }
+    }
+}
+
+pub fn show_players_overlay_internal(app: &AppHandle) -> Result<(), String> {
+    let pos_x = 18.0_f64;
+    let pos_y = if cfg!(target_os = "macos") { 42.0_f64 } else { 36.0_f64 };
+
+    if let Some(existing) = app.get_webview_window("players-overlay") {
+        let _ = existing.set_position(tauri::Position::Logical(tauri::LogicalPosition::new(pos_x, pos_y)));
+        #[cfg(target_os = "macos")]
+        configure_macos_overlay_window(&existing);
+        let _ = existing.show();
+        let _ = existing.set_focus();
+        let _ = existing.eval("window.refreshPlayersOverlay && window.refreshPlayersOverlay();");
+        return Ok(());
+    }
+
+    let url = WebviewUrl::External(
+        "http://127.0.0.1:4567/?view=players-overlay"
+            .parse()
+            .map_err(|e: url::ParseError| e.to_string())?,
+    );
+
+    let builder = WebviewWindowBuilder::new(app, "players-overlay", url)
+        .title("Cubirium Joueurs")
+        .inner_size(360.0, 440.0)
+        .position(pos_x, pos_y)
+        .resizable(false)
+        .decorations(false)
+        .transparent(true)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .shadow(true);
+
+    let win = builder.build().map_err(|e| e.to_string())?;
+    #[cfg(target_os = "macos")]
+    configure_macos_overlay_window(&win);
+    let _ = win.show();
+    let _ = win.set_focus();
+    Ok(())
+}
+
+pub fn hide_players_overlay_internal(app: &AppHandle) {
+    if let Some(win) = app.get_webview_window("players-overlay") {
+        let _ = win.hide();
+    }
+}
+
+/// Bascule l'overlay "Joueurs" uniquement si l'utilisateur hôte est actuellement connecté
+/// dans le monde qu'il héberge (0% CPU : utilise directement l'état live du serveur).
+pub fn toggle_players_overlay_if_in_world(app: &AppHandle) {
+    let cfg = config::get_settings();
+    if !cfg.overlay_enabled {
+        hide_players_overlay_internal(app);
+        return;
+    }
+
+    // Si déjà visible, fermer immédiatement
+    if let Some(win) = app.get_webview_window("players-overlay") {
+        if win.is_visible().unwrap_or(false) {
+            let _ = win.hide();
+            return;
+        }
+    }
+
+    // Sinon vérifier de façon asynchrone que l'hôte est bien connecté dans son propre monde
+    let handle = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let st = handle.state::<AppState>();
+        let mc = st.minecraft.get_state().await;
+        let in_own_world = mc.status == "RUNNING"
+            && mc.active_world.is_some()
+            && minecraft_client::is_host_in_players_list(&mc.players);
+        if in_own_world {
+            let h2 = handle.clone();
+            let _ = handle.run_on_main_thread(move || {
+                let _ = show_players_overlay_internal(&h2);
+            });
+        }
+    });
+}
+
+/// Enregistre (ou met à jour) le raccourci clavier global natif pour l'overlay Joueurs.
+pub fn register_overlay_shortcut(app: &AppHandle, shortcut_str: &str, enabled: bool) -> Result<(), String> {
+    let gs = app.global_shortcut();
+    let _ = gs.unregister_all();
+    if !enabled {
+        return Ok(());
+    }
+    let trimmed = shortcut_str.trim();
+    if trimmed.is_empty() {
+        return Ok(());
+    }
+    let parsed: Shortcut = trimmed
+        .parse()
+        .map_err(|e| format!("Raccourci clavier invalide (« {} ») : {:?}", trimmed, e))?;
+    gs.on_shortcut(parsed, |app_handle, _shortcut, event| {
+        if event.state() == ShortcutState::Pressed {
+            toggle_players_overlay_if_in_world(app_handle);
+        }
+    })
+    .map_err(|e| format!("Impossible d'enregistrer le raccourci « {} » : {}", trimmed, e))?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn close_players_overlay(app: AppHandle) -> Result<(), String> {
+    hide_players_overlay_internal(&app);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn start_players_overlay_drag(app: AppHandle) -> Result<(), String> {
+    if let Some(win) = app.get_webview_window("players-overlay") {
         let _ = win.start_dragging();
     }
     Ok(())
