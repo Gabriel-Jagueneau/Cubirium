@@ -4256,7 +4256,6 @@ function closeCreateModal() {
 
   const progCard = document.getElementById('modAnalysisProgressCard');
   if (progCard) progCard.style.display = 'none';
-  if (analysisResults) analysisResults.style.display = 'none';
 
   const cfgRow = document.getElementById('modConfigRow');
   if (cfgRow) cfgRow.style.display = 'none';
@@ -4267,33 +4266,10 @@ function closeCreateModal() {
   if (detLBadge) detLBadge.style.display = 'none';
   if (compatHint) compatHint.style.display = 'none';
 
-  const exclUl = document.getElementById('excludedModsList');
-  if (exclUl) exclUl.innerHTML = '';
-  const srvUl = document.getElementById('serverModsList');
-  if (srvUl) srvUl.innerHTML = '';
-  const searchInput = document.getElementById('modSearchInput');
-  if (searchInput) searchInput.value = '';
-  const btnKeepAll = document.getElementById('btnToggleKeepAllMods');
-  if (btnKeepAll) {
-    btnKeepAll.textContent = 'Conserver tous les mods';
-    btnKeepAll.classList.remove('is-active');
-  }
-  const tabSrvB = document.getElementById('tabServerModsBadge');
-  const tabCliB = document.getElementById('tabClientModsBadge');
-  if (tabSrvB) tabSrvB.textContent = '0';
-  if (tabCliB) tabCliB.textContent = '0';
   currentAnalysis = null;
   activeSelectedMods.clear();
-  isKeepAllModsActive = false;
-  switchModsListTab('server');
-
-  const srvC = document.getElementById('serverModsCount');
-  const cliC = document.getElementById('clientModsCount');
-  if (srvC) srvC.textContent = '0';
-  if (cliC) cliC.textContent = '0';
 
   if (btnSubmitModded) btnSubmitModded.disabled = true;
-  currentAnalysis = null;
   uploadedFilePath = null;
   uploadedLocalModsPaths = null;
   hideModLoadingProgress();
@@ -4310,6 +4286,12 @@ function closeCreateModal() {
   if (impFolderInput) impFolderInput.value = '';
   const impFileInput = document.getElementById('importFileInput');
   if (impFileInput) impFileInput.value = '';
+  const impCfgRow = document.getElementById('importConfigRow');
+  if (impCfgRow) impCfgRow.style.display = 'none';
+  const impDetLBadge = document.getElementById('importDetectedLoaderBadge');
+  const impDetVBadge = document.getElementById('importDetectedVerBadge');
+  if (impDetLBadge) impDetLBadge.style.display = 'none';
+  if (impDetVBadge) impDetVBadge.style.display = 'none';
   const btnSubmitImport = document.getElementById('btnSubmitImport');
   if (btnSubmitImport) btnSubmitImport.disabled = true;
   uploadedImportFiles = null;
@@ -4708,150 +4690,6 @@ async function uploadAndAnalyzeFiles(files) {
 }
 
 let activeSelectedMods = new Set();
-let isKeepAllModsActive = false;
-let currentModsTab = 'server';
-
-window.switchModsListTab = function (tab) {
-  currentModsTab = tab;
-  const wrapServer = document.getElementById('wrapServerModsList');
-  const wrapClient = document.getElementById('wrapExcludedModsList');
-  const btnTabServer = document.getElementById('btnTabServerMods');
-  const btnTabClient = document.getElementById('btnTabClientMods');
-  const boxServer = document.getElementById('boxServerMods');
-  const boxClient = document.getElementById('boxClientMods');
-
-  if (tab === 'server') {
-    if (wrapServer) wrapServer.style.display = 'block';
-    if (wrapClient) wrapClient.style.display = 'none';
-    if (btnTabServer) btnTabServer.classList.add('active');
-    if (btnTabClient) btnTabClient.classList.remove('active');
-    if (boxServer) boxServer.style.borderColor = 'var(--accent-green)';
-    if (boxClient) boxClient.style.borderColor = '';
-  } else {
-    if (wrapServer) wrapServer.style.display = 'none';
-    if (wrapClient) wrapClient.style.display = 'block';
-    if (btnTabServer) btnTabServer.classList.remove('active');
-    if (btnTabClient) btnTabClient.classList.add('active');
-    if (boxClient) boxClient.style.borderColor = 'var(--accent-amber)';
-    if (boxServer) boxServer.style.borderColor = '';
-  }
-};
-
-window.toggleKeepAllMods = function () {
-  if (!currentAnalysis) return;
-  const allMods = [...(currentAnalysis.serverMods || []), ...(currentAnalysis.clientOnlyMods || [])];
-  const btn = document.getElementById('btnToggleKeepAllMods');
-
-  isKeepAllModsActive = !isKeepAllModsActive;
-  if (isKeepAllModsActive) {
-    activeSelectedMods = new Set(allMods.map(m => m.filename));
-    if (btn) {
-      btn.textContent = 'Rétablir le filtrage recommandé';
-      btn.classList.add('is-active');
-    }
-    showToast(`Tous les mods (${allMods.length}) seront conservés et installés sur le serveur.`, 'info');
-  } else {
-    activeSelectedMods = new Set((currentAnalysis.serverMods || []).map(m => m.filename));
-    if (btn) {
-      btn.textContent = 'Conserver tous les mods';
-      btn.classList.remove('is-active');
-    }
-    showToast('Filtrage des mods client réactivé.', 'info');
-  }
-  renderModsInteractiveLists();
-};
-
-window.toggleModSelection = function (filename, shouldInclude) {
-  if (!currentAnalysis) return;
-  if (shouldInclude) {
-    activeSelectedMods.add(filename);
-    showToast(`Mod "${filename}" ajouté aux mods serveur.`, 'success');
-  } else {
-    activeSelectedMods.delete(filename);
-    showToast(`Mod "${filename}" retiré des mods serveur.`, 'info');
-  }
-  renderModsInteractiveLists();
-};
-
-window.filterModsListDisplay = function () {
-  renderModsInteractiveLists();
-};
-
-function renderModsInteractiveLists() {
-  if (!currentAnalysis) return;
-  const allMods = [...(currentAnalysis.serverMods || []), ...(currentAnalysis.clientOnlyMods || [])];
-  const searchInput = document.getElementById('modSearchInput');
-  const query = (searchInput?.value || '').trim().toLowerCase();
-
-  const serverUl = document.getElementById('serverModsList');
-  const clientUl = document.getElementById('excludedModsList');
-
-  const retainedMods = [];
-  const excludedMods = [];
-
-  for (const mod of allMods) {
-    if (activeSelectedMods.has(mod.filename)) {
-      retainedMods.push(mod);
-    } else {
-      excludedMods.push(mod);
-    }
-  }
-
-  // Mise à jour des compteurs et badges
-  const serverCountEl = document.getElementById('serverModsCount');
-  const clientCountEl = document.getElementById('clientModsCount');
-  const tabServerBadge = document.getElementById('tabServerModsBadge');
-  const tabClientBadge = document.getElementById('tabClientModsBadge');
-
-  if (serverCountEl) serverCountEl.textContent = retainedMods.length;
-  if (clientCountEl) clientCountEl.textContent = excludedMods.length;
-  if (tabServerBadge) tabServerBadge.textContent = retainedMods.length;
-  if (tabClientBadge) tabClientBadge.textContent = excludedMods.length;
-
-  const filteredRetained = query
-    ? retainedMods.filter(m => (m.modName || '').toLowerCase().includes(query) || m.filename.toLowerCase().includes(query))
-    : retainedMods;
-
-  const filteredExcluded = query
-    ? excludedMods.filter(m => (m.modName || '').toLowerCase().includes(query) || m.filename.toLowerCase().includes(query))
-    : excludedMods;
-
-  if (serverUl) {
-    if (filteredRetained.length === 0) {
-      serverUl.innerHTML = '<li class="mods-empty-hint">' + (query ? 'Aucun mod correspondant à la recherche' : 'Aucun mod sélectionné pour le serveur') + '</li>';
-    } else {
-      serverUl.innerHTML = filteredRetained.map(m => `
-        <li class="mods-item">
-          <span class="mods-item-name" title="${escapeHtml(m.filename)}">${escapeHtml(m.modName || m.filename)}</span>
-          <div class="mods-item-actions">
-            <span class="mod-reason-tag server">Serveur</span>
-            <button type="button" class="mods-btn-action exclude" onclick="toggleModSelection('${escapeHtml(m.filename).replace(/'/g, "\\'")}', false)">Exclure</button>
-          </div>
-        </li>
-      `).join('');
-    }
-  }
-
-  if (clientUl) {
-    if (filteredExcluded.length === 0) {
-      clientUl.innerHTML = '<li class="mods-empty-hint">' + (query ? 'Aucun mod exclu correspondant à la recherche' : 'Tous les mods sont actuellement inclus sur le serveur !') + '</li>';
-    } else {
-      clientUl.innerHTML = filteredExcluded.map(m => `
-        <li class="mods-item">
-          <span class="mods-item-name" title="${escapeHtml(m.filename)}">${escapeHtml(m.modName || m.filename)}</span>
-          <div class="mods-item-actions">
-            <span class="mod-reason-tag" title="${escapeHtml(m.reason || '')}">${escapeHtml(m.reason || 'Client')}</span>
-            <button type="button" class="mods-btn-action include" onclick="toggleModSelection('${escapeHtml(m.filename).replace(/'/g, "\\'")}', true)">Ajouter au serveur</button>
-          </div>
-        </li>
-      `).join('');
-    }
-  }
-
-  if (btnSubmitModded) {
-    btnSubmitModded.disabled = retainedMods.length === 0;
-  }
-}
 
 // Application des résultats d'analyse sur l'interface
 async function applyAnalysisResult(analysis, sourcePath, label) {
@@ -4913,36 +4751,16 @@ async function applyAnalysisResult(analysis, sourcePath, label) {
       replaceLabel: 'Changer'
     });
 
-    // Initialisation de la sélection interactive des mods
+    // Sélection automatique des mods serveur (le filtrage client reste actif automatiquement)
     const allMods = [...(analysis?.serverMods || []), ...(analysis?.clientOnlyMods || [])];
-    const btnKeepAll = document.getElementById('btnToggleKeepAllMods');
     if (analysis && analysis.isServerPack) {
-      // Dans un Pack Serveur officiel, tous les mods sont conservés d'emblée
       activeSelectedMods = new Set(allMods.map(m => m.filename));
-      isKeepAllModsActive = true;
-      if (btnKeepAll) {
-        btnKeepAll.textContent = 'Rétablir le filtrage recommandé';
-        btnKeepAll.classList.add('is-active');
-      }
     } else {
       activeSelectedMods = new Set((analysis?.serverMods || []).map(m => m.filename));
-      isKeepAllModsActive = false;
-      if (btnKeepAll) {
-        btnKeepAll.textContent = 'Conserver tous les mods';
-        btnKeepAll.classList.remove('is-active');
-      }
     }
-
-    // Résultats du filtrage serveur / client
-    if (analysisResults) {
-      analysisResults.style.display = 'block';
-    }
-
-    renderModsInteractiveLists();
-    switchModsListTab('server');
 
     if (btnSubmitModded) {
-      btnSubmitModded.disabled = false;
+      btnSubmitModded.disabled = activeSelectedMods.size === 0;
     }
     showToast(`Analyse réussie : ${activeSelectedMods.size} mods serveur retenus sur ${allMods.length}.`, 'success');
   } catch (err) {
@@ -5173,6 +4991,139 @@ function setDropZoneMorph(zoneEl, morphedEl, state, opts = {}) {
   }
 }
 
+let importLoaderVersionsReqSeq = 0;
+
+function normalizeImportLoaderKey(typeStr, launcherStr) {
+  const combined = `${typeStr || ''} ${launcherStr || ''}`.toLowerCase();
+  if (combined.includes('neoforge')) return 'neoforge';
+  if (combined.includes('forge')) return 'forge';
+  if (combined.includes('fabric')) return 'fabric';
+  if (combined.includes('quilt')) return 'quilt';
+  if (combined.includes('crossplay') || combined.includes('paper')) return 'crossplay';
+  return 'vanilla';
+}
+
+async function loadImportVersionsForLoader(loader, preferredMcVersion = null) {
+  const verSel = document.getElementById('importVersion');
+  const verBadge = document.getElementById('importDetectedVerBadge');
+  if (!verSel) return;
+
+  const normLoader = String(loader || 'vanilla').trim().toLowerCase();
+  const reqId = ++importLoaderVersionsReqSeq;
+  let versions = [];
+
+  if (normLoader === 'vanilla' || normLoader === 'crossplay') {
+    if (Array.isArray(cachedMinecraftVersions) && cachedMinecraftVersions.length > 0) {
+      versions = cachedMinecraftVersions;
+    } else {
+      verSel.innerHTML = '<option value="">Chargement des versions Minecraft...</option>';
+      verSel.disabled = true;
+      try {
+        const res = await fetch('/api/vanilla/versions');
+        const data = await res.json();
+        if (Array.isArray(data.versions) && data.versions.length > 0) {
+          cachedMinecraftVersions = data.versions;
+          versions = data.versions;
+        }
+      } catch (_) { }
+    }
+  } else {
+    versions = cachedModloaderVersions[normLoader] || [];
+    if (versions.length === 0) {
+      verSel.innerHTML = `<option value="">Chargement des versions ${formatLoaderDisplayName(normLoader)}...</option>`;
+      verSel.disabled = true;
+      try {
+        const res = await fetch(`/api/modloader/versions?loader=${encodeURIComponent(normLoader)}`);
+        const data = await res.json();
+        if (res.ok && Array.isArray(data.versions) && data.versions.length > 0) {
+          cachedModloaderVersions[normLoader] = data.versions;
+          versions = data.versions;
+        }
+      } catch (_) { }
+    }
+  }
+
+  if (reqId !== importLoaderVersionsReqSeq) return;
+  verSel.disabled = false;
+
+  if (versions.length > 0) {
+    populateVersionSelectGrouped(verSel, versions, {
+      includeSnapshots: normLoader === 'vanilla' || normLoader === 'crossplay' || normLoader === 'fabric' || normLoader === 'quilt'
+    });
+    const pick = pickBestVersionForLoader(versions, preferredMcVersion, null);
+    const resolved = pick.id || preferredMcVersion;
+    if (resolved) {
+      const exactOpt = Array.from(verSel.options).find(o => o.value === resolved);
+      if (exactOpt) {
+        verSel.value = exactOpt.value;
+      } else if (preferredMcVersion) {
+        const customOpt = document.createElement('option');
+        customOpt.value = preferredMcVersion;
+        customOpt.textContent = `Minecraft ${preferredMcVersion}`;
+        verSel.insertBefore(customOpt, verSel.firstChild);
+        verSel.value = preferredMcVersion;
+      }
+    }
+    detectedImportVersion = verSel.value || preferredMcVersion || detectedImportVersion;
+    if (verBadge && preferredMcVersion) {
+      verBadge.textContent = pick.matched
+        ? `${pick.id || preferredMcVersion} Détectée`
+        : `${preferredMcVersion} (incompatible ${formatLoaderDisplayName(normLoader)})`;
+      verBadge.style.display = 'inline-block';
+    }
+  } else if (preferredMcVersion) {
+    verSel.innerHTML = `<option value="${escapeHtml(preferredMcVersion)}">Minecraft ${escapeHtml(preferredMcVersion)}</option>`;
+    verSel.value = preferredMcVersion;
+    if (verBadge) {
+      verBadge.textContent = `${preferredMcVersion} Détectée`;
+      verBadge.style.display = 'inline-block';
+    }
+  }
+}
+
+async function applyImportDetectedConfig(data) {
+  const cfgRow = document.getElementById('importConfigRow');
+  const loaderSel = document.getElementById('importLoader');
+  const loaderBadge = document.getElementById('importDetectedLoaderBadge');
+  const normLoader = normalizeImportLoaderKey(data.type, data.launcher);
+  detectedImportType = normLoader;
+  detectedImportVersion = data.version || '1.21.1';
+  detectedImportLauncher = data.launcher || formatLoaderDisplayName(normLoader);
+
+  if (cfgRow) cfgRow.style.display = 'flex';
+  if (loaderSel) loaderSel.value = normLoader;
+  if (loaderBadge) {
+    const labelMap = {
+      vanilla: 'Vanilla',
+      crossplay: 'Crossplay',
+      forge: 'Forge',
+      neoforge: 'NeoForge',
+      fabric: 'Fabric',
+      quilt: 'Quilt'
+    };
+    loaderBadge.textContent = `${labelMap[normLoader] || formatLoaderDisplayName(normLoader)} Détecté`;
+    loaderBadge.style.display = 'inline-block';
+  }
+  await loadImportVersionsForLoader(normLoader, detectedImportVersion);
+}
+
+const importLoaderSel = document.getElementById('importLoader');
+const importVersionSel = document.getElementById('importVersion');
+if (importLoaderSel) {
+  importLoaderSel.addEventListener('change', async () => {
+    detectedImportType = importLoaderSel.value || 'vanilla';
+    const currentVer = importVersionSel?.value || detectedImportVersion;
+    await loadImportVersionsForLoader(detectedImportType, currentVer);
+  });
+}
+if (importVersionSel) {
+  importVersionSel.addEventListener('change', () => {
+    if (importVersionSel.value) {
+      detectedImportVersion = importVersionSel.value;
+    }
+  });
+}
+
 // Réception du chemin choisi dans le Finder via le bridge natif Cocoa
 window.onImportPathChosen = function (localPath) {
   if (!localPath) return;
@@ -5223,6 +5174,7 @@ window.onImportPathChosen = function (localPath) {
           metaText: data.modsCount ? `${data.modsCount} mod(s) inclus` : '',
           replaceLabel: 'Changer'
         });
+        applyImportDetectedConfig(data);
 
         if (nameInput && (!nameInput.value.trim() || nameInput.value.startsWith('Mon-Monde') || nameInput.value === 'monde-importe')) {
           if (data.suggestedName) {
@@ -5599,6 +5551,7 @@ function handleImportFilesReceived(files) {
             metaText: data.modsCount ? `${data.modsCount} mod(s) inclus` : '',
             replaceLabel: 'Changer'
           });
+          applyImportDetectedConfig(data);
 
           if (nameInput && (!nameInput.value.trim() || nameInput.value.startsWith('Mon-Monde') || nameInput.value === 'monde-importe')) {
             if (data.suggestedName) {
@@ -5656,6 +5609,7 @@ function handleImportFilesReceived(files) {
           metaText: data.modsCount ? `${data.modsCount} mod(s) inclus` : '',
           replaceLabel: 'Changer'
         });
+        applyImportDetectedConfig(data);
 
         if (nameInput && (!nameInput.value.trim() || nameInput.value.startsWith('Mon-Monde') || nameInput.value === 'monde-importe')) {
           if (data.suggestedName) {
@@ -5690,9 +5644,11 @@ if (formImportWorld) {
     if ((!uploadedImportFiles || uploadedImportFiles.length === 0) && !targetPath) return;
     const nameInput = document.getElementById('importWorldName');
     const name = (nameInput?.value.trim()) || getSuggestedWorldName();
+    const chosenType = document.getElementById('importLoader')?.value || detectedImportType || 'vanilla';
+    const chosenVersion = document.getElementById('importVersion')?.value || detectedImportVersion || '1.21.1';
 
     closeCreateModal();
-    openProgressModal(name, detectedImportType || 'vanilla');
+    openProgressModal(name, chosenType);
 
     try {
       let res;
@@ -5704,8 +5660,8 @@ if (formImportWorld) {
           body: JSON.stringify({
             stagedPath: targetPath,
             name,
-            version: detectedImportVersion || '1.21.1',
-            type: detectedImportType || 'vanilla'
+            version: chosenVersion,
+            type: chosenType
           })
         });
       } else {
@@ -5719,7 +5675,7 @@ if (formImportWorld) {
             formData.append('worldFiles', f, rel);
           }
         }
-        res = await fetch(`/api/worlds/import?name=${encodeURIComponent(name)}&version=${encodeURIComponent(detectedImportVersion || '1.21.1')}&type=${encodeURIComponent(detectedImportType || 'vanilla')}`, {
+        res = await fetch(`/api/worlds/import?name=${encodeURIComponent(name)}&version=${encodeURIComponent(chosenVersion)}&type=${encodeURIComponent(chosenType)}`, {
           method: 'POST',
           body: formData
         });

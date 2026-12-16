@@ -573,57 +573,6 @@
                 <span class="help-text">Désactivé par défaut. Si activé, autorise les comptes non officiels.</span>
               </div>
 
-              <!-- Mod Analysis Preview -->
-              <div class="analysis-results" id="analysisResults" style="display: none;">
-                <!-- En-tête résumé et statut Server Pack -->
-                <div class="analysis-summary">
-                  <div class="summary-box success" id="boxServerMods" onclick="switchModsListTab('server')"
-                    style="cursor: pointer;">
-                    <span class="summary-val" id="serverModsCount">0</span>
-                    <span class="summary-lbl">Mods Serveur retenus</span>
-                  </div>
-                  <div class="summary-box warning" id="boxClientMods" onclick="switchModsListTab('client')"
-                    style="cursor: pointer;">
-                    <span class="summary-val" id="clientModsCount">0</span>
-                    <span class="summary-lbl">Mods Client exclus</span>
-                  </div>
-                </div>
-
-                <!-- Barre d'actions & Contrôle utilisateur -->
-                <div class="mods-filter-controls">
-                  <div class="mods-filter-tabs">
-                    <button type="button" class="mods-tab-btn active" id="btnTabServerMods"
-                      onclick="switchModsListTab('server')">
-                      Mods Serveur (<span id="tabServerModsBadge">0</span>)
-                    </button>
-                    <button type="button" class="mods-tab-btn" id="btnTabClientMods"
-                      onclick="switchModsListTab('client')">
-                      Mods Exclus (<span id="tabClientModsBadge">0</span>)
-                    </button>
-                  </div>
-                  <button type="button" class="btn-toggle-keep-all" id="btnToggleKeepAllMods"
-                    onclick="toggleKeepAllMods()">
-                    Conserver tous les mods
-                  </button>
-                </div>
-
-                <!-- Champ de recherche de mod -->
-                <div class="mods-search-wrap">
-                  <input type="text" id="modSearchInput" class="mods-search-input"
-                    placeholder="Filtrer ou rechercher un mod..." oninput="filterModsListDisplay()" />
-                </div>
-
-                <!-- Liste des mods serveur retenus -->
-                <div class="mods-list-wrap" id="wrapServerModsList">
-                  <ul class="mods-interactive-list" id="serverModsList"></ul>
-                </div>
-
-                <!-- Liste des mods exclus -->
-                <div class="mods-list-wrap" id="wrapExcludedModsList" style="display: none;">
-                  <ul class="mods-interactive-list" id="excludedModsList"></ul>
-                </div>
-              </div>
-
               <div class="modal-footer">
                 <button type="button" class="btn-secondary" id="btnCancelModded">Annuler</button>
                 <button type="submit" class="btn-primary" id="btnSubmitModded" disabled>Créer le serveur moddé</button>
@@ -656,6 +605,29 @@
                     style="position: absolute; opacity: 0; pointer-events: none; width: 0; height: 0;" />
                   <input type="file" id="importFileInput" accept=".zip"
                     style="position: absolute; opacity: 0; pointer-events: none; width: 0; height: 0;" />
+                </div>
+              </div>
+
+              <!-- Configuration du Loader & Version détectée -->
+              <div class="form-row mod-config-row" id="importConfigRow" style="display: none;">
+                <div class="form-group">
+                  <label for="importLoader">Modloader <span class="detected-badge" id="importDetectedLoaderBadge"
+                      style="display: none;">Détecté</span></label>
+                  <select id="importLoader">
+                    <option value="vanilla">Vanilla</option>
+                    <option value="crossplay">Crossplay (PaperMC)</option>
+                    <option value="forge">Forge</option>
+                    <option value="neoforge">NeoForge</option>
+                    <option value="fabric">Fabric</option>
+                    <option value="quilt">Quilt</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label for="importVersion">Version du Modloader <span class="detected-badge" id="importDetectedVerBadge"
+                      style="display: none;">Détectée</span></label>
+                  <select id="importVersion">
+                    <option value="">Chargement des versions...</option>
+                  </select>
                 </div>
               </div>
 
