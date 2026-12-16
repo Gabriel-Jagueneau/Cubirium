@@ -6254,7 +6254,6 @@ const ARMOR_MATERIAL_MAP = {
 
 const toggleWhitelist = document.getElementById('toggleWhitelist');
 const controlRowWhitelist = document.getElementById('controlRowWhitelist');
-const toggleBanned = document.getElementById('toggleBanned');
 const toggleOp = document.getElementById('toggleOp');
 const detailBanDefaultView = document.getElementById('detailBanDefaultView');
 const detailBanMorphBar = document.getElementById('detailBanMorphBar');
