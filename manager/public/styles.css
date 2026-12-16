@@ -744,7 +744,7 @@ body.welcome-standalone-window .app-titlebar {
 
 .world-card.is-pinned:hover {
   border-color: rgba(99, 102, 241, 0.55);
-  background-color: color-mix(in srgb, var(--bg-card-hover) 92%, #6366f1 8%);
+  background-color: color-mix(in srgb, #182035 94%, #6366f1 6%);
 }
 
 /* En mode non-collapse : boutons d'entête collés à la bordure droite comme s'ils n'étaient pas pinned */
