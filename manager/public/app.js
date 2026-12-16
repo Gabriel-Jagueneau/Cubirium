@@ -101,10 +101,6 @@ const progressSuccessIcon = document.getElementById('progressSuccessIcon');
 const progressErrorIcon = document.getElementById('progressErrorIcon');
 const progressModalFooter = document.getElementById('progressModalFooter');
 const btnCloseProgressModal = document.getElementById('btnCloseProgressModal');
-const analysisResults = document.getElementById('analysisResults');
-const serverModsCount = document.getElementById('serverModsCount');
-const clientModsCount = document.getElementById('clientModsCount');
-const excludedModsList = document.getElementById('excludedModsList');
 const btnSubmitModded = document.getElementById('btnSubmitModded');
 const btnCancelModded = document.getElementById('btnCancelModded');
 
@@ -4902,7 +4898,7 @@ formCreateModded.addEventListener('submit', async (e) => {
         seed,
         offline,
         selectedMods: selectedModsList,
-        keepAllMods: !!isKeepAllModsActive
+        keepAllMods: !!(currentAnalysis && currentAnalysis.isServerPack)
       })
     });
     const data = await res.json();
