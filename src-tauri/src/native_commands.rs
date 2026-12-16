@@ -405,13 +405,27 @@ pub async fn start_welcome_drag(app: AppHandle) -> Result<(), String> {
 fn configure_macos_overlay_window(win: &tauri::WebviewWindow, bring_front: bool) {
     use std::ffi::{c_char, c_void};
     extern "C" {
+        fn objc_getClass(name: *const c_char) -> *mut c_void;
+        fn object_getClass(obj: *mut c_void) -> *mut c_void;
+        fn object_setClass(obj: *mut c_void, cls: *mut c_void) -> *mut c_void;
         fn sel_registerName(name: *const c_char) -> *mut c_void;
         fn objc_msgSend();
     }
     if let Ok(ns_win) = win.ns_window() {
         unsafe {
+            // Convertir l'instance NSWindow en NSPanel (même taille d'instance sur macOS)
+            // afin qu'AppKit honore NSWindowStyleMaskNonactivatingPanel et FullScreenAuxiliary
+            // au-dessus d'un Space plein écran natif (ex: Minecraft en plein écran) sans changer de bureau.
+            let nspanel_cls = objc_getClass(c"NSPanel".as_ptr());
+            if !nspanel_cls.is_null() && object_getClass(ns_win) != nspanel_cls {
+                object_setClass(ns_win, nspanel_cls);
+            }
+
             let style_mask_sel = sel_registerName(c"styleMask".as_ptr());
             let set_style_mask_sel = sel_registerName(c"setStyleMask:".as_ptr());
+            let set_floating_sel = sel_registerName(c"setFloatingPanel:".as_ptr());
+            let set_becomes_key_sel = sel_registerName(c"setBecomesKeyOnlyIfNeeded:".as_ptr());
+            let set_works_modal_sel = sel_registerName(c"setWorksWhenModal:".as_ptr());
             let set_behavior_sel = sel_registerName(c"setCollectionBehavior:".as_ptr());
             let set_level_sel = sel_registerName(c"setLevel:".as_ptr());
             let set_hides_sel = sel_registerName(c"setHidesOnDeactivate:".as_ptr());
@@ -429,10 +443,12 @@ fn configure_macos_overlay_window(win: &tauri::WebviewWindow, bring_front: bool)
             let msg_void: extern "C" fn(*mut c_void, *mut c_void) =
                 std::mem::transmute(objc_msgSend as *const ());
 
-            // Ajouter NSWindowStyleMaskNonactivatingPanel (1 << 7) pour empêcher macOS d'activer
-            // l'app Cubirium et de basculer hors du Space plein écran de Minecraft.
+            // NSWindowStyleMaskNonactivatingPanel (1 << 7) : ne vole jamais l'activation de l'app ni le Space plein écran
             let cur_mask = get_usize(ns_win, style_mask_sel);
             msg_usize(ns_win, set_style_mask_sel, cur_mask | (1 << 7));
+            msg_bool(ns_win, set_floating_sel, 1);
+            msg_bool(ns_win, set_becomes_key_sel, 1);
+            msg_bool(ns_win, set_works_modal_sel, 1);
 
             // CanJoinAllSpaces (1 << 0) | Stationary (1 << 4) | IgnoresCycle (1 << 6) | FullScreenAuxiliary (1 << 8)
             msg_usize(
