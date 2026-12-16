@@ -9828,7 +9828,7 @@ button.confirming-danger:hover:not(:disabled) {
 .btn-mc-reopen-inline {
   width: 30px;
   height: 30px;
-  margin-left: -4px;
+  margin-left: -7px;
   margin-right: 10px;
   border-radius: 8px;
   border: none;

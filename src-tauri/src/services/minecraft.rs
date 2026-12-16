@@ -1347,10 +1347,24 @@ impl MinecraftService {
                 )
                 .await?;
 
+            let loader_nice = match effective_loader.as_str() {
+                "neoforge" => "NeoForge",
+                "forge" => "Forge",
+                "fabric" => "Fabric",
+                "quilt" => "Quilt",
+                _ => "Modded",
+            };
+            let loader_ver = install_res["loaderVersion"].as_str().unwrap_or("").trim();
+            let motd_full = if loader_ver.is_empty() {
+                format!("{} {}", loader_nice, effective_version)
+            } else {
+                format!("{} {} ({})", loader_nice, loader_ver, effective_version)
+            };
+
             InstallerService::write_standard_server_files(
                 &target_dir,
                 &effective_version,
-                "Cubirium Moddé",
+                &motd_full,
                 &options,
                 false,
             )?;
@@ -1358,7 +1372,7 @@ impl MinecraftService {
             let loader_label = format!(
                 "{} {}",
                 effective_loader,
-                install_res["loaderVersion"].as_str().unwrap_or("")
+                loader_ver
             );
             let _ = fs::write(target_dir.join("loader.txt"), format!("{}\n", loader_label.trim()));
             on_progress(100, "Monde moddé prêt !".to_string());
@@ -1547,6 +1561,38 @@ impl MinecraftService {
 
         let version = self.get_world_version(&world_path);
         let wtype = self.get_world_type(&world_path);
+        // Corriger automatiquement les anciens MOTD accentués ("Cubirium Moddé ...") par la version complète ASCII
+        let props_map = self.read_world_properties_map(&world_path);
+        if let Some(cur_motd) = props_map.get("motd") {
+            if cur_motd.starts_with("Cubirium Modd") || cur_motd.contains("ModdÃ") {
+                let raw_loader = fs::read_to_string(world_path.join("loader.txt"))
+                    .ok()
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty());
+                let ascii_motd = match raw_loader {
+                    Some(l) => {
+                        let nice = if let Some(rest) = l.strip_prefix("neoforge") {
+                            format!("NeoForge{}", rest)
+                        } else if let Some(rest) = l.strip_prefix("forge") {
+                            format!("Forge{}", rest)
+                        } else if let Some(rest) = l.strip_prefix("fabric") {
+                            format!("Fabric{}", rest)
+                        } else if let Some(rest) = l.strip_prefix("quilt") {
+                            format!("Quilt{}", rest)
+                        } else {
+                            l
+                        };
+                        if nice.contains(&version) {
+                            nice
+                        } else {
+                            format!("{} ({})", nice.trim(), version)
+                        }
+                    }
+                    None => format!("{} {}", wtype.replace('é', "e"), version),
+                };
+                Self::patch_property(&world_path, "motd", &ascii_motd);
+            }
+        }
         let is_modded = wtype == "Moddé";
         let req_java = compute_required_java(&version);
         let java_info = self.ensure_java_ready(req_java, is_modded).await?;

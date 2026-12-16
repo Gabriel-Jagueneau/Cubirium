@@ -312,9 +312,14 @@ impl InstallerService {
         if !preserve_existing_props || !props_path.exists() {
             let cfg = config::get_settings();
             let online_mode = if options.offline { "false" } else { "true" };
+            let motd_line = if motd_prefix.contains(version) {
+                motd_prefix.to_string()
+            } else {
+                format!("{} {}", motd_prefix, version)
+            };
             let props = format!(
                 "server-port=25565\n\
-                 motd={} {}\n\
+                 motd={}\n\
                  max-players=20\n\
                  online-mode={}\n\
                  level-seed={}\n\
@@ -329,8 +334,7 @@ impl InstallerService {
                  network-compression-threshold=512\n\
                  white-list=false\n\
                  broadcast-console-to-ops=false\n",
-                motd_prefix,
-                version,
+                motd_line,
                 online_mode,
                 options.seed.trim(),
                 cfg.default_difficulty,

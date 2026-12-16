@@ -12896,18 +12896,36 @@ async function launchMinecraftClientForActiveWorld() {
   if (btn) btn.disabled = true;
   if (label) label.textContent = 'Préparation...';
 
+  // Afficher immédiatement une fenêtre de chargement claire pour éviter toute impression de freeze
+  openProgressModal(targetId, 'Minecraft');
+  if (progressModalTitle) progressModalTitle.textContent = `Lancement de ${targetId}`;
+  if (progressModalSubtitle) progressModalSubtitle.textContent = 'Préparation de votre client Minecraft et synchronisation des mods...';
+  updateProgressModal(22, 'Synchronisation des mods et du profil...');
+
+  let fakeStepTimer = setTimeout(() => {
+    if (isLaunchingMinecraftClient) {
+      updateProgressModal(58, 'Vérification du Modloader client et ouverture du Launcher...');
+    }
+  }, 1400);
+
   try {
     const res = await fetch('/api/minecraft-client/launch', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ worldId: targetId })
     });
+    clearTimeout(fakeStepTimer);
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Impossible de lancer Minecraft.');
-    const modsNote = data.modsSynced > 0 ? ` (${data.modsSynced} mods prêts)` : '';
-    showToast(`Launcher Minecraft ouvert avec « ${data.profileName} »${modsNote}. Cliquez sur Jouer !`, 'success');
+    const modsNote = data.modsSynced > 0 ? ` (${data.modsSynced} mods synchronisés)` : '';
+    updateProgressModal(100, `Launcher Minecraft ouvert avec « ${data.profileName} »${modsNote}. Cliquez sur Jouer !`);
+    if (progressModalSubtitle) {
+      progressModalSubtitle.textContent = 'Le Launcher officiel est prêt. Cliquez sur Jouer dans le Launcher pour rejoindre le monde.';
+    }
     dismissMcLaunchPrompt();
   } catch (err) {
+    clearTimeout(fakeStepTimer);
+    setProgressError(err.message);
     showToast(err.message, 'error');
   } finally {
     isLaunchingMinecraftClient = false;

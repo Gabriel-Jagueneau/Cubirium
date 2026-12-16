@@ -1020,9 +1020,21 @@ pub async fn prepare_and_launch_minecraft_client(
 
     // 4. Enregistrer/mettre à jour le profil dans launcher_profiles.json (sélectionné automatiquement)
     let client_ram_gb = resolve_client_ram_gb(world_type);
+    #[cfg(target_os = "macos")]
+    let macos_dock_flags = {
+        let icns = Path::new("/Applications/Minecraft.app/Contents/Resources/favicon.icns");
+        if icns.exists() {
+            " -Xdock:name=Minecraft -Xdock:icon=/Applications/Minecraft.app/Contents/Resources/favicon.icns"
+        } else {
+            " -Xdock:name=Minecraft"
+        }
+    };
+    #[cfg(not(target_os = "macos"))]
+    let macos_dock_flags = "";
+
     let java_args = format!(
-        "-Xmx{}G -XX:+UnlockExperimentalVMOptions -XX:+UseG1GC -XX:G1NewSizePercent=20 -XX:G1ReservePercent=20 -XX:MaxGCPauseMillis=50 -XX:G1HeapRegionSize=32M",
-        client_ram_gb
+        "-Xmx{}G{} -XX:+UnlockExperimentalVMOptions -XX:+UseG1GC -XX:G1NewSizePercent=20 -XX:G1ReservePercent=20 -XX:MaxGCPauseMillis=50 -XX:G1HeapRegionSize=32M",
+        client_ram_gb, macos_dock_flags
     );
     let icon_uri = cubirium_launcher_icon_data_uri(public_dir);
     let profile_name = upsert_launcher_profile(
