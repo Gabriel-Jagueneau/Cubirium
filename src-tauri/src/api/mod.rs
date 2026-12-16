@@ -517,23 +517,45 @@ async fn post_uninstall(
 ) -> Json<Value> {
     let _ = state.minecraft.stop_world(true, None).await;
     let _ = state.tunnel.stop().await;
+    let _ = tokio::task::spawn_blocking(
+        crate::services::minecraft_client::cleanup_temporary_launcher_profiles,
+    )
+    .await;
 
     let support = app_support_dir();
     let legacy = legacy_app_support_dir();
+    let del_worlds = body["deleteWorlds"].as_bool().unwrap_or(false);
+    let del_backups = body["deleteBackups"].as_bool().unwrap_or(false);
+    let del_settings = body["deleteSettings"].as_bool().unwrap_or(false);
+    let del_caches = body["deleteCaches"].as_bool().unwrap_or(false);
     let del_all = body["deleteAll"].as_bool().unwrap_or(false)
-        || body["deleteData"].as_bool().unwrap_or(false);
+        || (del_worlds && del_backups && del_settings && del_caches);
+
     if del_all {
         let _ = fs::remove_dir_all(&support);
         let _ = fs::remove_dir_all(&legacy);
     } else {
-        if body["deleteWorlds"].as_bool().unwrap_or(false) {
+        if del_worlds {
             let _ = fs::remove_dir_all(support.join("games"));
+            let _ = fs::remove_dir_all(legacy.join("games"));
         }
-        if body["deleteBackups"].as_bool().unwrap_or(false) {
+        if del_backups {
             let _ = fs::remove_dir_all(support.join("world-backups"));
+            let _ = fs::remove_dir_all(support.join("backups"));
+            let _ = fs::remove_dir_all(legacy.join("backups"));
         }
-        if body["deleteSettings"].as_bool().unwrap_or(false) {
+        if del_settings {
             let _ = fs::remove_file(support.join("app-settings.json"));
+            let _ = fs::remove_file(support.join("minecraft-accounts.json"));
+            let _ = fs::remove_file(legacy.join("app-settings.json"));
+        }
+        if del_caches {
+            let _ = fs::remove_dir_all(support.join("cache"));
+            let _ = fs::remove_dir_all(support.join("logs"));
+            let _ = fs::remove_dir_all(support.join("runtime"));
+            let _ = fs::remove_dir_all(support.join("mc-instances"));
+            let _ = fs::remove_dir_all(legacy.join("cache"));
+            let _ = fs::remove_dir_all(legacy.join("logs"));
         }
     }
     Json(json!({ "success": true }))

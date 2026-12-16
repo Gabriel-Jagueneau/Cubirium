@@ -10793,7 +10793,7 @@ async function executeUninstall() {
   const deleteBackups = Boolean(document.getElementById('uninstallOptBackups')?.checked);
   const deleteSettings = Boolean(document.getElementById('uninstallOptSettings')?.checked);
   const deleteCaches = Boolean(document.getElementById('uninstallOptCaches')?.checked);
-  const deleteAll = deleteWorlds && deleteBackups && deleteSettings;
+  const deleteAll = deleteWorlds && deleteBackups && deleteSettings && deleteCaches;
 
   const btn = document.getElementById('btnConfirmUninstall');
   if (btn) {
@@ -10809,18 +10809,30 @@ async function executeUninstall() {
     sessionStorage.clear();
   } catch (e) { }
 
+  const uninstallPayload = {
+    deleteWorlds,
+    deleteBackups,
+    deleteSettings,
+    deleteCaches,
+    deleteAll,
+    deleteData: deleteAll
+  };
+
   try {
+    if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.uninstallApp) {
+      showToast('Désinstallation système en cours. Fermeture...', 'info');
+      setTimeout(() => {
+        try {
+          window.webkit.messageHandlers.uninstallApp.postMessage(uninstallPayload);
+        } catch (e) { }
+      }, 350);
+      return;
+    }
+
     const res = await fetch('/api/app/uninstall', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        deleteWorlds,
-        deleteBackups,
-        deleteSettings,
-        deleteCaches,
-        deleteAll,
-        deleteData: deleteWorlds || deleteAll
-      })
+      body: JSON.stringify(uninstallPayload)
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Erreur serveur');
@@ -10829,16 +10841,7 @@ async function executeUninstall() {
 
     setTimeout(() => {
       try {
-        if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.uninstallApp) {
-          window.webkit.messageHandlers.uninstallApp.postMessage({
-            deleteWorlds,
-            deleteBackups,
-            deleteSettings,
-            deleteCaches,
-            deleteAll,
-            deleteData: deleteWorlds || deleteAll
-          });
-        } else if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.terminateApp) {
+        if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.terminateApp) {
           window.webkit.messageHandlers.terminateApp.postMessage('quit');
         }
       } catch (e) { }

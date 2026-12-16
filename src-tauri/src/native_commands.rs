@@ -13,6 +13,8 @@ use tauri_plugin_opener::OpenerExt;
 #[serde(rename_all = "camelCase")]
 pub struct UninstallOptions {
     #[serde(default)]
+    pub delete_all: bool,
+    #[serde(default)]
     pub delete_data: bool,
     #[serde(default)]
     pub delete_worlds: bool,
@@ -20,6 +22,8 @@ pub struct UninstallOptions {
     pub delete_backups: bool,
     #[serde(default)]
     pub delete_settings: bool,
+    #[serde(default)]
+    pub delete_caches: bool,
 }
 
 #[tauri::command]
@@ -623,10 +627,13 @@ pub async fn uninstall_app(
     let opts = options.unwrap_or_default();
     let _ = state.minecraft.stop_world(true, None).await;
     let _ = state.tunnel.stop().await;
+    let _ = tokio::task::spawn_blocking(minecraft_client::cleanup_temporary_launcher_profiles).await;
 
     let support = app_support_dir();
     let legacy = legacy_app_support_dir();
-    let delete_all = opts.delete_data || (opts.delete_worlds && opts.delete_backups && opts.delete_settings);
+    let delete_all = opts.delete_all
+        || opts.delete_data
+        || (opts.delete_worlds && opts.delete_backups && opts.delete_settings && opts.delete_caches);
 
     if delete_all {
         let _ = fs::remove_dir_all(&support);
@@ -643,25 +650,234 @@ pub async fn uninstall_app(
         }
         if opts.delete_settings {
             let _ = fs::remove_file(support.join("app-settings.json"));
+            let _ = fs::remove_file(support.join("minecraft-accounts.json"));
             let _ = fs::remove_file(legacy.join("app-settings.json"));
+        }
+        if opts.delete_caches {
+            let _ = fs::remove_dir_all(support.join("cache"));
+            let _ = fs::remove_dir_all(support.join("logs"));
+            let _ = fs::remove_dir_all(support.join("runtime"));
+            let _ = fs::remove_dir_all(support.join("mc-instances"));
+            let _ = fs::remove_dir_all(legacy.join("cache"));
+            let _ = fs::remove_dir_all(legacy.join("logs"));
         }
     }
 
     #[cfg(target_os = "macos")]
     {
-        if let Some(home) = dirs::home_dir() {
-            for link in [
-                "Desktop/Cubirium.app",
-                "Desktop/Cubirium",
-                "Desktop/Minecraft Server Manager.app",
-                "Desktop/Minecraft Server Manager",
-            ] {
-                let _ = fs::remove_file(home.join(link));
-            }
-        }
-        let _ = fs::remove_dir_all("/Applications/Cubirium.app");
+        uninstall_macos_native(delete_all || opts.delete_caches);
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        uninstall_windows_native(delete_all || opts.delete_caches);
     }
 
     app.exit(0);
     Ok(())
+}
+
+#[cfg(target_os = "macos")]
+fn uninstall_macos_native(clean_caches: bool) {
+    let pid = std::process::id();
+
+    if let Some(home) = dirs::home_dir() {
+        for link in [
+            "Desktop/Cubirium.app",
+            "Desktop/Cubirium",
+            "Desktop/Minecraft Server Manager.app",
+            "Desktop/Minecraft Server Manager",
+        ] {
+            let _ = fs::remove_file(home.join(link));
+        }
+
+        if clean_caches {
+            for rel in [
+                "Library/WebKit/fr.gabriel.cubirium",
+                "Library/WebKit/com.gabriel.cubirium",
+                "Library/WebKit/Cubirium",
+                "Library/Caches/fr.gabriel.cubirium",
+                "Library/Caches/com.gabriel.cubirium",
+                "Library/Saved Application State/fr.gabriel.cubirium.savedState",
+                "Library/Saved Application State/com.gabriel.cubirium.savedState",
+                "Library/Preferences/fr.gabriel.cubirium.plist",
+                "Library/Preferences/com.gabriel.cubirium.plist",
+                "Library/WebKit/com.gabriel.minecraftservermanager",
+                "Library/Caches/com.gabriel.minecraftservermanager",
+            ] {
+                let p = home.join(rel);
+                if p.is_dir() {
+                    let _ = fs::remove_dir_all(&p);
+                } else {
+                    let _ = fs::remove_file(&p);
+                }
+            }
+        }
+    }
+
+    // Détecter le bundle .app en cours d'exécution en plus de /Applications/Cubirium.app
+    let mut bundles: Vec<String> = vec!["/Applications/Cubirium.app".to_string()];
+    if let Ok(exe) = std::env::current_exe() {
+        let mut cur = exe.as_path();
+        while let Some(parent) = cur.parent() {
+            if parent.extension().and_then(|e| e.to_str()) == Some("app") {
+                let s = parent.to_string_lossy().to_string();
+                if !bundles.contains(&s) {
+                    bundles.push(s);
+                }
+                break;
+            }
+            cur = parent;
+        }
+    }
+
+    let lsregister = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister";
+    let mut script = format!(
+        "for _i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do kill -0 {} 2>/dev/null || break; sleep 0.2; done\n",
+        pid
+    );
+    for bundle in &bundles {
+        let escaped = bundle.replace('\'', "'\\''");
+        script.push_str(&format!(
+            "if [ -e '{b}' ]; then\n  '{ls}' -u '{b}' 2>/dev/null || true\n  rm -rf '{b}' 2>/dev/null || osascript -e 'tell application \"Finder\" to delete POSIX file \"{b}\"' 2>/dev/null || true\nfi\n",
+            b = escaped,
+            ls = lsregister
+        ));
+    }
+    script.push_str(
+        "pkgutil --forget com.gabriel.cubirium 2>/dev/null || true\n\
+         pkgutil --forget fr.gabriel.cubirium 2>/dev/null || true\n",
+    );
+
+    let _ = std::process::Command::new("/bin/sh")
+        .args(["-c", &script])
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn();
+}
+
+#[cfg(target_os = "windows")]
+fn uninstall_windows_native(clean_caches: bool) {
+    use std::os::windows::process::CommandExt;
+
+    let pid = std::process::id();
+    let mut uninstaller_candidates: Vec<PathBuf> = Vec::new();
+
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            uninstaller_candidates.push(dir.join("uninstall.exe"));
+            uninstaller_candidates.push(dir.join("Uninstall.exe"));
+        }
+    }
+    if let Ok(local) = std::env::var("LOCALAPPDATA") {
+        let base = PathBuf::from(&local);
+        uninstaller_candidates.push(base.join("Cubirium").join("uninstall.exe"));
+        uninstaller_candidates.push(base.join("Cubirium").join("Uninstall.exe"));
+        uninstaller_candidates.push(base.join("Programs").join("Cubirium").join("uninstall.exe"));
+    }
+    uninstaller_candidates.push(PathBuf::from(r"C:\Program Files\Cubirium\uninstall.exe"));
+
+    let found_uninstaller = uninstaller_candidates
+        .into_iter()
+        .find(|p| p.exists())
+        .map(|p| p.to_string_lossy().to_string())
+        .unwrap_or_default();
+
+    let uninst_escaped = found_uninstaller.replace('\'', "''");
+    let clean_caches_ps = if clean_caches { "$true" } else { "$false" };
+
+    // Script PowerShell détaché qui attend la fermeture propre de Cubirium,
+    // exécute le désinstalleur NSIS système officiel (/S), puis garantit
+    // l'absence de clés de registre orphelines et de raccourcis résiduels.
+    let ps_script = format!(
+        r#"
+$ErrorActionPreference = 'SilentlyContinue'
+try {{ Wait-Process -Id {pid} -Timeout 10 -ErrorAction SilentlyContinue }} catch {{}}
+Start-Sleep -Milliseconds 600
+
+$uninst = '{uninst}'
+$regRoots = @(
+  'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall',
+  'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall',
+  'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall'
+)
+$matchedKeys = @()
+foreach ($root in $regRoots) {{
+  if (Test-Path $root) {{
+    Get-ChildItem -Path $root -ErrorAction SilentlyContinue | ForEach-Object {{
+      $props = Get-ItemProperty -Path $_.PSPath -ErrorAction SilentlyContinue
+      if ($props.DisplayName -eq 'Cubirium' -or $props.DisplayName -eq 'Minecraft Server Manager' -or $_.PSChildName -in @('Cubirium', 'fr.gabriel.cubirium', 'MinecraftServerManager')) {{
+        $matchedKeys += $_.PSPath
+        if ((-not $uninst -or -not (Test-Path $uninst)) -and $props.UninstallString) {{
+          $cleaned = $props.UninstallString.Trim('"').Split('"')[0].Trim()
+          if (Test-Path $cleaned) {{
+            $uninst = $cleaned
+          }}
+        }}
+      }}
+    }}
+  }}
+}}
+
+if ($uninst -and (Test-Path $uninst)) {{
+  try {{
+    Start-Process -FilePath $uninst -ArgumentList '/S' -Wait -WindowStyle Hidden
+  }} catch {{}}
+  Start-Sleep -Milliseconds 500
+}}
+
+# Garantir la suppression des clés de registre Uninstall orphelines
+foreach ($rk in $matchedKeys) {{
+  if (Test-Path $rk) {{ Remove-Item -Path $rk -Recurse -Force }}
+}}
+
+$desktop = [Environment]::GetFolderPath('Desktop')
+foreach ($lnk in @('Cubirium.lnk', 'Minecraft Server Manager.lnk')) {{
+  $p = Join-Path $desktop $lnk
+  if (Test-Path $p) {{ Remove-Item -Path $p -Force }}
+}}
+
+$startMenu = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'
+foreach ($sm in @('Cubirium', 'Cubirium.lnk', 'Minecraft Server Manager')) {{
+  $p = Join-Path $startMenu $sm
+  if (Test-Path $p) {{ Remove-Item -Path $p -Recurse -Force }}
+}}
+
+if ({clean_caches}) {{
+  foreach ($d in @(
+    (Join-Path $env:LOCALAPPDATA 'fr.gabriel.cubirium'),
+    (Join-Path $env:LOCALAPPDATA 'com.gabriel.cubirium'),
+    (Join-Path $env:LOCALAPPDATA 'MinecraftServerManager')
+  )) {{
+    if (Test-Path $d) {{ Remove-Item -Path $d -Recurse -Force }}
+  }}
+}}
+
+$installDir = Join-Path $env:LOCALAPPDATA 'Cubirium'
+if (Test-Path $installDir) {{
+  Remove-Item -Path $installDir -Recurse -Force
+}}
+"#,
+        pid = pid,
+        uninst = uninst_escaped,
+        clean_caches = clean_caches_ps
+    );
+
+    let _ = std::process::Command::new("powershell.exe")
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-WindowStyle",
+            "Hidden",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command",
+            &ps_script,
+        ])
+        .creation_flags(0x08000000)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn();
 }
