@@ -3115,57 +3115,53 @@
           </div>
         </div>
 
-        <!-- Page 4 / 5 : Jumelage du compte Minecraft officiel -->
-        <div id="welcomePage4" class="welcome-page welcome-page-inner is-after">
+        <!-- Page 4 / 5 : Portail de connexion Minecraft -->
+        <div id="welcomePage4" class="welcome-page welcome-page-inner welcome-page-login is-after">
           <div class="welcome-step-nav-inline">
             <span class="welcome-step-indicator">4 / 5</span>
           </div>
 
-          <div class="welcome-inner-body">
-            <div class="welcome-section-head">
-              <h3 class="welcome-title">Compte Minecraft officiel</h3>
-              <p class="welcome-intro">
-                Jumelez votre compte Mojang pour lancer vos modpacks directement dans le Launcher Minecraft et activer l'overlay Joueurs en jeu.
-              </p>
-            </div>
-
-            <!-- État connecté (persistant si l'utilisateur revient sur cette page) -->
-            <div id="welcomeMcConnectedBox" class="welcome-mc-connected-card" style="display: none;">
-              <div class="welcome-mc-profile-left">
-                <img id="welcomeMcConnectedAvatar" class="welcome-mc-avatar" src="/assets/favicon.png" alt="" />
-                <div class="welcome-mc-profile-info">
-                  <strong id="welcomeMcConnectedName">-</strong>
-                  <span id="welcomeMcConnectedSub">Compte Minecraft officiel connecté</span>
-                </div>
-              </div>
-              <button type="button" class="btn-secondary welcome-mc-disconnect-btn" id="btnWelcomeMcDisconnect"
-                onclick="disconnectWelcomeMcAccount()">
-                Déconnecter
-              </button>
-            </div>
-
-            <!-- État non connecté : détection 1-clic du Launcher officiel + saisie manuelle vérifiée -->
-            <div id="welcomeMcPortalBox" class="welcome-mc-portal-box">
-              <div id="welcomeMcDetectedList" class="welcome-mc-detected-list">
-                <div class="welcome-mc-loading-row">
-                  <div class="action-spinner" style="width:14px;height:14px;border-width:2px;"></div>
-                  <span>Recherche de votre compte dans le Launcher Minecraft...</span>
-                </div>
+          <div class="welcome-login-stage">
+            <div class="welcome-login-card">
+              <div class="welcome-login-head">
+                <img src="/assets/logo.png" alt="Cubirium" class="welcome-login-brand-icon" />
+                <h3 class="welcome-login-title">Connexion Minecraft</h3>
+                <p class="welcome-login-sub">Associez votre compte officiel pour lancer vos mondes et modpacks en un clic.</p>
               </div>
 
-              <div class="welcome-mc-manual-wrap">
-                <span class="welcome-mc-manual-label">Ou renseignez votre pseudo Mojang officiel</span>
-                <div class="mc-manual-add-row">
-                  <input type="text" id="welcomeManualMcUsername" class="settings-text-input"
-                    placeholder="Pseudo Minecraft officiel..." maxlength="16" spellcheck="false" autocomplete="off"
+              <!-- État connecté (persistant si l'utilisateur revient sur cette page) -->
+              <div id="welcomeMcConnectedBox" class="welcome-login-connected" style="display: none;">
+                <img id="welcomeMcConnectedAvatar" class="welcome-login-avatar-lg" src="/assets/favicon.png" alt="" />
+                <strong id="welcomeMcConnectedName" class="welcome-login-username">-</strong>
+                <span id="welcomeMcConnectedSub" class="welcome-login-status">Compte officiel connecté</span>
+                <button type="button" class="welcome-login-switch-link" id="btnWelcomeMcDisconnect"
+                  onclick="disconnectWelcomeMcAccount()">
+                  Déconnecter ou changer de compte
+                </button>
+              </div>
+
+              <!-- État non connecté : bouton 1-clic Launcher + saisie manuelle -->
+              <div id="welcomeMcPortalBox" class="welcome-login-form">
+                <div id="welcomeMcDetectedList" class="welcome-login-detected">
+                  <div class="welcome-login-loading">
+                    <div class="action-spinner" style="width:14px;height:14px;border-width:2px;"></div>
+                    <span>Recherche du compte Launcher...</span>
+                  </div>
+                </div>
+
+                <div class="welcome-login-divider" id="welcomeMcDivider"><span>ou</span></div>
+
+                <div class="welcome-login-manual">
+                  <input type="text" id="welcomeManualMcUsername" class="welcome-login-input"
+                    placeholder="Pseudo Mojang officiel" maxlength="16" spellcheck="false" autocomplete="off"
                     onkeydown="if(event.key==='Enter'){event.preventDefault();linkManualMinecraftAccount('welcome');}" />
-                  <button type="button" class="btn-secondary" id="btnWelcomeAddMcAccount"
+                  <button type="button" class="btn-secondary welcome-login-submit-btn" id="btnWelcomeAddMcAccount"
                     onclick="linkManualMinecraftAccount('welcome')">
-                    Connecter
+                    Se connecter avec ce pseudo
                   </button>
                 </div>
+                <div id="welcomeMcError" class="welcome-mc-error" style="display: none;"></div>
               </div>
-              <div id="welcomeMcError" class="welcome-mc-error" style="display: none;"></div>
             </div>
           </div>
 

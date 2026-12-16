@@ -12482,28 +12482,20 @@ function renderWelcomeAccountStep() {
 
     if (detectedList) {
       const detected = mcAccountsState.detectedAccounts || [];
+      const divider = document.getElementById('welcomeMcDivider');
       if (detected.length > 0) {
+        if (divider) divider.style.display = 'flex';
         detectedList.innerHTML = detected.map(acc => `
-          <div class="welcome-mc-detected-row">
-            <div class="welcome-mc-profile-left">
-              <img class="welcome-mc-avatar" src="${getMcAvatarUrl(acc.uuid, 48)}" alt="" onerror="this.src='/assets/favicon.png'" />
-              <div class="welcome-mc-detected-info">
-                <strong>${escapeHtml(acc.username)}</strong>
-                <span>Détecté dans le Launcher Minecraft officiel</span>
-              </div>
-            </div>
-            <button type="button" class="btn-primary" style="padding: 7px 14px; font-size: 0.8rem;"
-              onclick="linkDetectedMinecraftAccount('${escapeHtml(acc.uuid)}', '${escapeHtml(acc.username)}', 'welcome')">
-              Connecter
-            </button>
-          </div>
+          <button type="button" class="welcome-login-sso-btn"
+            onclick="linkDetectedMinecraftAccount('${escapeHtml(acc.uuid)}', '${escapeHtml(acc.username)}', 'welcome')">
+            <img class="welcome-login-sso-avatar" src="${getMcAvatarUrl(acc.uuid, 48)}" alt="" onerror="this.src='/assets/favicon.png'" />
+            <span class="welcome-login-sso-text">Continuer en tant que <strong>${escapeHtml(acc.username)}</strong></span>
+          </button>
+          <span class="welcome-login-sso-hint">Détecté dans le Launcher Minecraft officiel</span>
         `).join('');
       } else {
-        detectedList.innerHTML = `
-          <div class="welcome-mc-loading-row">
-            <span>Aucun compte détecté automatiquement dans le Launcher Minecraft. Vous pouvez saisir votre pseudo officiel ci-dessous ou passer cette étape.</span>
-          </div>
-        `;
+        if (divider) divider.style.display = 'none';
+        detectedList.innerHTML = '';
       }
     }
   }

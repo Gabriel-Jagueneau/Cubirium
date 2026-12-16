@@ -9286,120 +9286,214 @@ button.confirming-danger:hover:not(:disabled) {
   opacity: 0.42;
 }
 
-.welcome-mc-connected-card {
+.welcome-login-stage {
+  flex: 1;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  padding: 16px 18px;
-  border-radius: 12px;
-  background: rgba(16, 185, 129, 0.1);
-  border: 1px solid rgba(16, 185, 129, 0.35);
+  justify-content: center;
+  width: 100%;
 }
 
-.welcome-mc-profile-left {
+.welcome-login-card {
+  width: 100%;
+  max-width: 392px;
+  padding: 26px 26px 24px;
+  border-radius: 16px;
+  background: rgba(13, 18, 30, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.45);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.welcome-login-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+}
+
+.welcome-login-brand-icon {
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+  margin-bottom: 4px;
+}
+
+.welcome-login-title {
+  font-size: 1.24rem;
+  font-weight: 700;
+  color: #f8fafc;
+  margin: 0;
+  letter-spacing: -0.015em;
+}
+
+.welcome-login-sub {
+  font-size: 0.8rem;
+  color: rgba(148, 163, 184, 0.9);
+  line-height: 1.45;
+  margin: 0;
+}
+
+.welcome-login-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.welcome-login-detected {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+}
+
+.welcome-login-loading {
   display: flex;
   align-items: center;
-  gap: 14px;
-  min-width: 0;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px;
+  font-size: 0.8rem;
+  color: var(--text-muted);
 }
 
-.welcome-mc-avatar {
-  width: 44px;
+.welcome-login-sso-btn {
+  width: 100%;
   height: 44px;
-  border-radius: 8px;
-  background: rgba(15, 23, 42, 0.65);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(99, 102, 241, 0.45);
+  background: var(--accent-indigo);
+  color: #ffffff;
+  font-size: 0.86rem;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  cursor: pointer;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.welcome-login-sso-btn:hover {
+  background: var(--accent-indigo-hover);
+  border-color: rgba(129, 140, 248, 0.7);
+}
+
+.welcome-login-sso-avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
   image-rendering: pixelated;
+  background: rgba(0, 0, 0, 0.25);
   flex-shrink: 0;
 }
 
-.welcome-mc-profile-info {
+.welcome-login-sso-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.welcome-login-sso-hint {
+  font-size: 0.72rem;
+  color: var(--text-dim);
+}
+
+.welcome-login-divider {
   display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.74rem;
+  color: var(--text-dim);
 }
 
-.welcome-mc-profile-info strong {
-  font-size: 1rem;
-  font-weight: 700;
-  color: #f8fafc;
+.welcome-login-divider::before,
+.welcome-login-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.08);
 }
 
-.welcome-mc-profile-info span {
-  font-size: 0.78rem;
-  color: #6ee7b7;
-}
-
-.welcome-mc-portal-box {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.welcome-mc-detected-list {
+.welcome-login-manual {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
-.welcome-mc-loading-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 14px 16px;
-  border-radius: 10px;
-  background: rgba(15, 23, 42, 0.6);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+.welcome-login-input {
+  width: 100%;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 9px;
+  background: rgba(8, 11, 19, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #f8fafc;
   font-size: 0.84rem;
-  color: var(--text-muted);
 }
 
-.welcome-mc-detected-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px 15px;
-  border-radius: 10px;
-  background: rgba(15, 23, 42, 0.68);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+.welcome-login-input:focus {
+  outline: none;
+  border-color: var(--accent-indigo);
 }
 
-.welcome-mc-detected-row .welcome-mc-avatar {
-  width: 36px;
-  height: 36px;
+.welcome-login-submit-btn {
+  width: 100%;
+  height: 38px;
+  justify-content: center;
+  border-radius: 9px;
 }
 
-.welcome-mc-detected-info {
+.welcome-login-connected {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  min-width: 0;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+  padding: 16px 14px;
+  border-radius: 12px;
+  background: rgba(16, 185, 129, 0.08);
+  border: 1px solid rgba(16, 185, 129, 0.28);
 }
 
-.welcome-mc-detected-info strong {
-  font-size: 0.9rem;
+.welcome-login-avatar-lg {
+  width: 56px;
+  height: 56px;
+  border-radius: 10px;
+  image-rendering: pixelated;
+  background: rgba(15, 23, 42, 0.7);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  margin-bottom: 4px;
+}
+
+.welcome-login-username {
+  font-size: 1.05rem;
+  font-weight: 700;
   color: #f8fafc;
 }
 
-.welcome-mc-detected-info span {
-  font-size: 0.76rem;
-  color: var(--text-muted);
-}
-
-.welcome-mc-manual-wrap {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  padding-top: 6px;
-  border-top: 1px solid rgba(255, 255, 255, 0.07);
-}
-
-.welcome-mc-manual-label {
+.welcome-login-status {
   font-size: 0.78rem;
+  color: #6ee7b7;
+}
+
+.welcome-login-switch-link {
+  margin-top: 6px;
+  background: transparent;
+  border: none;
   color: var(--text-muted);
+  font-size: 0.76rem;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.welcome-login-switch-link:hover {
+  color: #f8fafc;
 }
 
 .mc-manual-add-row {
@@ -9426,9 +9520,10 @@ button.confirming-danger:hover:not(:disabled) {
 }
 
 .welcome-mc-error {
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   color: #fca5a5;
-  padding: 8px 12px;
+  text-align: center;
+  padding: 8px 10px;
   border-radius: 8px;
   background: rgba(239, 68, 68, 0.12);
   border: 1px solid rgba(239, 68, 68, 0.3);
