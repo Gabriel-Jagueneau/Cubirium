@@ -358,6 +358,10 @@ pub fn show_welcome_window_internal(app: &AppHandle) -> Result<(), String> {
 }
 
 pub fn finish_welcome_and_show_main(app: &AppHandle, start_walkthrough: bool) {
+    let dir = app_support_dir();
+    let _ = fs::create_dir_all(&dir);
+    let _ = fs::write(dir.join(".welcome-completed"), "1");
+    let _ = fs::write(dir.join(".welcome-v2-completed"), "2");
     set_main_floating_backdrop(app, false);
     if let Some(main_win) = app.get_webview_window("main") {
         let _ = main_win.unminimize();
