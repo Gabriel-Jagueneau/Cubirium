@@ -10114,6 +10114,13 @@ function applySettingsState(state) {
     maxRamSlider.value = ramVal;
     onSettingsMaxRamInput(ramVal);
   }
+  const clientRamSlider = document.getElementById('settingsClientMaxRamGb');
+  if (clientRamSlider) {
+    const cRamVal = Math.max(0, parseInt(state.clientMaxRamGb, 10) || 0);
+    clientRamSlider.value = cRamVal;
+    onSettingsClientMaxRamInput(cRamVal);
+  }
+  syncClientRamCardLockState();
   if (settingsCustomDomainPrefix) settingsCustomDomainPrefix.value = state.customDomainPrefix || '';
   if (settingsTunnelRelayHost) settingsTunnelRelayHost.value = state.tunnelRelayHost || '141.253.126.241';
   if (settingsTunnelRelayPort) settingsTunnelRelayPort.value = state.tunnelRelayPort || 80;
@@ -10134,6 +10141,10 @@ function getSettingsFromInputs() {
     maxLogLines: settingsMaxLogLines ? Math.min(10000, Math.max(100, parseInt(settingsMaxLogLines.value, 10) || 1000)) : maxTerminalLogLines,
     maxRamGb: (() => {
       const el = document.getElementById('settingsMaxRamGb');
+      return el ? Math.max(0, parseInt(el.value, 10) || 0) : 0;
+    })(),
+    clientMaxRamGb: (() => {
+      const el = document.getElementById('settingsClientMaxRamGb');
       return el ? Math.max(0, parseInt(el.value, 10) || 0) : 0;
     })(),
     customDomainPrefix: settingsCustomDomainPrefix ? settingsCustomDomainPrefix.value.trim().toLowerCase() : '',
@@ -10217,6 +10228,7 @@ async function openAppSettingsModal() {
         defaultDifficulty: data.defaultDifficulty || 'normal',
         maxLogLines: Math.min(10000, Math.max(100, parseInt(data.maxLogLines, 10) || 1000)),
         maxRamGb: Math.max(0, parseInt(data.maxRamGb, 10) || 0),
+        clientMaxRamGb: Math.max(0, parseInt(data.clientMaxRamGb, 10) || 0),
         customDomainPrefix: data.customDomainPrefix || '',
         tunnelRelayHost: data.tunnelRelayHost || '141.253.126.241',
         tunnelRelayPort: Number(data.tunnelRelayPort) || 80,
@@ -10272,6 +10284,7 @@ async function closeAppSettingsModal() {
     current.defaultDifficulty !== initialSettingsState.defaultDifficulty ||
     current.maxLogLines !== initialSettingsState.maxLogLines ||
     current.maxRamGb !== initialSettingsState.maxRamGb ||
+    current.clientMaxRamGb !== initialSettingsState.clientMaxRamGb ||
     (domainChanged && settingsDomainLastValid);
 
   resetAppSettingsModalUI();
@@ -11508,6 +11521,30 @@ function onSettingsMaxRamInput(val) {
 }
 window.onSettingsMaxRamInput = onSettingsMaxRamInput;
 
+function onSettingsClientMaxRamInput(val) {
+  const n = parseInt(val, 10) || 0;
+  const badge = document.getElementById('settingsClientMaxRamGbVal');
+  if (badge) {
+    badge.textContent = n <= 0 ? 'Automatique' : `${n} Go`;
+  }
+}
+window.onSettingsClientMaxRamInput = onSettingsClientMaxRamInput;
+
+function syncClientRamCardLockState() {
+  const card = document.getElementById('settingsClientRamCard');
+  const slider = document.getElementById('settingsClientMaxRamGb');
+  const desc = document.getElementById('settingsClientRamDesc');
+  const hasLinkedMc = !!(mcAccountsState && Array.isArray(mcAccountsState.linkedAccounts) && mcAccountsState.linkedAccounts.length > 0);
+  if (card) card.classList.toggle('is-disabled-setting', !hasLinkedMc);
+  if (slider) slider.disabled = !hasLinkedMc;
+  if (desc) {
+    desc.innerHTML = hasLinkedMc
+      ? 'Allouée à votre jeu Minecraft (<code>-Xmx</code>) au lancement via Cubirium (évite la limite par défaut de 2 Go en moddé).'
+      : 'Connectez votre compte Minecraft dans l\'onglet <strong>Connexions</strong> pour configurer la RAM du client.';
+  }
+}
+window.syncClientRamCardLockState = syncClientRamCardLockState;
+
 async function refreshStorageSummary() {
   const totalEl = document.getElementById('settingsBackupsTotalLabel');
   const countEl = document.getElementById('settingsBackupsCountLabel');
@@ -11540,6 +11577,18 @@ async function refreshStorageSummary() {
       if (maxTick) {
         maxTick.style.left = `calc(9px + (100% - 18px) * ${recSup} / ${maxAllowed})`;
         maxTick.title = `Borne sup. recommandée : ${recSup} Go`;
+      }
+      const cSlider = document.getElementById('settingsClientMaxRamGb');
+      const cMinTick = document.getElementById('settingsClientRamMinTick');
+      const cMaxTick = document.getElementById('settingsClientRamMaxTick');
+      if (cSlider) cSlider.max = String(maxAllowed);
+      if (cMinTick) {
+        cMinTick.style.left = `calc(9px + (100% - 18px) * ${recInf} / ${maxAllowed})`;
+        cMinTick.title = `Borne inf. recommandée : ${recInf} Go`;
+      }
+      if (cMaxTick) {
+        cMaxTick.style.left = `calc(9px + (100% - 18px) * ${recSup} / ${maxAllowed})`;
+        cMaxTick.title = `Borne sup. recommandée : ${recSup} Go`;
       }
     }
 
@@ -12387,6 +12436,7 @@ async function refreshMinecraftAccountsUI(context = 'both', notify = false) {
   if (context === 'settings' || context === 'both') {
     renderSettingsConnectionsTab();
   }
+  syncClientRamCardLockState();
   updateMcLaunchPromptVisibility(false);
   if (notify) {
     const count = (mcAccountsState.detectedAccounts || []).length;

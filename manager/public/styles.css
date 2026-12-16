@@ -9509,6 +9509,17 @@ button.confirming-danger:hover:not(:disabled) {
   color: var(--text-dim);
 }
 
+.settings-prop-card.is-disabled-setting {
+  opacity: 0.46;
+  filter: grayscale(0.45);
+  cursor: not-allowed;
+}
+
+.settings-prop-card.is-disabled-setting input[type="range"] {
+  cursor: not-allowed !important;
+  pointer-events: none;
+}
+
 .mc-manual-add-row input:focus {
   outline: none;
   border-color: var(--accent-indigo);

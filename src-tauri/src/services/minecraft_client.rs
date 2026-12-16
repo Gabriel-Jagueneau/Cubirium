@@ -598,6 +598,28 @@ fn cubirium_launcher_icon_data_uri(public_dir: &Path) -> String {
     "Grass".to_string()
 }
 
+/// Calcule la quantité de RAM (en Go) à allouer au client Minecraft (`-Xmx`).
+fn resolve_client_ram_gb(world_type: &str) -> u32 {
+    let configured = get_settings().client_max_ram_gb;
+    if configured > 0 {
+        return configured.clamp(2, 64);
+    }
+    let is_modded = !world_type.eq_ignore_ascii_case("vanilla")
+        && !world_type.eq_ignore_ascii_case("crossplay");
+    let mut sys = sysinfo::System::new();
+    sys.refresh_memory();
+    let total_gb = (sys.total_memory() / (1024 * 1024 * 1024)) as u32;
+    if is_modded {
+        if total_gb >= 12 {
+            6
+        } else {
+            4
+        }
+    } else {
+        4
+    }
+}
+
 /// Enregistre ou met à jour un profil CurseForge-style dans `.minecraft/launcher_profiles.json`
 /// sans jamais altérer les autres profils de l'utilisateur.
 fn upsert_launcher_profile(
@@ -606,6 +628,7 @@ fn upsert_launcher_profile(
     version_id: &str,
     instance_dir: &Path,
     icon_uri: &str,
+    java_args: &str,
 ) -> Result<String, String> {
     let profiles_path = mc_dir.join("launcher_profiles.json");
     let mut root: Value = if profiles_path.exists() {
@@ -639,6 +662,7 @@ fn upsert_launcher_profile(
         "created": created_iso,
         "gameDir": instance_dir.to_string_lossy(),
         "icon": icon_uri,
+        "javaArgs": java_args,
         "lastUsed": last_used_iso,
         "lastVersionId": version_id,
         "name": profile_name,
@@ -660,6 +684,7 @@ fn upsert_launcher_profile(
         version_id,
         instance_dir,
         icon_uri,
+        java_args,
         &created_iso,
         &last_used_iso,
     );
@@ -765,6 +790,7 @@ fn sync_launcher_ui_state(
     version_id: &str,
     instance_dir: &Path,
     icon_uri: &str,
+    java_args: &str,
     created_iso: &str,
     last_used_iso: &str,
 ) -> Result<(), String> {
@@ -796,6 +822,7 @@ fn sync_launcher_ui_state(
             "versionId": version_id,
             "gameDir": instance_dir.to_string_lossy(),
             "icon": icon_uri,
+            "javaArgs": java_args,
             "created": created_iso,
             "lastUsed": last_used_iso,
             "resolution": {}
@@ -950,6 +977,11 @@ pub async fn prepare_and_launch_minecraft_client(
     }
 
     // 4. Enregistrer/mettre à jour le profil dans launcher_profiles.json (sélectionné automatiquement)
+    let client_ram_gb = resolve_client_ram_gb(world_type);
+    let java_args = format!(
+        "-Xmx{}G -XX:+UnlockExperimentalVMOptions -XX:+UseG1GC -XX:G1NewSizePercent=20 -XX:G1ReservePercent=20 -XX:MaxGCPauseMillis=50 -XX:G1HeapRegionSize=32M",
+        client_ram_gb
+    );
     let icon_uri = cubirium_launcher_icon_data_uri(public_dir);
     let profile_name = upsert_launcher_profile(
         &mc_dir,
@@ -957,6 +989,7 @@ pub async fn prepare_and_launch_minecraft_client(
         &version_id,
         &instance_dir,
         &icon_uri,
+        &java_args,
     )?;
 
     // 5. Lancer le Launcher Minecraft officiel
