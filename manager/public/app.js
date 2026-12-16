@@ -12947,22 +12947,38 @@ async function overlayRunPlayerAction(action, playerName, btnEl) {
   if (!_overlayWorldId || !playerName) return;
   const exec = async () => {
     try {
-      let endpoint = '/api/worlds/command';
-      let payload = { worldId: _overlayWorldId, command: '' };
-      if (action === 'op') payload.command = `op ${playerName}`;
-      else if (action === 'deop') payload.command = `deop ${playerName}`;
-      else if (action === 'heal') payload.command = `effect give ${playerName} minecraft:instant_health 1 10 true`;
-      else if (action === 'kick') payload.command = `kick ${playerName} Expulsé par l'hôte`;
-      else if (action === 'ban') payload.command = `ban ${playerName} Banni par l'hôte`;
-      else if (action === 'pardon') payload.command = `pardon ${playerName}`;
-      else if (action === 'wl-remove') payload.command = `whitelist remove ${playerName}`;
+      let endpoint = '';
+      let payload = null;
+      if (action === 'op') {
+        endpoint = '/api/players/add';
+        payload = { worldId: _overlayWorldId, listType: 'ops', player: playerName };
+      } else if (action === 'deop') {
+        endpoint = '/api/players/remove';
+        payload = { worldId: _overlayWorldId, listType: 'ops', player: playerName };
+      } else if (action === 'kick') {
+        endpoint = '/api/players/kick';
+        payload = { worldId: _overlayWorldId, player: playerName, reason: "Expulsé par l'hôte" };
+      } else if (action === 'ban') {
+        endpoint = '/api/players/add';
+        payload = { worldId: _overlayWorldId, listType: 'banned-players', player: playerName };
+      } else if (action === 'pardon') {
+        endpoint = '/api/players/remove';
+        payload = { worldId: _overlayWorldId, listType: 'banned-players', player: playerName };
+      } else if (action === 'wl-remove') {
+        endpoint = '/api/players/remove';
+        payload = { worldId: _overlayWorldId, listType: 'whitelist', player: playerName };
+      }
+      if (!endpoint || !payload) return;
 
-      await fetch(endpoint, {
+      const res = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       });
-      setTimeout(() => refreshPlayersOverlay(), 350);
+      if (res.ok) {
+        await refreshPlayersOverlay();
+        setTimeout(() => refreshPlayersOverlay(), 450);
+      }
     } catch (_) { }
   };
 
@@ -13082,13 +13098,13 @@ async function refreshPlayersOverlay() {
       return;
     }
 
-    const pRes = await fetch(`/api/worlds/players?worldId=${encodeURIComponent(_overlayWorldId)}`);
+    const pRes = await fetch(`/api/players?worldId=${encodeURIComponent(_overlayWorldId)}`);
     const pData = pRes.ok ? await pRes.json() : {};
     _overlayPlayersData = {
       online: (mc && Array.isArray(mc.players)) ? mc.players : (pData.online || []),
       ops: Array.isArray(pData.ops) ? pData.ops : [],
       whitelist: Array.isArray(pData.whitelist) ? pData.whitelist : [],
-      banned: Array.isArray(pData.banned) ? pData.banned : []
+      banned: Array.isArray(pData.bannedPlayers) ? pData.bannedPlayers : (Array.isArray(pData.banned) ? pData.banned : [])
     };
     renderPlayersOverlayBody();
   } catch (_) { }

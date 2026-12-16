@@ -239,9 +239,34 @@ fn sync_client_instance_mods(world_path: &Path, instance_dir: &Path) -> Result<u
     Ok(synced)
 }
 
+/// Construit une icône 64x64 PNG (base64 brut sans préfixe data:, requis par `servers.dat` NBT et `server-icon.png`).
+fn cubirium_server_icon_64_png(public_dir: &Path) -> Option<(Vec<u8>, String)> {
+    for cand in [
+        public_dir.join("assets").join("logo.png"),
+        public_dir.join("assets").join("favicon.png"),
+        public_dir.join("favicon.png"),
+    ] {
+        if let Ok(img) = image::open(&cand) {
+            let resized = img.resize_exact(64, 64, image::imageops::FilterType::Lanczos3);
+            let mut png_bytes = std::io::Cursor::new(Vec::new());
+            if resized.write_to(&mut png_bytes, image::ImageFormat::Png).is_ok() {
+                let raw = png_bytes.into_inner();
+                let b64 = base64::engine::general_purpose::STANDARD.encode(&raw);
+                return Some((raw, b64));
+            }
+        }
+    }
+    None
+}
+
 /// Écrit ou met à jour `servers.dat` (NBT non compressé) dans l'instance client
-/// afin que le serveur Cubirium apparaisse directement en haut de la liste Multijoueur.
-fn upsert_servers_dat(instance_dir: &Path, world_id: &str, server_address: &str) -> Result<(), String> {
+/// afin que le serveur apparaisse directement en haut de la liste Multijoueur avec le logo Cubirium.
+fn upsert_servers_dat(
+    instance_dir: &Path,
+    world_id: &str,
+    server_address: &str,
+    icon_b64: Option<String>,
+) -> Result<(), String> {
     let servers_path = instance_dir.join("servers.dat");
     let mut root = if servers_path.exists() {
         fs::read(&servers_path)
@@ -256,16 +281,20 @@ fn upsert_servers_dat(instance_dir: &Path, world_id: &str, server_address: &str)
         }
     };
 
-    let entry_name = format!("Cubirium - {}", world_id);
-    root.servers
-        .retain(|s| s.name != entry_name && !s.ip.eq_ignore_ascii_case(server_address));
+    let entry_name = world_id.to_string();
+    let legacy_name = format!("Cubirium - {}", world_id);
+    root.servers.retain(|s| {
+        s.name != entry_name
+            && s.name != legacy_name
+            && !s.ip.eq_ignore_ascii_case(server_address)
+    });
     root.servers.insert(
         0,
         ServerDatEntry {
             name: entry_name,
             ip: server_address.to_string(),
             accept_textures: Some(1),
-            icon: None,
+            icon: icon_b64,
             hidden: Some(0),
         },
     );
@@ -656,7 +685,7 @@ fn upsert_launcher_profile(
     // même si le Launcher réécrit un timestamp au démarrage.
     let last_used_iso = (now + chrono::Duration::seconds(15))
         .to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
-    let profile_name = format!("Cubirium - {}", world_id);
+    let profile_name = world_id.to_string();
 
     root["profiles"][&profile_key] = json!({
         "created": created_iso,
@@ -937,8 +966,21 @@ pub async fn prepare_and_launch_minecraft_client(
     // 1. Synchroniser les mods (serveur + mods client exclus)
     let mods_synced = sync_client_instance_mods(world_path, &instance_dir)?;
 
-    // 2. Pré-remplir servers.dat avec l'adresse du monde hébergé
-    let _ = upsert_servers_dat(&instance_dir, world_id, server_address);
+    // 2. Pré-remplir servers.dat (avec le nom du monde et le logo Cubirium 64x64)
+    //    et déposer server-icon.png dans le dossier du monde s'il n'en a pas encore.
+    let server_icon = cubirium_server_icon_64_png(public_dir);
+    if let Some((ref png_bytes, _)) = server_icon {
+        let server_icon_path = world_path.join("server-icon.png");
+        if !server_icon_path.exists() {
+            let _ = fs::write(&server_icon_path, png_bytes);
+        }
+    }
+    let _ = upsert_servers_dat(
+        &instance_dir,
+        world_id,
+        server_address,
+        server_icon.map(|(_, b64)| b64),
+    );
 
     // 3. Mémoriser les profils existants avant installation du loader afin de supprimer
     //    tout profil parasite auto-créé par l'installeur Forge/NeoForge/Fabric (ex: "forge").
