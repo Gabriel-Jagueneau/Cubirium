@@ -9729,12 +9729,15 @@ button.confirming-danger:hover:not(:disabled) {
   align-items: center;
   justify-content: space-between;
   gap: 14px;
-  margin-bottom: 10px;
-  padding: 11px 14px;
-  border-radius: 12px;
+  width: 100%;
+  box-sizing: border-box;
+  margin-bottom: -2px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md, 12px);
   background: rgba(16, 22, 36, 0.96);
   border: 1px solid rgba(16, 185, 129, 0.34);
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.42);
+  pointer-events: auto;
   animation: mcPromptSlideUp 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
