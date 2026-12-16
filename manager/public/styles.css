@@ -200,7 +200,42 @@ select:not(:disabled) {
 }
 
 body.platform-windows .app-titlebar {
-  padding-left: 14px;
+  padding: 0 0 0 10px;
+}
+
+.win-window-controls {
+  display: none;
+  align-items: stretch;
+  height: var(--titlebar-h);
+}
+
+body.platform-windows .win-window-controls {
+  display: inline-flex;
+}
+
+.win-ctrl-btn {
+  width: 44px;
+  height: 100%;
+  border: none;
+  background: transparent;
+  color: #94a3b8;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+  padding: 0;
+  margin: 0;
+}
+
+.win-ctrl-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #f8fafc;
+}
+
+.win-ctrl-btn.win-ctrl-close:hover {
+  background: #e81123;
+  color: #ffffff;
 }
 
 .app-titlebar-left {
@@ -2305,11 +2340,25 @@ body.about-standalone-window .modal-card {
   overflow: hidden;
 }
 
+html:has(body.about-standalone-window),
 body.about-standalone-window {
   background: transparent !important;
+  background-color: transparent !important;
+  margin: 0 !important;
+  padding: 0 !important;
   overflow: hidden !important;
+  width: 100%;
+  height: 100%;
   user-select: none;
   -webkit-user-select: none;
+}
+
+body.platform-windows.about-standalone-window .modal-card-about {
+  width: 100% !important;
+  height: 100% !important;
+  box-sizing: border-box !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  border-radius: 16px !important;
 }
 
 body.about-standalone-window > *:not(#aboutModal) {
@@ -8109,13 +8158,23 @@ button.btn-repair:disabled {
    Fenêtre flottante d'initialisation (Onboarding) + Walkthrough Spotlight
    ========================================================================== */
 html:has(body.welcome-standalone-window),
+html:has(body.welcome-standalone-window),
 body.welcome-standalone-window {
   background: transparent !important;
+  background-color: transparent !important;
   margin: 0 !important;
   padding: 0 !important;
   overflow: hidden !important;
-  width: 100vw;
-  height: 100vh;
+  width: 100%;
+  height: 100%;
+}
+
+body.platform-windows.welcome-standalone-window .welcome-stage-card {
+  width: 100% !important;
+  height: 100% !important;
+  box-sizing: border-box !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  border-radius: 16px !important;
 }
 
 body.welcome-standalone-window > *:not(#welcomeModal) {

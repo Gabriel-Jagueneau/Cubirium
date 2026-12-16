@@ -41,11 +41,45 @@ if (appTitlebarEl) {
   });
   appTitlebarEl.addEventListener('dblclick', (e) => {
     if (e.target.closest('button, a, input, select, [role="button"]')) return;
-    fetch('/api/app/toggle-maximize', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ label: 'main' })
-    }).catch(() => { });
+    toggleMaximizeMainWindow();
+  });
+}
+
+function minimizeMainWindow() {
+  fetch('/api/app/minimize-window', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ label: 'main' })
+  }).catch(() => { });
+}
+
+function toggleMaximizeMainWindow() {
+  fetch('/api/app/toggle-maximize', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ label: 'main' })
+  }).catch(() => { });
+}
+
+function closeMainWindow() {
+  fetch('/api/app/close-window', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ label: 'main' })
+  }).catch(() => { });
+}
+
+window.minimizeMainWindow = minimizeMainWindow;
+window.toggleMaximizeMainWindow = toggleMaximizeMainWindow;
+window.closeMainWindow = closeMainWindow;
+
+// Raccourcis clavier Windows (puisque la barre de menus Win32 est masquée)
+if (document.body.classList.contains('platform-windows')) {
+  document.addEventListener('keydown', (e) => {
+    if (e.ctrlKey && !e.altKey && !e.shiftKey && e.key === ',') {
+      e.preventDefault();
+      if (typeof window.openGlobalSettings === 'function') window.openGlobalSettings();
+    }
   });
 }
 

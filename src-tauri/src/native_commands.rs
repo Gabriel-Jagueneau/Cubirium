@@ -287,7 +287,7 @@ pub fn show_about_window_internal(app: &AppHandle) -> Result<(), String> {
         .resizable(false)
         .decorations(false)
         .transparent(true)
-        .shadow(true)
+        .shadow(cfg!(target_os = "macos"))
         .center();
 
     let win = builder.build().map_err(|e| e.to_string())?;
@@ -347,7 +347,7 @@ pub fn show_welcome_window_internal(app: &AppHandle) -> Result<(), String> {
         .resizable(false)
         .decorations(false)
         .transparent(true)
-        .shadow(true)
+        .shadow(cfg!(target_os = "macos"))
         .center();
 
     let win = builder.build().map_err(|e| e.to_string())?;
@@ -511,7 +511,7 @@ pub fn show_players_overlay_internal(app: &AppHandle) -> Result<(), String> {
         .transparent(true)
         .focused(false)
         .skip_taskbar(true)
-        .shadow(true)
+        .shadow(cfg!(target_os = "macos"))
         .visible(false);
 
     #[cfg(not(target_os = "macos"))]
@@ -631,6 +631,12 @@ pub async fn uninstall_app(
 
     let support = app_support_dir();
     let legacy = legacy_app_support_dir();
+    // Toujours supprimer les marqueurs d'accueil pour réafficher le panneau de bienvenue à la réinstallation
+    let _ = fs::remove_file(support.join(".welcome-completed"));
+    let _ = fs::remove_file(support.join(".welcome-v2-completed"));
+    let _ = fs::remove_file(legacy.join(".welcome-completed"));
+    let _ = fs::remove_file(legacy.join(".welcome-v2-completed"));
+
     let delete_all = opts.delete_all
         || opts.delete_data
         || (opts.delete_worlds && opts.delete_backups && opts.delete_settings && opts.delete_caches);

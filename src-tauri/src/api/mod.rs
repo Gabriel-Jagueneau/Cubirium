@@ -137,7 +137,9 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/app/open-about", post(post_open_about))
         .route("/api/app/close-about", post(post_close_about))
         .route("/api/app/drag-window", post(post_drag_window))
+        .route("/api/app/minimize-window", post(post_minimize_window))
         .route("/api/app/toggle-maximize", post(post_toggle_maximize))
+        .route("/api/app/close-window", post(post_close_window))
         .route("/api/app/check-update", get(get_check_update))
         .route("/api/app/update-summary", get(get_update_summary))
         .route("/api/app/apply-update", post(post_apply_update))
@@ -252,12 +254,7 @@ async fn sse_events(
 
 pub fn is_welcome_needed() -> bool {
     let dir = app_support_dir();
-    let legacy = legacy_app_support_dir();
-    if dir.join(".welcome-completed").exists() || legacy.join(".welcome-completed").exists() {
-        return false;
-    }
-    let cfg = config::get_settings();
-    if !cfg.custom_domain_prefix.trim().is_empty() && cfg.domain_claimed {
+    if dir.join(".welcome-v2-completed").exists() {
         return false;
     }
     true
@@ -278,6 +275,7 @@ async fn post_welcome_dismiss() -> Json<Value> {
     let dir = app_support_dir();
     let _ = fs::create_dir_all(&dir);
     let _ = fs::write(dir.join(".welcome-completed"), "1");
+    let _ = fs::write(dir.join(".welcome-v2-completed"), "2");
     Json(json!({ "success": true }))
 }
 
@@ -338,6 +336,25 @@ async fn post_drag_window(
     Json(json!({ "success": true }))
 }
 
+async fn post_minimize_window(
+    State(state): State<AppState>,
+    body: Option<Json<Value>>,
+) -> Json<Value> {
+    let label = body
+        .as_ref()
+        .and_then(|b| b.get("label").and_then(|v| v.as_str()))
+        .unwrap_or("main");
+    if matches!(label, "main") {
+        if let Some(ref handle) = state.app_handle {
+            use tauri::Manager;
+            if let Some(win) = handle.get_webview_window(label) {
+                let _ = win.minimize();
+            }
+        }
+    }
+    Json(json!({ "success": true }))
+}
+
 async fn post_toggle_maximize(
     State(state): State<AppState>,
     body: Option<Json<Value>>,
@@ -356,6 +373,25 @@ async fn post_toggle_maximize(
                 } else {
                     let _ = win.maximize();
                 }
+            }
+        }
+    }
+    Json(json!({ "success": true }))
+}
+
+async fn post_close_window(
+    State(state): State<AppState>,
+    body: Option<Json<Value>>,
+) -> Json<Value> {
+    let label = body
+        .as_ref()
+        .and_then(|b| b.get("label").and_then(|v| v.as_str()))
+        .unwrap_or("main");
+    if matches!(label, "main") {
+        if let Some(ref handle) = state.app_handle {
+            use tauri::Manager;
+            if let Some(win) = handle.get_webview_window(label) {
+                let _ = win.close();
             }
         }
     }
@@ -524,6 +560,11 @@ async fn post_uninstall(
 
     let support = app_support_dir();
     let legacy = legacy_app_support_dir();
+    let _ = fs::remove_file(support.join(".welcome-completed"));
+    let _ = fs::remove_file(support.join(".welcome-v2-completed"));
+    let _ = fs::remove_file(legacy.join(".welcome-completed"));
+    let _ = fs::remove_file(legacy.join(".welcome-v2-completed"));
+
     let del_worlds = body["deleteWorlds"].as_bool().unwrap_or(false);
     let del_backups = body["deleteBackups"].as_bool().unwrap_or(false);
     let del_settings = body["deleteSettings"].as_bool().unwrap_or(false);

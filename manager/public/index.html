@@ -130,7 +130,26 @@
         <span class="pulse-dot" id="serverPulseDot"></span>
         <span id="activeWorldTitle">Terminal</span>
       </div>
-      <div class="app-titlebar-right"></div>
+      <div class="app-titlebar-right">
+        <div class="win-window-controls" aria-label="Contrôles de la fenêtre">
+          <button type="button" class="win-ctrl-btn" onclick="minimizeMainWindow()" title="Réduire" aria-label="Réduire">
+            <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.2">
+              <line x1="1" y1="5" x2="9" y2="5"></line>
+            </svg>
+          </button>
+          <button type="button" class="win-ctrl-btn" onclick="toggleMaximizeMainWindow()" title="Agrandir / Restaurer" aria-label="Agrandir ou restaurer">
+            <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.15">
+              <rect x="1.5" y="1.5" width="7" height="7" rx="0.6"></rect>
+            </svg>
+          </button>
+          <button type="button" class="win-ctrl-btn win-ctrl-close" onclick="closeMainWindow()" title="Fermer" aria-label="Fermer">
+            <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round">
+              <line x1="1.5" y1="1.5" x2="8.5" y2="8.5"></line>
+              <line x1="8.5" y1="1.5" x2="1.5" y2="8.5"></line>
+            </svg>
+          </button>
+        </div>
+      </div>
     </header>
 
     <!-- Main Content Grid -->

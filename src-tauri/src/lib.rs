@@ -10,6 +10,7 @@ use crate::services::tunnel::TunnelService;
 use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::Arc;
+#[cfg(target_os = "macos")]
 use tauri::menu::{MenuBuilder, MenuItemBuilder, PredefinedMenuItem, SubmenuBuilder};
 use tauri::{Manager, WindowEvent};
 use tokio::sync::broadcast;
@@ -176,84 +177,93 @@ pub fn run() {
                 }
             });
 
-            // Native menu bar (macOS & Windows)
-            let about_item = MenuItemBuilder::with_id("about", "À propos de Cubirium").build(app)?;
-            let settings_item = MenuItemBuilder::with_id("settings", "Paramètres")
-                .accelerator("CmdOrCtrl+,")
-                .build(app)?;
-            let reload_item = MenuItemBuilder::with_id("reload", "Recharger")
-                .accelerator("CmdOrCtrl+R")
-                .build(app)?;
-            let quit_item = MenuItemBuilder::with_id("quit", "Quitter Cubirium")
-                .accelerator("CmdOrCtrl+Q")
-                .build(app)?;
+            #[cfg(target_os = "windows")]
+            if let Some(main_win) = app.get_webview_window("main") {
+                let _ = main_win.set_decorations(false);
+                let _ = main_win.set_shadow(true);
+            }
 
-            let app_submenu = SubmenuBuilder::new(app, "Cubirium")
-                .item(&about_item)
-                .separator()
-                .item(&settings_item)
-                .item(&reload_item)
-                .separator()
-                .item(&quit_item)
-                .build()?;
+            // Native menu bar (macOS only — avoids white Win32 menu bar inside window on Windows)
+            #[cfg(target_os = "macos")]
+            {
+                let about_item = MenuItemBuilder::with_id("about", "À propos de Cubirium").build(app)?;
+                let settings_item = MenuItemBuilder::with_id("settings", "Paramètres")
+                    .accelerator("CmdOrCtrl+,")
+                    .build(app)?;
+                let reload_item = MenuItemBuilder::with_id("reload", "Recharger")
+                    .accelerator("CmdOrCtrl+R")
+                    .build(app)?;
+                let quit_item = MenuItemBuilder::with_id("quit", "Quitter Cubirium")
+                    .accelerator("CmdOrCtrl+Q")
+                    .build(app)?;
 
-            let edit_submenu = SubmenuBuilder::new(app, "Édition")
-                .item(&PredefinedMenuItem::undo(app, None)?)
-                .item(&PredefinedMenuItem::redo(app, None)?)
-                .separator()
-                .item(&PredefinedMenuItem::cut(app, None)?)
-                .item(&PredefinedMenuItem::copy(app, None)?)
-                .item(&PredefinedMenuItem::paste(app, None)?)
-                .item(&PredefinedMenuItem::select_all(app, None)?)
-                .build()?;
+                let app_submenu = SubmenuBuilder::new(app, "Cubirium")
+                    .item(&about_item)
+                    .separator()
+                    .item(&settings_item)
+                    .item(&reload_item)
+                    .separator()
+                    .item(&quit_item)
+                    .build()?;
 
-            let menu = MenuBuilder::new(app)
-                .item(&app_submenu)
-                .item(&edit_submenu)
-                .build()?;
-            app.set_menu(menu)?;
+                let edit_submenu = SubmenuBuilder::new(app, "Édition")
+                    .item(&PredefinedMenuItem::undo(app, None)?)
+                    .item(&PredefinedMenuItem::redo(app, None)?)
+                    .separator()
+                    .item(&PredefinedMenuItem::cut(app, None)?)
+                    .item(&PredefinedMenuItem::copy(app, None)?)
+                    .item(&PredefinedMenuItem::paste(app, None)?)
+                    .item(&PredefinedMenuItem::select_all(app, None)?)
+                    .build()?;
 
-            app.on_menu_event(|app_handle, event| match event.id().as_ref() {
-                "about" => {
-                    let _ = native_commands::show_about_window_internal(app_handle);
-                }
-                "settings" => {
-                    if let Some(w) = app_handle.get_webview_window("main") {
-                        let _ = w.eval("window.openGlobalSettings && window.openGlobalSettings();");
+                let menu = MenuBuilder::new(app)
+                    .item(&app_submenu)
+                    .item(&edit_submenu)
+                    .build()?;
+                app.set_menu(menu)?;
+
+                app.on_menu_event(|app_handle, event| match event.id().as_ref() {
+                    "about" => {
+                        let _ = native_commands::show_about_window_internal(app_handle);
                     }
-                }
-                "reload" => {
-                    if let Some(w) = app_handle.get_webview_window("main") {
-                        let _ = w.eval("window.location.reload();");
+                    "settings" => {
+                        if let Some(w) = app_handle.get_webview_window("main") {
+                            let _ = w.eval("window.openGlobalSettings && window.openGlobalSettings();");
+                        }
                     }
-                    if let Some(aw) = app_handle.get_webview_window("about") {
-                        let _ = aw.eval("window.location.reload();");
+                    "reload" => {
+                        if let Some(w) = app_handle.get_webview_window("main") {
+                            let _ = w.eval("window.location.reload();");
+                        }
+                        if let Some(aw) = app_handle.get_webview_window("about") {
+                            let _ = aw.eval("window.location.reload();");
+                        }
                     }
-                }
-                "quit" => {
-                    let st = app_handle.state::<AppState>().inner().clone();
-                    let handle = app_handle.clone();
-                    if let Some(m) = app_handle.get_webview_window("main") {
-                        let _ = m.hide();
+                    "quit" => {
+                        let st = app_handle.state::<AppState>().inner().clone();
+                        let handle = app_handle.clone();
+                        if let Some(m) = app_handle.get_webview_window("main") {
+                            let _ = m.hide();
+                        }
+                        tauri::async_runtime::spawn(async move {
+                            let _ = tokio::time::timeout(
+                                std::time::Duration::from_secs(12),
+                                async {
+                                    let _ = st.minecraft.stop_world(false, None).await;
+                                    let _ = st.tunnel.stop().await;
+                                    let _ = tokio::task::spawn_blocking(
+                                        services::minecraft_client::cleanup_temporary_launcher_profiles,
+                                    )
+                                    .await;
+                                },
+                            )
+                            .await;
+                            handle.exit(0);
+                        });
                     }
-                    tauri::async_runtime::spawn(async move {
-                        let _ = tokio::time::timeout(
-                            std::time::Duration::from_secs(12),
-                            async {
-                                let _ = st.minecraft.stop_world(false, None).await;
-                                let _ = st.tunnel.stop().await;
-                                let _ = tokio::task::spawn_blocking(
-                                    services::minecraft_client::cleanup_temporary_launcher_profiles,
-                                )
-                                .await;
-                            },
-                        )
-                        .await;
-                        handle.exit(0);
-                    });
-                }
-                _ => {}
-            });
+                    _ => {}
+                });
+            }
 
             Ok(())
         })
