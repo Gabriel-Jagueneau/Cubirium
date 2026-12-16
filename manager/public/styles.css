@@ -739,11 +739,12 @@ body.welcome-standalone-window .app-titlebar {
 /* Pinned World Card */
 .world-card.is-pinned {
   border-color: rgba(99, 102, 241, 0.35);
-  background: linear-gradient(180deg, rgba(99, 102, 241, 0.05) 0%, var(--bg-card) 100%);
+  background-color: color-mix(in srgb, var(--bg-card) 94%, #6366f1 6%);
 }
 
 .world-card.is-pinned:hover {
   border-color: rgba(99, 102, 241, 0.55);
+  background-color: color-mix(in srgb, var(--bg-card-hover) 92%, #6366f1 8%);
 }
 
 /* En mode non-collapse : boutons d'entête collés à la bordure droite comme s'ils n'étaient pas pinned */
