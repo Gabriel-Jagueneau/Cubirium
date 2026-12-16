@@ -2018,6 +2018,7 @@ impl MinecraftService {
                 return Err("Téléchargement de Java en cours.".to_string());
             }
             if g.status == "STOPPED" {
+                drop(g);
                 return Ok(self.get_state().await);
             }
             g.status = "STOPPING".to_string();

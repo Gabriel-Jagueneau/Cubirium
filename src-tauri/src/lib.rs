@@ -186,9 +186,18 @@ pub fn run() {
                 "quit" => {
                     let st = app_handle.state::<AppState>().inner().clone();
                     let handle = app_handle.clone();
+                    if let Some(m) = app_handle.get_webview_window("main") {
+                        let _ = m.hide();
+                    }
                     tauri::async_runtime::spawn(async move {
-                        let _ = st.minecraft.stop_world(false, None).await;
-                        let _ = st.tunnel.stop().await;
+                        let _ = tokio::time::timeout(
+                            std::time::Duration::from_secs(12),
+                            async {
+                                let _ = st.minecraft.stop_world(false, None).await;
+                                let _ = st.tunnel.stop().await;
+                            },
+                        )
+                        .await;
                         handle.exit(0);
                     });
                 }
@@ -253,9 +262,16 @@ pub fn run() {
                         let st = window.app_handle().state::<AppState>().inner().clone();
                         let handle = window.app_handle().clone();
                         api.prevent_close();
+                        let _ = window.hide();
                         tauri::async_runtime::spawn(async move {
-                            let _ = st.minecraft.stop_world(false, None).await;
-                            let _ = st.tunnel.stop().await;
+                            let _ = tokio::time::timeout(
+                                std::time::Duration::from_secs(12),
+                                async {
+                                    let _ = st.minecraft.stop_world(false, None).await;
+                                    let _ = st.tunnel.stop().await;
+                                },
+                            )
+                            .await;
                             handle.exit(0);
                         });
                     }
