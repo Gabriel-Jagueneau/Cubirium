@@ -114,7 +114,7 @@ pub fn run() {
             }
 
             // Nettoyer d'éventuelles configurations temporaires Cubirium restées dans le Launcher Minecraft
-            tokio::task::spawn_blocking(
+            tauri::async_runtime::spawn_blocking(
                 services::minecraft_client::cleanup_temporary_launcher_profiles,
             );
 
