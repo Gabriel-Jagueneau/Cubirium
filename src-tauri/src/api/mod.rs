@@ -1120,6 +1120,8 @@ async fn post_minecraft_client_launch(
         Err(_) => "java".to_string(),
     };
 
+    let client_only = body["clientOnly"].as_bool().unwrap_or(false);
+
     match minecraft_client::prepare_and_launch_minecraft_client(
         &world_path,
         &wid,
@@ -1129,6 +1131,7 @@ async fn post_minecraft_client_launch(
         &server_address,
         &state.public_dir,
         &java_exec,
+        client_only,
     )
     .await
     {

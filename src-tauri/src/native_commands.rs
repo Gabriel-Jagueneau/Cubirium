@@ -452,11 +452,12 @@ fn configure_macos_overlay_window(win: &tauri::WebviewWindow, bring_front: bool)
             msg_bool(ns_win, set_becomes_key_sel, 0);
             msg_bool(ns_win, set_works_modal_sel, 1);
 
-            // CanJoinAllSpaces (1 << 0) | Stationary (1 << 4) | IgnoresCycle (1 << 6) | FullScreenAuxiliary (1 << 8)
+            // MoveToActiveSpace (1 << 1) | IgnoresCycle (1 << 6) | FullScreenAuxiliary (1 << 8)
+            // L'overlay s'ouvre sur le Space actif (Minecraft en plein écran) et y reste ancré quand on change de bureau.
             msg_usize(
                 ns_win,
                 set_behavior_sel,
-                (1 << 0) | (1 << 4) | (1 << 6) | (1 << 8),
+                (1 << 1) | (1 << 6) | (1 << 8),
             );
             // NSScreenSaverWindowLevel (1000) — strictement au-dessus des jeux plein écran, du Dock et de la barre de menus.
             msg_isize(ns_win, set_level_sel, 1000);

@@ -995,6 +995,7 @@ pub async fn prepare_and_launch_minecraft_client(
     server_address: &str,
     public_dir: &Path,
     java_exec: &str,
+    client_only: bool,
 ) -> Result<Value, String> {
     let mc_dir = official_minecraft_dir()
         .ok_or_else(|| "Dossier Minecraft officiel introuvable sur cet ordinateur.".to_string())?;
@@ -1012,21 +1013,23 @@ pub async fn prepare_and_launch_minecraft_client(
     // 1. Synchroniser les mods (serveur + mods client exclus)
     let mods_synced = sync_client_instance_mods(world_path, &instance_dir)?;
 
-    // 2. Pré-remplir servers.dat (avec le nom du monde et le logo Cubirium 64x64)
+    // 2. Sauf en mode client seul, pré-remplir servers.dat (avec le nom du monde et le logo Cubirium 64x64)
     //    et déposer server-icon.png dans le dossier du monde s'il n'en a pas encore.
-    let server_icon = cubirium_server_icon_64_png(public_dir);
-    if let Some((ref png_bytes, _)) = server_icon {
-        let server_icon_path = world_path.join("server-icon.png");
-        if !server_icon_path.exists() {
-            let _ = fs::write(&server_icon_path, png_bytes);
+    if !client_only {
+        let server_icon = cubirium_server_icon_64_png(public_dir);
+        if let Some((ref png_bytes, _)) = server_icon {
+            let server_icon_path = world_path.join("server-icon.png");
+            if !server_icon_path.exists() {
+                let _ = fs::write(&server_icon_path, png_bytes);
+            }
         }
+        let _ = upsert_servers_dat(
+            &instance_dir,
+            world_id,
+            server_address,
+            server_icon.map(|(_, b64)| b64),
+        );
     }
-    let _ = upsert_servers_dat(
-        &instance_dir,
-        world_id,
-        server_address,
-        server_icon.map(|(_, b64)| b64),
-    );
 
     // 3. Mémoriser les profils existants avant installation du loader afin de supprimer
     //    tout profil parasite auto-créé par l'installeur Forge/NeoForge/Fabric (ex: "forge").
@@ -1106,7 +1109,8 @@ pub async fn prepare_and_launch_minecraft_client(
         "versionId": version_id,
         "loader": loader_kind,
         "modsSynced": mods_synced,
-        "serverAddress": server_address,
+        "serverAddress": if client_only { "" } else { server_address },
+        "clientOnly": client_only,
         "gameDir": instance_dir.to_string_lossy(),
     }))
 }

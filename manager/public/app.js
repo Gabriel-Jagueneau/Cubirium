@@ -1435,7 +1435,8 @@ const CTX_ICONS = {
   close: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>`,
   shield: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>`,
   kick: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>`,
-  ban: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"></line></svg>`
+  ban: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"></line></svg>`,
+  client: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line></svg>`
 };
 
 function copyTextUniversal(text, successMsg = null) {
@@ -1633,8 +1634,14 @@ function openWorldContextMenu(worldId, clientX, clientY) {
     primaryItem = { label: 'Lancer', className: 'primary', disabled: isServerRunning, icon: CTX_ICONS.play, onClick: () => startWorld(w.id) };
   }
 
+  const hasLinkedMcAccount = typeof getActiveLinkedMcAccount === 'function' && !!getActiveLinkedMcAccount();
+  const canLaunchClientOnly = hasLinkedMcAccount && !w.isCompacted && !w.isCorrupted;
+
   const menuSpec = [
     primaryItem,
+    ...(canLaunchClientOnly ? [
+      { label: 'Lancer le client', disabled: false, icon: CTX_ICONS.client, onClick: () => launchMinecraftClientOnly(w.id) }
+    ] : []),
     ...(w.isCorrupted && !isRunning ? [
       { label: 'Tenter une réparation', className: 'repair', disabled: isServerRunning, icon: CTX_ICONS.repair, onClick: () => triggerWorldRepair(w.id) },
       { label: 'Forcer le démarrage', className: '', disabled: isServerRunning, icon: CTX_ICONS.play, onClick: () => startWorld(w.id, true) }
@@ -11125,51 +11132,125 @@ async function confirmWelcomeDomainAndGoToAccount() {
 window.confirmWelcomeDomainAndGoToAccount = confirmWelcomeDomainAndGoToAccount;
 
 // ==========================================================================
-// Walkthrough interactif Spotlight (optionnel)
+// Walkthrough interactif Spotlight (8 étapes courtes et participatives)
 // ==========================================================================
 const WALKTHROUGH_STEPS = [
   {
     selector: '#btnOpenCreateModal',
-    title: 'Créer ou importer un monde',
-    desc: 'Choisissez Vanilla, Crossplay (Java et Bedrock) ou un modloader (Fabric, Forge, NeoForge). Vous pouvez aussi glisser directement un modpack ou une sauvegarde .zip dans la fenêtre.',
-    tip: 'Les mods client sont écartés côté serveur mais conservés automatiquement pour lancer votre jeu.',
+    title: 'Créer un monde',
+    desc: 'Créez un serveur Vanilla, Crossplay ou Moddé en quelques clics.',
+    actionHint: 'Cliquez sur le bouton « + » pour ouvrir la création',
+    interactEvent: 'click',
+    interactSelector: '#btnOpenCreateModal',
+    autoAdvanceDelay: 220,
     icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>'
+  },
+  {
+    selector: '#createModal .modal-tabs',
+    fallbackSelector: '#btnOpenCreateModal',
+    title: 'Modes & import direct',
+    desc: 'Choisissez Vanilla, Crossplay (Java + Bedrock), Moddé ou Charger une sauvegarde existante.',
+    tip: 'Vous pouvez aussi glisser-déposer un modpack ou un .zip n\'importe où dans l\'app.',
+    actionHint: 'Cliquez sur un onglet (ex. Moddé ou Charger)',
+    interactEvent: 'click',
+    interactSelector: '#createModal .tab-btn',
+    onEnter: () => {
+      const m = document.getElementById('createModal');
+      if (m && m.style.display === 'none' && typeof openCreateModal === 'function') {
+        openCreateModal();
+      }
+    },
+    onLeave: () => {
+      if (typeof closeCreateModal === 'function') closeCreateModal();
+    },
+    autoAdvanceDelay: 320,
+    icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>'
   },
   {
     selector: '#worldsList',
     title: 'Vos mondes',
-    desc: 'Retrouvez ici vos serveurs, leur temps de jeu, la gestion des joueurs, server.properties, le compactage et les sauvegardes.',
-    tip: 'Un clic droit sur une carte ouvre directement toutes les actions.',
+    desc: 'Retrouvez ici tous vos serveurs, leur version, leur taille et leur temps de jeu.',
+    actionHint: 'Cliquez sur un monde pour afficher son terminal',
+    interactEvent: 'click',
+    interactSelector: '#worldsList .world-card',
+    autoAdvanceDelay: 240,
     icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path></svg>'
+  },
+  {
+    selector: '#worldsList .world-card.selected',
+    fallbackSelector: '#worldsList .world-card',
+    secondFallbackSelector: '#worldsList',
+    title: 'Menu clic droit',
+    desc: 'Un clic droit sur un monde ouvre toutes ses actions : Lancer le serveur, Lancer le client seul, Joueurs, Paramètres ou Épingler.',
+    actionHint: 'Faites un clic droit sur le monde mis en surbrillance',
+    interactEvent: 'contextmenu',
+    interactSelector: '#worldsList .world-card',
+    onLeave: () => {
+      if (typeof closeWorldContextMenu === 'function') closeWorldContextMenu();
+    },
+    autoAdvanceDelay: 700,
+    icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="1"></circle><circle cx="12" cy="5" r="1"></circle><circle cx="12" cy="19" r="1"></circle></svg>'
   },
   {
     selector: '.console-hud-top .hud-right',
     anchor: 'console-top-right',
     placement: 'bottom',
-    title: 'Adresse publique et tunnel',
-    desc: 'Quand un monde tourne, votre adresse .cubirium.fr apparaît en haut à droite. Cliquez dessus pour la copier et l\'envoyer à vos amis.',
-    tip: 'Votre serveur est aussi ajouté automatiquement dans la liste Multijoueur quand vous lancez Minecraft depuis Cubirium.',
+    title: 'Adresse publique',
+    desc: 'Quand un monde tourne, votre adresse .cubirium.fr apparaît ici. Un clic la copie pour vos amis.',
+    tip: 'Elle est aussi ajoutée automatiquement dans votre liste Multijoueur quand vous lancez Minecraft depuis Cubirium.',
     icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>'
   },
   {
-    selector: '.console-panel',
-    pad: 0,
-    title: 'Console et lancement Minecraft',
-    desc: 'Suivez les logs en direct et envoyez vos commandes depuis la barre du bas. Quand un monde démarre avec un compte Minecraft lié, une invitation apparaît au-dessus de la console pour ouvrir directement le Launcher avec vos mods prêts.',
-    tip: 'Une fois en jeu sur votre serveur, appuyez sur votre raccourci (Alt+J par défaut) pour afficher l\'overlay Joueurs en haut à gauche.',
+    selector: '#terminalOutput',
+    pad: 4,
+    title: 'Console en direct',
+    desc: 'Suivez les logs du serveur en temps réel : démarrage, connexions des joueurs et diagnostics.',
+    actionHint: 'Cliquez sur la console pour continuer',
+    interactEvent: 'click',
+    interactSelector: '#terminalOutput',
+    autoAdvanceDelay: 180,
     icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line></svg>'
   },
   {
+    selector: '#consoleBottomMorph',
+    pad: 6,
+    placement: 'top',
+    title: 'Commandes & lancement client',
+    desc: 'Saisissez vos commandes avec auto-complétion. Au démarrage d\'un monde, cette barre propose de lancer directement Minecraft avec vos mods.',
+    tip: 'En jeu sur votre serveur, utilisez votre raccourci (Alt+J par défaut) pour ouvrir l\'overlay Joueurs.',
+    actionHint: 'Cliquez sur la barre de commande pour continuer',
+    interactEvent: 'click',
+    interactSelector: '#consoleBottomMorph',
+    autoAdvanceDelay: 180,
+    icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>'
+  },
+  {
     selector: '#btnOpenAppSettings',
-    title: 'Paramètres et Connexions',
-    desc: 'Gérez vos comptes Minecraft liés, personnalisez le raccourci de l\'overlay en jeu dans l\'onglet Connexions, ajustez la RAM ou libérez de l\'espace disque.',
-    tip: '',
+    title: 'Paramètres, RAM & Connexions',
+    desc: 'Réglez la RAM serveur et client, gérez vos comptes Minecraft liés, le raccourci d\'overlay et le stockage.',
+    actionHint: 'Cliquez sur Paramètres pour terminer la visite',
+    interactEvent: 'click',
+    interactSelector: '#btnOpenAppSettings',
+    autoAdvanceDelay: 180,
     icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>'
   }
 ];
 
 let wtActive = false;
 let wtStepIndex = 0;
+let wtCleanupInteract = null;
+let wtAdvanceTimer = null;
+
+function clearWalkthroughInteract() {
+  if (wtCleanupInteract) {
+    wtCleanupInteract();
+    wtCleanupInteract = null;
+  }
+  if (wtAdvanceTimer) {
+    clearTimeout(wtAdvanceTimer);
+    wtAdvanceTimer = null;
+  }
+}
 
 function startInteractiveWalkthrough() {
   if (typeof dismissSplashLoader === 'function') {
@@ -11177,6 +11258,7 @@ function startInteractiveWalkthrough() {
   }
   const overlay = document.getElementById('cubiriumWalkthroughOverlay');
   if (!overlay) return;
+  clearWalkthroughInteract();
   wtActive = true;
   wtStepIndex = 0;
   overlay.style.display = 'block';
@@ -11195,6 +11277,9 @@ function onWalkthroughKeydown(e) {
 
 function nextWalkthroughStep() {
   if (!wtActive) return;
+  clearWalkthroughInteract();
+  const prevStep = WALKTHROUGH_STEPS[wtStepIndex];
+  if (prevStep && typeof prevStep.onLeave === 'function') prevStep.onLeave();
   if (wtStepIndex + 1 >= WALKTHROUGH_STEPS.length) {
     endInteractiveWalkthrough(true);
   } else {
@@ -11206,12 +11291,18 @@ window.nextWalkthroughStep = nextWalkthroughStep;
 
 function prevWalkthroughStep() {
   if (!wtActive || wtStepIndex <= 0) return;
+  clearWalkthroughInteract();
+  const curStep = WALKTHROUGH_STEPS[wtStepIndex];
+  if (curStep && typeof curStep.onLeave === 'function') curStep.onLeave();
   wtStepIndex -= 1;
   renderWalkthroughStep();
 }
 window.prevWalkthroughStep = prevWalkthroughStep;
 
 function endInteractiveWalkthrough(completed) {
+  clearWalkthroughInteract();
+  const curStep = WALKTHROUGH_STEPS[wtStepIndex];
+  if (curStep && typeof curStep.onLeave === 'function') curStep.onLeave();
   wtActive = false;
   const overlay = document.getElementById('cubiriumWalkthroughOverlay');
   if (overlay) overlay.style.display = 'none';
@@ -11225,14 +11316,17 @@ window.endInteractiveWalkthrough = endInteractiveWalkthrough;
 
 function renderWalkthroughStep() {
   if (!wtActive) return;
+  clearWalkthroughInteract();
   const step = WALKTHROUGH_STEPS[wtStepIndex];
+  if (step && typeof step.onEnter === 'function') {
+    step.onEnter();
+  }
   const cutout = document.getElementById('wtCutoutRect');
   const ring = document.getElementById('wtSpotlightRing');
   const coach = document.getElementById('wtCoachmark');
   if (!step || !cutout || !ring || !coach) return;
 
   const iconEl = document.getElementById('wtStepIcon');
-  const kickerEl = document.getElementById('wtStepKicker');
   const titleEl = document.getElementById('wtStepTitle');
   const descEl = document.getElementById('wtStepDesc');
   const tipEl = document.getElementById('wtStepTip');
@@ -11253,12 +11347,51 @@ function renderWalkthroughStep() {
       tipEl.style.display = 'none';
     }
   }
+
+  let hintEl = document.getElementById('wtActionHint');
+  if (!hintEl && descEl && descEl.parentNode) {
+    hintEl = document.createElement('div');
+    hintEl.id = 'wtActionHint';
+    hintEl.className = 'wt-action-hint';
+    descEl.parentNode.insertBefore(hintEl, tipEl || descEl.nextSibling);
+  }
+
+  const target = document.querySelector(step.selector)
+    || (step.fallbackSelector ? document.querySelector(step.fallbackSelector) : null)
+    || (step.secondFallbackSelector ? document.querySelector(step.secondFallbackSelector) : null);
+
+  if (hintEl) {
+    const interactTarget = step.interactSelector ? document.querySelector(step.interactSelector) : null;
+    if (step.actionHint && interactTarget) {
+      hintEl.classList.remove('is-done');
+      hintEl.textContent = step.actionHint;
+      hintEl.style.display = 'inline-flex';
+      const evName = step.interactEvent || 'click';
+      const onInteract = (e) => {
+        if (!wtActive) return;
+        const matched = e.target && e.target.closest ? e.target.closest(step.interactSelector) : null;
+        if (!matched) return;
+        if (hintEl) {
+          hintEl.classList.add('is-done');
+          hintEl.textContent = 'Parfait !';
+        }
+        clearWalkthroughInteract();
+        wtAdvanceTimer = setTimeout(() => {
+          if (wtActive) nextWalkthroughStep();
+        }, step.autoAdvanceDelay || 220);
+      };
+      document.addEventListener(evName, onInteract, true);
+      wtCleanupInteract = () => document.removeEventListener(evName, onInteract, true);
+    } else {
+      hintEl.style.display = 'none';
+    }
+  }
+
   if (counterEl) counterEl.textContent = `${wtStepIndex + 1} / ${WALKTHROUGH_STEPS.length}`;
   if (barEl) barEl.style.width = `${Math.round(((wtStepIndex + 1) / WALKTHROUGH_STEPS.length) * 100)}%`;
   if (prevBtn) prevBtn.style.display = wtStepIndex === 0 ? 'none' : 'inline-flex';
   if (nextBtn) nextBtn.textContent = wtStepIndex + 1 === WALKTHROUGH_STEPS.length ? 'Terminer' : 'Suivant';
 
-  const target = document.querySelector(step.selector);
   const vw = window.innerWidth;
   const vh = window.innerHeight;
   const titlebarEl = document.getElementById('appTitlebar');
@@ -11345,7 +11478,13 @@ function renderWalkthroughStep() {
   let cx;
   let cy;
 
-  if (step.placement === 'bottom') {
+  if (step.placement === 'top') {
+    cx = rect.left + (rect.width - cw) / 2;
+    cy = rect.top - ch - gap;
+    if (cy < minCy) {
+      cy = rect.top + rect.height + gap;
+    }
+  } else if (step.placement === 'bottom') {
     cx = rect.left + (rect.width - cw) / 2;
     cy = rect.top + rect.height + gap;
     if (cy + ch > vh - 16) {
@@ -12288,150 +12427,6 @@ function showUpdateOfferModal(updateData) {
   if (normalView) normalView.style.display = 'block';
   if (progressView) progressView.style.display = 'none';
   if (footer) footer.style.display = 'flex';
-  if (closeBtn) closeBtn.style.display = 'block';
-
-  modal.style.display = 'flex';
-}
-
-function closeUpdateOfferModal() {
-  const modal = document.getElementById('updateOfferModal');
-  if (modal) modal.style.display = 'none';
-  updateOfferPostponedThisSession = true;
-}
-
-async function startInAppUpdate() {
-  if (!pendingUpdateData) return;
-
-  const normalView = document.getElementById('updateOfferNormalView');
-  const progressView = document.getElementById('updateOfferProgressView');
-  const footer = document.getElementById('updateOfferFooter');
-  const closeBtn = document.getElementById('btnCloseUpdateOfferModal');
-  const title = document.getElementById('updateProgressTitle');
-  const sub = document.getElementById('updateProgressSubtitle');
-
-  if (normalView) normalView.style.display = 'none';
-  if (progressView) progressView.style.display = 'block';
-  if (footer) footer.style.display = 'none';
-  const spinner = progressView ? progressView.querySelector('.update-spinner') : null;
-  if (spinner) spinner.style.display = 'block';
-  const existingErrorIcon = progressView ? progressView.querySelector('.update-error-icon') : null;
-  if (existingErrorIcon) existingErrorIcon.style.display = 'none';
-
-  if (title) title.textContent = "Téléchargement de la mise à jour...";
-  if (sub) sub.textContent = `Téléchargement et application des composants v${pendingUpdateData.latestVersion}...`;
-
-  try {
-    const res = await fetch('/api/app/apply-update', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        targetVersion: pendingUpdateData.latestVersion,
-        releaseName: pendingUpdateData.releaseName,
-        releaseNotes: pendingUpdateData.releaseNotes
-      })
-    });
-
-    const data = await res.json();
-    if (!res.ok || !data.success) {
-      const err = new Error(data.error || "Erreur lors de l'application de la mise à jour.");
-      if (data.details) err.details = data.details;
-      throw err;
-    }
-
-    if (title) title.textContent = "Mise à jour installée avec succès !";
-    if (sub) sub.textContent = "Rechargement automatique de l'application...";
-
-    setTimeout(() => {
-      window.location.reload();
-    }, 2200);
-  } catch (err) {
-    if (spinner) spinner.style.display = 'none';
-
-    let errorIcon = progressView ? progressView.querySelector('.update-error-icon') : null;
-    if (!errorIcon && progressView) {
-      errorIcon = document.createElement('div');
-      errorIcon.className = 'update-error-icon';
-      errorIcon.innerHTML = `<svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>`;
-      progressView.insertBefore(errorIcon, title);
-    }
-    if (errorIcon) errorIcon.style.display = 'flex';
-
-    if (title) title.textContent = "Échec de la mise à jour";
-    if (sub) {
-      const errorMsg = err.message || "Une erreur est survenue lors de la mise à jour.";
-      const errorDetails = err.details || "";
-      sub.innerHTML = `
-        <div style="color: var(--text-muted); margin-bottom: 8px;">${escapeHtml(errorMsg)}</div>
-        ${errorDetails ? `<div class="update-error-box"><code>${escapeHtml(errorDetails)}</code></div>` : ''}
-      `;
-    }
-
-    if (footer) footer.style.display = 'flex';
-    if (closeBtn) closeBtn.style.display = 'block';
-    const acceptBtn = document.getElementById('btnAcceptUpdate');
-    if (acceptBtn) {
-      acceptBtn.textContent = "Réessayer";
-      acceptBtn.onclick = () => {
-        if (errorIcon) errorIcon.style.display = 'none';
-        if (spinner) spinner.style.display = 'block';
-        if (normalView) normalView.style.display = 'block';
-        if (progressView) progressView.style.display = 'none';
-        acceptBtn.textContent = "Mettre à jour";
-        acceptBtn.onclick = startInAppUpdate;
-      };
-    }
-  }
-}
-
-// ==========================================================================
-// Comptes Minecraft Officiels, Lancement Auto Launcher & Overlay Joueurs en Jeu
-// ==========================================================================
-let mcAccountsState = {
-  linkedAccounts: [],
-  activeAccountUuid: '',
-  detectedAccounts: [],
-  launcherInstalled: false,
-  overlayShortcut: 'Alt+J',
-  overlayEnabled: true
-};
-let mcLaunchPromptDismissedForRun = null; // worldId dismissed for current run session
-let isLaunchingMinecraftClient = false;
-
-function getMcAvatarUrl(uuid, size = 48) {
-  const clean = String(uuid || '').replace(/[^a-fA-F0-9]/g, '');
-  if (!clean) return '/assets/favicon.png';
-  return `https://mc-heads.net/avatar/${clean}/${size}`;
-}
-
-function getActiveLinkedMcAccount() {
-  const list = mcAccountsState.linkedAccounts || [];
-  if (list.length === 0) return null;
-  if (mcAccountsState.activeAccountUuid) {
-    const match = list.find(a => a.uuid === mcAccountsState.activeAccountUuid);
-    if (match) return match;
-  }
-  return list[0];
-}
-
-async function fetchMinecraftAccountsState() {
-  try {
-    const res = await fetch('/api/minecraft-accounts');
-    if (!res.ok) return mcAccountsState;
-    const data = await res.json();
-    mcAccountsState = {
-      linkedAccounts: Array.isArray(data.linkedAccounts) ? data.linkedAccounts : [],
-      activeAccountUuid: data.activeAccountUuid || '',
-      detectedAccounts: Array.isArray(data.detectedAccounts) ? data.detectedAccounts : [],
-      launcherInstalled: !!data.launcherInstalled,
-      overlayShortcut: data.overlayShortcut || 'Alt+J',
-      overlayEnabled: data.overlayEnabled !== false
-    };
-  } catch (_) { }
-  return mcAccountsState;
-}
-
-async function refreshMinecraftAccountsUI(context = 'both', notify = false) {
-  await fetchMinecraftAccountsState();
   if (context === 'welcome' || context === 'both') {
     renderWelcomeAccountStep();
   }
@@ -12917,6 +12912,28 @@ async function launchMinecraftClientForActiveWorld() {
 }
 window.launchMinecraftClientForActiveWorld = launchMinecraftClientForActiveWorld;
 
+async function launchMinecraftClientOnly(worldId) {
+  if (!worldId || isLaunchingMinecraftClient) return;
+  isLaunchingMinecraftClient = true;
+  showToast(`Préparation du client Minecraft pour « ${worldId} »...`, 'info');
+  try {
+    const res = await fetch('/api/minecraft-client/launch', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ worldId, clientOnly: true })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Impossible de lancer le client Minecraft.');
+    const modsNote = data.modsSynced > 0 ? ` (${data.modsSynced} mods prêts)` : '';
+    showToast(`Client Minecraft ouvert pour « ${data.profileName} »${modsNote}.`, 'success');
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    isLaunchingMinecraftClient = false;
+  }
+}
+window.launchMinecraftClientOnly = launchMinecraftClientOnly;
+
 // Hydrater les comptes Minecraft au démarrage de la fenêtre principale
 if (!new URLSearchParams(window.location.search).get('view')) {
   fetchMinecraftAccountsState().then(() => updateMcLaunchPromptVisibility(false));
@@ -12951,22 +12968,22 @@ async function overlayRunPlayerAction(action, playerName, btnEl) {
       let payload = null;
       if (action === 'op') {
         endpoint = '/api/players/add';
-        payload = { worldId: _overlayWorldId, listType: 'ops', player: playerName };
+        payload = { worldId: _overlayWorldId, list: 'ops', name: playerName };
       } else if (action === 'deop') {
         endpoint = '/api/players/remove';
-        payload = { worldId: _overlayWorldId, listType: 'ops', player: playerName };
+        payload = { worldId: _overlayWorldId, list: 'ops', name: playerName };
       } else if (action === 'kick') {
         endpoint = '/api/players/kick';
-        payload = { worldId: _overlayWorldId, player: playerName, reason: "Expulsé par l'hôte" };
+        payload = { worldId: _overlayWorldId, name: playerName, reason: "Expulsé par l'hôte" };
       } else if (action === 'ban') {
         endpoint = '/api/players/add';
-        payload = { worldId: _overlayWorldId, listType: 'banned-players', player: playerName };
+        payload = { worldId: _overlayWorldId, list: 'bannedPlayers', name: playerName };
       } else if (action === 'pardon') {
         endpoint = '/api/players/remove';
-        payload = { worldId: _overlayWorldId, listType: 'banned-players', player: playerName };
+        payload = { worldId: _overlayWorldId, list: 'bannedPlayers', name: playerName };
       } else if (action === 'wl-remove') {
         endpoint = '/api/players/remove';
-        payload = { worldId: _overlayWorldId, listType: 'whitelist', player: playerName };
+        payload = { worldId: _overlayWorldId, list: 'whitelist', name: playerName };
       }
       if (!endpoint || !payload) return;
 
