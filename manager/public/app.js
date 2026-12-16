@@ -9430,11 +9430,10 @@ function renderManageDimensions(worldId) {
     const pendingKey = `${worldId}::${d.id}`;
     const isPending = pendingResetDimensions.has(pendingKey);
     const isLoaded = !!d.isLoaded && !isPending;
-    const regions = Number(d.regionCount) || 0;
     const metaText = isPending
       ? 'Réinitialisation en attente...'
       : isLoaded
-        ? [d.size || '0 o', regions > 0 ? `${regions} région${regions > 1 ? 's' : ''}` : null].filter(Boolean).join(' · ')
+        ? (d.size || '0 o')
         : 'Non exploré';
 
     return `

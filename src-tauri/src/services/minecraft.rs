@@ -574,7 +574,7 @@ impl MinecraftService {
             let region_dir = modern_dir.join("region");
             let mca_count = Self::count_mca_files(&region_dir);
             let bytes = Self::dir_size_bytes(&modern_dir);
-            let is_loaded = mca_count > 0 || Self::dir_size_bytes(&region_dir) > 0;
+            let is_loaded = mca_count > 0 || bytes > 0;
             let rel = modern_dir
                 .strip_prefix(world_path)
                 .unwrap_or(&modern_dir)
@@ -606,7 +606,7 @@ impl MinecraftService {
                 };
                 let mca_count = Self::count_mca_files(&region_sub);
                 let bytes = Self::dir_size_bytes(cand);
-                let is_loaded = mca_count > 0 || bytes > 4096;
+                let is_loaded = mca_count > 0 || bytes > 0;
                 let rel = cand
                     .strip_prefix(world_path)
                     .unwrap_or(cand)
