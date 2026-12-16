@@ -402,7 +402,7 @@ pub async fn start_welcome_drag(app: AppHandle) -> Result<(), String> {
 // ==================== OVERLAY "JOUEURS" EN JEU ====================
 
 #[cfg(target_os = "macos")]
-fn configure_macos_overlay_window(win: &tauri::WebviewWindow) {
+fn configure_macos_overlay_window(win: &tauri::WebviewWindow, bring_front: bool) {
     use std::ffi::{c_char, c_void};
     extern "C" {
         fn sel_registerName(name: *const c_char) -> *mut c_void;
@@ -412,14 +412,33 @@ fn configure_macos_overlay_window(win: &tauri::WebviewWindow) {
         unsafe {
             let set_behavior_sel = sel_registerName(c"setCollectionBehavior:".as_ptr());
             let set_level_sel = sel_registerName(c"setLevel:".as_ptr());
+            let set_hides_sel = sel_registerName(c"setHidesOnDeactivate:".as_ptr());
+            let set_can_hide_sel = sel_registerName(c"setCanHide:".as_ptr());
+            let order_front_sel = sel_registerName(c"orderFrontRegardless".as_ptr());
+
             let msg_usize: extern "C" fn(*mut c_void, *mut c_void, usize) =
                 std::mem::transmute(objc_msgSend as *const ());
             let msg_isize: extern "C" fn(*mut c_void, *mut c_void, isize) =
                 std::mem::transmute(objc_msgSend as *const ());
-            // CanJoinAllSpaces (1 << 0) | Stationary (1 << 4) | FullScreenAuxiliary (1 << 8)
-            msg_usize(ns_win, set_behavior_sel, (1 << 0) | (1 << 4) | (1 << 8));
-            // NSStatusWindowLevel (25) — flotte proprement au-dessus du jeu
-            msg_isize(ns_win, set_level_sel, 25);
+            let msg_bool: extern "C" fn(*mut c_void, *mut c_void, i8) =
+                std::mem::transmute(objc_msgSend as *const ());
+            let msg_void: extern "C" fn(*mut c_void, *mut c_void) =
+                std::mem::transmute(objc_msgSend as *const ());
+
+            // CanJoinAllSpaces (1 << 0) | Stationary (1 << 4) | IgnoresCycle (1 << 6) | FullScreenAuxiliary (1 << 8)
+            // Permet d'apparaître par-dessus les Spaces plein écran natifs de macOS sans quitter le jeu.
+            msg_usize(
+                ns_win,
+                set_behavior_sel,
+                (1 << 0) | (1 << 4) | (1 << 6) | (1 << 8),
+            );
+            // NSScreenSaverWindowLevel (1000) — strictement au-dessus des jeux plein écran, du Dock et de la barre de menus.
+            msg_isize(ns_win, set_level_sel, 1000);
+            msg_bool(ns_win, set_hides_sel, 0);
+            msg_bool(ns_win, set_can_hide_sel, 0);
+            if bring_front {
+                msg_void(ns_win, order_front_sel);
+            }
         }
     }
 }
@@ -430,10 +449,17 @@ pub fn show_players_overlay_internal(app: &AppHandle) -> Result<(), String> {
 
     if let Some(existing) = app.get_webview_window("players-overlay") {
         let _ = existing.set_position(tauri::Position::Logical(tauri::LogicalPosition::new(pos_x, pos_y)));
+        let _ = existing.set_always_on_top(true);
+        let _ = existing.set_visible_on_all_workspaces(true);
         #[cfg(target_os = "macos")]
-        configure_macos_overlay_window(&existing);
-        let _ = existing.show();
-        let _ = existing.set_focus();
+        {
+            configure_macos_overlay_window(&existing, true);
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = existing.show();
+            let _ = existing.set_focus();
+        }
         let _ = existing.eval("window.refreshPlayersOverlay && window.refreshPlayersOverlay();");
         return Ok(());
     }
@@ -452,14 +478,21 @@ pub fn show_players_overlay_internal(app: &AppHandle) -> Result<(), String> {
         .decorations(false)
         .transparent(true)
         .always_on_top(true)
+        .visible_on_all_workspaces(true)
         .skip_taskbar(true)
-        .shadow(true);
+        .shadow(true)
+        .visible(false);
 
     let win = builder.build().map_err(|e| e.to_string())?;
     #[cfg(target_os = "macos")]
-    configure_macos_overlay_window(&win);
-    let _ = win.show();
-    let _ = win.set_focus();
+    {
+        configure_macos_overlay_window(&win, true);
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = win.show();
+        let _ = win.set_focus();
+    }
     Ok(())
 }
 
