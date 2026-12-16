@@ -627,14 +627,19 @@ fn upsert_launcher_profile(
     }
 
     let profile_key = sanitize_profile_key(world_id);
-    let now_iso = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+    let now = chrono::Utc::now();
+    let created_iso = now.to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+    // +15s pour garantir que le profil Cubirium reste strictement en tête du tri "ByLastPlayed"
+    // même si le Launcher réécrit un timestamp au démarrage.
+    let last_used_iso = (now + chrono::Duration::seconds(15))
+        .to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
     let profile_name = format!("Cubirium - {}", world_id);
 
     root["profiles"][&profile_key] = json!({
-        "created": now_iso,
+        "created": created_iso,
         "gameDir": instance_dir.to_string_lossy(),
         "icon": icon_uri,
-        "lastUsed": now_iso,
+        "lastUsed": last_used_iso,
         "lastVersionId": version_id,
         "name": profile_name,
         "type": "custom"
@@ -655,8 +660,8 @@ fn upsert_launcher_profile(
         version_id,
         instance_dir,
         icon_uri,
-        &now_iso,
-        &now_iso,
+        &created_iso,
+        &last_used_iso,
     );
 
     Ok(profile_name)
@@ -908,7 +913,17 @@ pub async fn prepare_and_launch_minecraft_client(
     // 2. Pré-remplir servers.dat avec l'adresse du monde hébergé
     let _ = upsert_servers_dat(&instance_dir, world_id, server_address);
 
-    // 3. Assurer la présence du loader client dans .minecraft/versions/
+    // 3. Mémoriser les profils existants avant installation du loader afin de supprimer
+    //    tout profil parasite auto-créé par l'installeur Forge/NeoForge/Fabric (ex: "forge").
+    let profiles_path = mc_dir.join("launcher_profiles.json");
+    let pre_existing_profile_keys: HashSet<String> = fs::read_to_string(&profiles_path)
+        .ok()
+        .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+        .and_then(|v| v["profiles"].as_object().cloned())
+        .map(|m| m.keys().cloned().collect())
+        .unwrap_or_default();
+
+    // Assurer la présence du loader client dans .minecraft/versions/
     let (loader_kind, loader_ver) = parse_loader_info(world_path, world_type, launcher_version);
     let version_id = ensure_client_loader_version(
         &mc_dir,
@@ -918,6 +933,21 @@ pub async fn prepare_and_launch_minecraft_client(
         java_exec,
     )
     .await?;
+
+    // Nettoyer tout profil parasite ajouté par l'installeur client (Forge/NeoForge/Fabric)
+    if let Ok(raw) = fs::read_to_string(&profiles_path) {
+        if let Ok(mut root) = serde_json::from_str::<Value>(&raw) {
+            if let Some(map) = root["profiles"].as_object_mut() {
+                let before = map.len();
+                map.retain(|k, _| pre_existing_profile_keys.contains(k));
+                if map.len() != before {
+                    if let Ok(serialized) = serde_json::to_string_pretty(&root) {
+                        let _ = fs::write(&profiles_path, serialized);
+                    }
+                }
+            }
+        }
+    }
 
     // 4. Enregistrer/mettre à jour le profil dans launcher_profiles.json (sélectionné automatiquement)
     let icon_uri = cubirium_launcher_icon_data_uri(public_dir);
