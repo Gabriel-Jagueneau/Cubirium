@@ -3428,6 +3428,26 @@
     </div>
   </div>
 
+  <!-- Fenêtre autonome de progression de désinstallation (?view=uninstall) -->
+  <div id="uninstallStandaloneRoot" class="uninstall-standalone-shell" style="display: none;">
+    <div class="uninstall-standalone-header" id="uninstallStandaloneHeader">
+      <div class="uninstall-standalone-brand">
+        <img src="/assets/logo.png" alt="Cubirium" class="uninstall-standalone-logo" draggable="false" />
+        <div class="uninstall-standalone-titles">
+          <h2 id="uninstallStandaloneTitle">Désinstallation de Cubirium</h2>
+          <p id="uninstallStandaloneDetail">Préparation de la désinstallation...</p>
+        </div>
+      </div>
+      <span class="uninstall-standalone-pct" id="uninstallStandalonePct">0%</span>
+    </div>
+
+    <div class="uninstall-standalone-progress-track">
+      <div class="uninstall-standalone-progress-fill" id="uninstallStandaloneFill" style="width: 0%;"></div>
+    </div>
+
+    <ul class="uninstall-standalone-steps" id="uninstallStandaloneSteps"></ul>
+  </div>
+
   <!-- Menu contextuel personnalisé universel -->
   <div id="worldContextMenu" class="world-context-menu" role="menu" aria-hidden="true"></div>
 

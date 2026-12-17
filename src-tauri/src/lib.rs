@@ -13,7 +13,7 @@ use std::sync::Arc;
 #[cfg(target_os = "macos")]
 use tauri::menu::{MenuBuilder, MenuItemBuilder, PredefinedMenuItem, SubmenuBuilder};
 use tauri::{Manager, WindowEvent};
-use tokio::sync::broadcast;
+use tokio::sync::{broadcast, RwLock};
 
 #[derive(Clone)]
 pub struct AppState {
@@ -23,6 +23,7 @@ pub struct AppState {
     pub sse_tx: broadcast::Sender<Value>,
     pub public_dir: PathBuf,
     pub app_handle: Option<tauri::AppHandle>,
+    pub uninstall_progress: Arc<RwLock<native_commands::UninstallProgress>>,
 }
 
 impl AppState {
@@ -48,6 +49,7 @@ impl AppState {
             sse_tx,
             public_dir,
             app_handle,
+            uninstall_progress: Arc::new(RwLock::new(native_commands::UninstallProgress::default())),
         }
     }
 }
@@ -316,6 +318,8 @@ pub fn run() {
                     } else if window.label() == "players-overlay" {
                         api.prevent_close();
                         let _ = window.hide();
+                    } else if window.label() == "uninstall" {
+                        api.prevent_close();
                     } else if window.label() == "welcome" {
                         native_commands::set_main_floating_backdrop(window.app_handle(), false);
                         if let Some(main_win) = window.app_handle().get_webview_window("main") {

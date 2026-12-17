@@ -1,15 +1,16 @@
 use crate::services::config::{self, app_support_dir, legacy_app_support_dir};
 use crate::services::minecraft_client;
 use crate::AppState;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
+use serde_json::json;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager, State, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 use tauri_plugin_opener::OpenerExt;
 
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Default, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UninstallOptions {
     #[serde(default)]
@@ -24,6 +25,61 @@ pub struct UninstallOptions {
     pub delete_settings: bool,
     #[serde(default)]
     pub delete_caches: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UninstallStepState {
+    pub id: String,
+    pub label: String,
+    pub status: String, // "pending" | "active" | "done" | "error"
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UninstallProgress {
+    pub active: bool,
+    pub percent: u8,
+    pub title: String,
+    pub detail: String,
+    pub done: bool,
+    pub error: Option<String>,
+    pub steps: Vec<UninstallStepState>,
+}
+
+impl Default for UninstallProgress {
+    fn default() -> Self {
+        Self {
+            active: false,
+            percent: 0,
+            title: "Préparation de la désinstallation...".to_string(),
+            detail: "Fermeture de Cubirium en cours".to_string(),
+            done: false,
+            error: None,
+            steps: vec![
+                UninstallStepState {
+                    id: "services".to_string(),
+                    label: "Arrêt des serveurs et du tunnel".to_string(),
+                    status: "pending".to_string(),
+                },
+                UninstallStepState {
+                    id: "data".to_string(),
+                    label: "Suppression des données sélectionnées".to_string(),
+                    status: "pending".to_string(),
+                },
+                UninstallStepState {
+                    id: "system".to_string(),
+                    label: "Nettoyage des caches, raccourcis et profils".to_string(),
+                    status: "pending".to_string(),
+                },
+                UninstallStepState {
+                    id: "app".to_string(),
+                    label: "Désinstallation système de l'application".to_string(),
+                    status: "pending".to_string(),
+                },
+            ],
+        }
+    }
 }
 
 #[tauri::command]
@@ -622,19 +678,7 @@ pub async fn terminate_app(app: AppHandle, state: State<'_, AppState>) -> Result
     Ok(())
 }
 
-#[tauri::command]
-pub async fn uninstall_app(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    options: Option<UninstallOptions>,
-) -> Result<(), String> {
-    let opts = options.unwrap_or_default();
-    let _ = state.minecraft.stop_world(true, None).await;
-    let _ = state.tunnel.stop().await;
-    let _ = tokio::task::spawn_blocking(minecraft_client::cleanup_temporary_launcher_profiles).await;
-
-    let support = app_support_dir();
-    let legacy = legacy_app_support_dir();
+pub fn clean_uninstall_data_dirs(support: &Path, legacy: &Path, opts: &UninstallOptions) {
     // Toujours supprimer les marqueurs d'accueil pour réafficher le panneau de bienvenue à la réinstallation
     let _ = fs::remove_file(support.join(".welcome-completed"));
     let _ = fs::remove_file(support.join(".welcome-v2-completed"));
@@ -646,8 +690,8 @@ pub async fn uninstall_app(
         || (opts.delete_worlds && opts.delete_backups && opts.delete_settings && opts.delete_caches);
 
     if delete_all {
-        let _ = fs::remove_dir_all(&support);
-        let _ = fs::remove_dir_all(&legacy);
+        let _ = fs::remove_dir_all(support);
+        let _ = fs::remove_dir_all(legacy);
     } else {
         if opts.delete_worlds {
             let _ = fs::remove_dir_all(support.join("games"));
@@ -672,25 +716,254 @@ pub async fn uninstall_app(
             let _ = fs::remove_dir_all(legacy.join("logs"));
         }
     }
+}
 
-    #[cfg(target_os = "macos")]
-    {
-        uninstall_macos_native(delete_all || opts.delete_caches);
+pub fn show_uninstall_window_internal(app: &AppHandle) -> Result<(), String> {
+    // Fermer/masquer toutes les autres fenêtres pour n'afficher que la fenêtre autonome de désinstallation
+    for lbl in ["main", "about", "welcome", "players-overlay"] {
+        if let Some(w) = app.get_webview_window(lbl) {
+            let _ = w.hide();
+        }
     }
 
-    #[cfg(target_os = "windows")]
-    {
-        uninstall_windows_native(delete_all || opts.delete_caches);
+    if let Some(existing) = app.get_webview_window("uninstall") {
+        let _ = existing.center();
+        let _ = existing.show();
+        let _ = existing.set_focus();
+        return Ok(());
     }
 
-    app.exit(0);
+    let url = WebviewUrl::External(
+        "http://127.0.0.1:4567/?view=uninstall"
+            .parse()
+            .map_err(|e: url::ParseError| e.to_string())?,
+    );
+
+    let win = WebviewWindowBuilder::new(app, "uninstall", url)
+        .title("Désinstallation de Cubirium")
+        .inner_size(460.0, 360.0)
+        .resizable(false)
+        .decorations(false)
+        .transparent(true)
+        .shadow(cfg!(target_os = "macos"))
+        .always_on_top(true)
+        .center()
+        .build()
+        .map_err(|e| e.to_string())?;
+
+    let _ = win.show();
+    let _ = win.set_focus();
     Ok(())
 }
 
-#[cfg(target_os = "macos")]
-fn uninstall_macos_native(clean_caches: bool) {
-    let pid = std::process::id();
+async fn emit_uninstall_progress(
+    state: &AppState,
+    percent: u8,
+    title: &str,
+    detail: &str,
+    step_statuses: [(&str, &str); 4],
+    done: bool,
+    error: Option<String>,
+) {
+    let snapshot = {
+        let mut prog = state.uninstall_progress.write().await;
+        prog.active = true;
+        prog.percent = percent;
+        prog.title = title.to_string();
+        prog.detail = detail.to_string();
+        prog.done = done;
+        prog.error = error;
+        for (id, st) in step_statuses {
+            if let Some(step) = prog.steps.iter_mut().find(|s| s.id == id) {
+                step.status = st.to_string();
+            }
+        }
+        prog.clone()
+    };
+    let _ = state.sse_tx.send(json!({
+        "type": "uninstall_progress",
+        "progress": snapshot,
+    }));
+}
 
+pub async fn start_uninstall_pipeline(state: AppState, opts: UninstallOptions) -> Result<(), String> {
+    {
+        let mut prog = state.uninstall_progress.write().await;
+        if prog.active {
+            return Ok(());
+        }
+        *prog = UninstallProgress::default();
+        prog.active = true;
+        prog.percent = 6;
+        prog.title = "Désinstallation de Cubirium".to_string();
+        prog.detail = "Fermeture de l'application principale...".to_string();
+        if let Some(s) = prog.steps.first_mut() {
+            s.status = "active".to_string();
+        }
+    }
+
+    // Masquer la fenêtre principale et ouvrir immédiatement la fenêtre autonome de désinstallation
+    if let Some(ref handle) = state.app_handle {
+        let h = handle.clone();
+        let _ = handle.run_on_main_thread(move || {
+            let _ = show_uninstall_window_internal(&h);
+        });
+    }
+
+    tokio::spawn(async move {
+        // Laisser un court instant à la fenêtre autonome pour s'afficher
+        tokio::time::sleep(std::time::Duration::from_millis(450)).await;
+
+        // Étape 1 : Arrêt des serveurs, tunnel et profils temporaires Launcher
+        emit_uninstall_progress(
+            &state,
+            18,
+            "Arrêt des services en cours...",
+            "Fermeture propre du serveur Minecraft et du tunnel réseau",
+            [
+                ("services", "active"),
+                ("data", "pending"),
+                ("system", "pending"),
+                ("app", "pending"),
+            ],
+            false,
+            None,
+        )
+        .await;
+
+        let _ = state.minecraft.stop_world(true, None).await;
+        let _ = state.tunnel.stop().await;
+        let _ = tokio::task::spawn_blocking(minecraft_client::cleanup_temporary_launcher_profiles).await;
+        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+
+        // Étape 2 : Suppression des données sélectionnées
+        emit_uninstall_progress(
+            &state,
+            44,
+            "Suppression des données...",
+            "Nettoyage des fichiers et dossiers sélectionnés",
+            [
+                ("services", "done"),
+                ("data", "active"),
+                ("system", "pending"),
+                ("app", "pending"),
+            ],
+            false,
+            None,
+        )
+        .await;
+
+        let opts_for_data = opts.clone();
+        let _ = tokio::task::spawn_blocking(move || {
+            let support = app_support_dir();
+            let legacy = legacy_app_support_dir();
+            clean_uninstall_data_dirs(&support, &legacy, &opts_for_data);
+        })
+        .await;
+        tokio::time::sleep(std::time::Duration::from_millis(280)).await;
+
+        // Étape 3 : Nettoyage des caches système et raccourcis
+        emit_uninstall_progress(
+            &state,
+            70,
+            "Nettoyage du système...",
+            "Suppression des caches, préférences et raccourcis",
+            [
+                ("services", "done"),
+                ("data", "done"),
+                ("system", "active"),
+                ("app", "pending"),
+            ],
+            false,
+            None,
+        )
+        .await;
+
+        let clean_caches = opts.delete_all
+            || opts.delete_data
+            || opts.delete_caches
+            || (opts.delete_worlds && opts.delete_backups && opts.delete_settings);
+
+        let _ = tokio::task::spawn_blocking(move || {
+            #[cfg(target_os = "macos")]
+            cleanup_macos_shortcuts_and_caches(clean_caches);
+            #[cfg(target_os = "windows")]
+            cleanup_windows_shortcuts_and_caches(clean_caches);
+        })
+        .await;
+        tokio::time::sleep(std::time::Duration::from_millis(280)).await;
+
+        // Étape 4 : Préparation et lancement de la désinstallation système du binaire
+        emit_uninstall_progress(
+            &state,
+            90,
+            "Désinstallation de l'application...",
+            "Suppression du programme via les outils système",
+            [
+                ("services", "done"),
+                ("data", "done"),
+                ("system", "done"),
+                ("app", "active"),
+            ],
+            false,
+            None,
+        )
+        .await;
+
+        tokio::time::sleep(std::time::Duration::from_millis(320)).await;
+
+        emit_uninstall_progress(
+            &state,
+            100,
+            "Cubirium a été désinstallé",
+            "Toutes les opérations sont terminées. Fermeture...",
+            [
+                ("services", "done"),
+                ("data", "done"),
+                ("system", "done"),
+                ("app", "done"),
+            ],
+            true,
+            None,
+        )
+        .await;
+
+        // Laisser l'utilisateur voir clairement la confirmation 100 % avant disparition
+        tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
+
+        // Lancer le nettoyage post-fermeture du binaire / bundle / registre système
+        #[cfg(target_os = "macos")]
+        spawn_macos_post_exit_removal();
+
+        #[cfg(target_os = "windows")]
+        spawn_windows_post_exit_uninstaller(clean_caches);
+
+        if let Some(ref handle) = state.app_handle {
+            let h = handle.clone();
+            let _ = handle.run_on_main_thread(move || {
+                if let Some(w) = h.get_webview_window("uninstall") {
+                    let _ = w.hide();
+                }
+            });
+            tokio::time::sleep(std::time::Duration::from_millis(120)).await;
+            handle.exit(0);
+        }
+    });
+
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn uninstall_app(
+    _app: AppHandle,
+    state: State<'_, AppState>,
+    options: Option<UninstallOptions>,
+) -> Result<(), String> {
+    start_uninstall_pipeline(state.inner().clone(), options.unwrap_or_default()).await
+}
+
+#[cfg(target_os = "macos")]
+fn cleanup_macos_shortcuts_and_caches(clean_caches: bool) {
     if let Some(home) = dirs::home_dir() {
         for link in [
             "Desktop/Cubirium.app",
@@ -724,6 +997,11 @@ fn uninstall_macos_native(clean_caches: bool) {
             }
         }
     }
+}
+
+#[cfg(target_os = "macos")]
+fn spawn_macos_post_exit_removal() {
+    let pid = std::process::id();
 
     // Détecter le bundle .app en cours d'exécution en plus de /Applications/Cubirium.app
     let mut bundles: Vec<String> = vec!["/Applications/Cubirium.app".to_string()];
@@ -743,7 +1021,7 @@ fn uninstall_macos_native(clean_caches: bool) {
 
     let lsregister = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister";
     let mut script = format!(
-        "for _i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do kill -0 {} 2>/dev/null || break; sleep 0.2; done\n",
+        "for _i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do kill -0 {} 2>/dev/null || break; sleep 0.2; done\n",
         pid
     );
     for bundle in &bundles {
@@ -768,7 +1046,28 @@ fn uninstall_macos_native(clean_caches: bool) {
 }
 
 #[cfg(target_os = "windows")]
-fn uninstall_windows_native(clean_caches: bool) {
+fn cleanup_windows_shortcuts_and_caches(clean_caches: bool) {
+    if let Some(desktop) = dirs::desktop_dir() {
+        for lnk in ["Cubirium.lnk", "Minecraft Server Manager.lnk"] {
+            let _ = fs::remove_file(desktop.join(lnk));
+        }
+    }
+    if let Ok(appdata) = std::env::var("APPDATA") {
+        let sm = PathBuf::from(&appdata).join(r"Microsoft\Windows\Start Menu\Programs");
+        let _ = fs::remove_dir_all(sm.join("Cubirium"));
+        let _ = fs::remove_file(sm.join("Cubirium.lnk"));
+        let _ = fs::remove_dir_all(sm.join("Minecraft Server Manager"));
+    }
+    if clean_caches {
+        if let Ok(local) = std::env::var("LOCALAPPDATA") {
+            let base = PathBuf::from(&local);
+            let _ = fs::remove_dir_all(base.join("MinecraftServerManager"));
+        }
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn spawn_windows_post_exit_uninstaller(clean_caches: bool) {
     use std::os::windows::process::CommandExt;
 
     let pid = std::process::id();
@@ -797,9 +1096,9 @@ fn uninstall_windows_native(clean_caches: bool) {
     let uninst_escaped = found_uninstaller.replace('\'', "''");
     let clean_caches_ps = if clean_caches { "$true" } else { "$false" };
 
-    // Script PowerShell détaché qui attend la fermeture propre de Cubirium,
-    // exécute le désinstalleur NSIS système officiel (/S), puis garantit
-    // l'absence de clés de registre orphelines et de raccourcis résiduels.
+    // Script PowerShell détaché : attend la fermeture de Cubirium.exe,
+    // exécute le désinstalleur NSIS officiel (/S), puis nettoie toute clé de registre
+    // Uninstall orpheline, raccourci, cache WebView2 et dossier d'installation.
     let ps_script = format!(
         r#"
 $ErrorActionPreference = 'SilentlyContinue'
@@ -837,7 +1136,6 @@ if ($uninst -and (Test-Path $uninst)) {{
   Start-Sleep -Milliseconds 500
 }}
 
-# Garantir la suppression des clés de registre Uninstall orphelines
 foreach ($rk in $matchedKeys) {{
   if (Test-Path $rk) {{ Remove-Item -Path $rk -Recurse -Force }}
 }}
@@ -890,4 +1188,61 @@ if (Test-Path $installDir) {{
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .spawn();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn selective_uninstall_preserves_unchecked_data_and_clears_welcome_markers() {
+        let base = std::env::temp_dir().join(format!("cubirium_uninstall_sel_{}", uuid::Uuid::new_v4()));
+        let support = base.join("Cubirium");
+        let legacy = base.join("MinecraftServerManager");
+        fs::create_dir_all(support.join("games/w1")).unwrap();
+        fs::create_dir_all(support.join("world-backups")).unwrap();
+        fs::create_dir_all(support.join("cache")).unwrap();
+        fs::write(support.join("app-settings.json"), "{}").unwrap();
+        fs::write(support.join(".welcome-completed"), "1").unwrap();
+        fs::write(support.join(".welcome-v2-completed"), "2").unwrap();
+        fs::create_dir_all(&legacy).unwrap();
+
+        let opts = UninstallOptions {
+            delete_worlds: true,
+            delete_backups: false,
+            delete_settings: false,
+            delete_caches: false,
+            delete_all: false,
+            delete_data: false,
+        };
+        clean_uninstall_data_dirs(&support, &legacy, &opts);
+
+        assert!(!support.join("games").exists(), "games should be deleted");
+        assert!(support.join("world-backups").exists(), "backups must be preserved");
+        assert!(support.join("app-settings.json").exists(), "settings must be preserved");
+        assert!(support.join("cache").exists(), "cache must be preserved");
+        assert!(!support.join(".welcome-completed").exists(), "welcome marker must be removed");
+        assert!(!support.join(".welcome-v2-completed").exists(), "welcome v2 marker must be removed");
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn full_uninstall_removes_support_and_legacy_dirs() {
+        let base = std::env::temp_dir().join(format!("cubirium_uninstall_all_{}", uuid::Uuid::new_v4()));
+        let support = base.join("Cubirium");
+        let legacy = base.join("MinecraftServerManager");
+        fs::create_dir_all(support.join("games/w1")).unwrap();
+        fs::create_dir_all(legacy.join("games/w0")).unwrap();
+
+        let opts = UninstallOptions {
+            delete_all: true,
+            ..Default::default()
+        };
+        clean_uninstall_data_dirs(&support, &legacy, &opts);
+
+        assert!(!support.exists());
+        assert!(!legacy.exists());
+        let _ = fs::remove_dir_all(&base);
+    }
 }

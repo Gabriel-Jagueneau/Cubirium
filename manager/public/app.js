@@ -10853,34 +10853,13 @@ async function executeUninstall() {
   };
 
   try {
-    if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.uninstallApp) {
-      showToast('Désinstallation système en cours. Fermeture...', 'info');
-      setTimeout(() => {
-        try {
-          window.webkit.messageHandlers.uninstallApp.postMessage(uninstallPayload);
-        } catch (e) { }
-      }, 350);
-      return;
-    }
-
     const res = await fetch('/api/app/uninstall', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(uninstallPayload)
     });
     const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Erreur serveur');
-
-    showToast('Application désinstallée. Fermeture...', 'info');
-
-    setTimeout(() => {
-      try {
-        if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.terminateApp) {
-          window.webkit.messageHandlers.terminateApp.postMessage('quit');
-        }
-      } catch (e) { }
-      window.close();
-    }, 600);
+    if (!res.ok || !data.success) throw new Error(data.error || 'Erreur serveur');
   } catch (e) {
     showToast('Erreur lors de la désinstallation : ' + e.message, 'error');
     if (btn) {
@@ -13327,6 +13306,89 @@ if (new URLSearchParams(window.location.search).get('view') === 'players-overlay
         const msg = JSON.parse(ev.data);
         if (msg.type === 'players' || msg.type === 'status') {
           refreshPlayersOverlay();
+        }
+      } catch (_) { }
+    };
+  } catch (_) { }
+}
+
+// ============================================================================
+// Fenêtre autonome de progression de désinstallation (?view=uninstall)
+// ============================================================================
+if (new URLSearchParams(window.location.search).get('view') === 'uninstall') {
+  document.body.classList.add('uninstall-standalone-window');
+  const root = document.getElementById('uninstallStandaloneRoot');
+  const titleEl = document.getElementById('uninstallStandaloneTitle');
+  const detailEl = document.getElementById('uninstallStandaloneDetail');
+  const pctEl = document.getElementById('uninstallStandalonePct');
+  const fillEl = document.getElementById('uninstallStandaloneFill');
+  const stepsEl = document.getElementById('uninstallStandaloneSteps');
+  const headerEl = document.getElementById('uninstallStandaloneHeader');
+
+  if (root) {
+    document.body.appendChild(root);
+    root.style.display = 'flex';
+  }
+  const splash = document.getElementById('appSplashLoader');
+  if (splash) splash.style.display = 'none';
+
+  if (headerEl) {
+    headerEl.addEventListener('mousedown', (e) => {
+      if (e.button !== 0) return;
+      fetch('/api/app/drag-window', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ label: 'uninstall' })
+      }).catch(() => { });
+    });
+  }
+
+  function renderUninstallProgress(prog) {
+    if (!prog) return;
+    if (titleEl && prog.title) titleEl.textContent = prog.title;
+    if (detailEl && prog.detail) detailEl.textContent = prog.detail;
+    const pct = Math.max(0, Math.min(100, Number(prog.percent) || 0));
+    if (pctEl) pctEl.textContent = `${pct}%`;
+    if (fillEl) fillEl.style.width = `${pct}%`;
+    if (root) root.classList.toggle('is-done', Boolean(prog.done));
+
+    if (stepsEl && Array.isArray(prog.steps)) {
+      stepsEl.innerHTML = prog.steps.map((s) => {
+        const st = s.status || 'pending';
+        let iconHtml = '<span class="uninstall-step-dot"></span>';
+        if (st === 'active') {
+          iconHtml = '<span class="uninstall-step-spinner"></span>';
+        } else if (st === 'done') {
+          iconHtml = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>';
+        }
+        const safeLabel = typeof escapeHtml === 'function' ? escapeHtml(s.label || '') : String(s.label || '');
+        return `<li class="uninstall-step-row is-${st}"><span class="uninstall-step-icon">${iconHtml}</span><span>${safeLabel}</span></li>`;
+      }).join('');
+    }
+  }
+
+  async function pollUninstallStatus() {
+    try {
+      const res = await fetch('/api/app/uninstall/status');
+      if (res.ok) {
+        const prog = await res.json();
+        renderUninstallProgress(prog);
+      }
+    } catch (_) { }
+  }
+
+  pollUninstallStatus();
+  const pollTimer = setInterval(pollUninstallStatus, 250);
+  try {
+    const unSse = new EventSource('/api/events');
+    unSse.onmessage = (ev) => {
+      try {
+        const msg = JSON.parse(ev.data);
+        if (msg.type === 'uninstall_progress' && msg.progress) {
+          renderUninstallProgress(msg.progress);
+          if (msg.progress.done) {
+            clearInterval(pollTimer);
+          }
         }
       } catch (_) { }
     };
