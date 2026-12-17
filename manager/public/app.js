@@ -10136,7 +10136,7 @@ function switchLegalTab(tab, btn) {
 window.switchLegalTab = switchLegalTab;
 
 function showCurrentUpdateNotes() {
-  const version = (typeof APP_VERSION !== 'undefined' ? APP_VERSION : '2.0.0');
+  const version = (typeof APP_VERSION !== 'undefined' ? APP_VERSION : '2.0.1');
   const summary = {
     version: version,
     releaseName: `Cubirium v${version}`,
