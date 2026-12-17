@@ -741,7 +741,7 @@ pub fn show_uninstall_window_internal(app: &AppHandle) -> Result<(), String> {
 
     let win = WebviewWindowBuilder::new(app, "uninstall", url)
         .title("Désinstallation de Cubirium")
-        .inner_size(460.0, 360.0)
+        .inner_size(480.0, 440.0)
         .resizable(false)
         .decorations(false)
         .transparent(true)

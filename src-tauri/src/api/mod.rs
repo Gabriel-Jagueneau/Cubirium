@@ -1,5 +1,5 @@
 use crate::services::config::{
-    self, app_support_dir, expand_tilde, get_real_system_downloads_dir, legacy_app_support_dir,
+    self, app_support_dir, expand_tilde, get_real_system_downloads_dir,
 };
 use crate::services::{minecraft_client, mod_filter, player_data};
 use crate::AppState;

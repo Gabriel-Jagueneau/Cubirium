@@ -3430,22 +3430,30 @@
 
   <!-- Fenêtre autonome de progression de désinstallation (?view=uninstall) -->
   <div id="uninstallStandaloneRoot" class="uninstall-standalone-shell" style="display: none;">
-    <div class="uninstall-standalone-header" id="uninstallStandaloneHeader">
-      <div class="uninstall-standalone-brand">
-        <img src="/assets/logo.png" alt="Cubirium" class="uninstall-standalone-logo" draggable="false" />
-        <div class="uninstall-standalone-titles">
-          <h2 id="uninstallStandaloneTitle">Désinstallation de Cubirium</h2>
-          <p id="uninstallStandaloneDetail">Préparation de la désinstallation...</p>
+    <div class="uninstall-hero-bg" aria-hidden="true">
+      <img src="/assets/about-hero-bg.jpg" alt="" class="uninstall-hero-bg-img" />
+      <div class="uninstall-hero-bg-overlay"></div>
+    </div>
+
+    <div class="uninstall-standalone-content">
+      <div class="uninstall-standalone-header" id="uninstallStandaloneHeader">
+        <img src="/assets/cubirium-wordmark.png" alt="Cubirium" class="uninstall-standalone-wordmark" draggable="false" />
+        <h2 id="uninstallStandaloneTitle">Désinstallation de Cubirium</h2>
+        <p id="uninstallStandaloneDetail">Préparation de la désinstallation...</p>
+      </div>
+
+      <div class="uninstall-standalone-progress-box">
+        <div class="uninstall-standalone-progress-meta">
+          <span id="uninstallStandaloneStatusLabel">Progression</span>
+          <span class="uninstall-standalone-pct" id="uninstallStandalonePct">0%</span>
+        </div>
+        <div class="uninstall-standalone-progress-track">
+          <div class="uninstall-standalone-progress-fill" id="uninstallStandaloneFill" style="width: 0%;"></div>
         </div>
       </div>
-      <span class="uninstall-standalone-pct" id="uninstallStandalonePct">0%</span>
-    </div>
 
-    <div class="uninstall-standalone-progress-track">
-      <div class="uninstall-standalone-progress-fill" id="uninstallStandaloneFill" style="width: 0%;"></div>
+      <ul class="uninstall-standalone-steps" id="uninstallStandaloneSteps"></ul>
     </div>
-
-    <ul class="uninstall-standalone-steps" id="uninstallStandaloneSteps"></ul>
   </div>
 
   <!-- Menu contextuel personnalisé universel -->

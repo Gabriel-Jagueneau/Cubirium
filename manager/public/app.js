@@ -4440,9 +4440,10 @@ function updateProgressModal(progress, msg) {
     if (progressModalSubtitle) progressModalSubtitle.textContent = 'Le serveur est configuré et prêt à être lancé.';
     if (progressModalSpinner) progressModalSpinner.style.display = 'none';
     if (progressSuccessIcon) progressSuccessIcon.style.display = 'flex';
-    setTimeout(() => {
+    setTimeout(async () => {
       closeProgressModal();
-      fetchWorlds();
+      await fetchWorlds();
+      window.dispatchEvent(new CustomEvent('cubirium:world-creation-finished'));
     }, 1600);
   }
 }
@@ -4465,6 +4466,7 @@ function closeProgressModal() {
     lastCreatedWorldIdToScroll = null;
     scrollWorldCardIntoView(targetId);
   }
+  window.dispatchEvent(new CustomEvent('cubirium:world-creation-closed'));
 }
 
 if (btnCloseProgressModal) {
@@ -11174,29 +11176,29 @@ async function confirmWelcomeDomainAndGoToAccount() {
 window.confirmWelcomeDomainAndGoToAccount = confirmWelcomeDomainAndGoToAccount;
 
 // ==========================================================================
-// Walkthrough interactif Spotlight (7 étapes claires et réellement utiles)
+// Walkthrough interactif Spotlight de A à Z (création et lancement d'un monde)
 // ==========================================================================
 const WALKTHROUGH_STEPS = [
   {
     selector: '#btnOpenCreateModal',
-    title: 'Créer ou importer un monde',
-    desc: 'Créez un serveur Vanilla, Crossplay ou Moddé, ou importez un modpack en quelques clics.',
+    title: '1. Créer votre premier monde',
+    desc: 'Commençons de A à Z : cliquez sur « + » pour créer un serveur Minecraft Vanilla, Crossplay (Java + Bedrock) ou Moddé.',
     actionHint: 'Cliquez sur le bouton « + » pour ouvrir la création',
     interactEvent: 'click',
     interactSelector: '#btnOpenCreateModal',
-    autoAdvanceDelay: 300,
+    autoAdvanceDelay: 320,
     icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>'
   },
   {
-    selector: '#createModal .modal-tabs',
+    selector: '#createModal .modal-card',
     fallbackSelector: '#btnOpenCreateModal',
-    placement: 'bottom',
-    title: 'Modes & glisser-déposer',
-    desc: 'Choisissez Vanilla, Crossplay (Java + Bedrock), Moddé ou Charger une sauvegarde existante.',
-    tip: 'Astuce : vous pouvez aussi glisser-déposer un modpack ou un .zip n\'importe où dans l\'application.',
-    actionHint: 'Cliquez sur un onglet (ex. Moddé ou Charger) pour le tester',
-    interactEvent: 'click',
-    interactSelector: '#createModal .tab-btn',
+    placement: 'right',
+    pad: 6,
+    title: '2. Configurer et créer le monde',
+    desc: 'Choisissez un mode (Vanilla pour démarrer vite, Crossplay ou Moddé), donnez-lui un nom et cliquez sur « Créer le monde ».',
+    tip: 'Astuce : vous pouvez aussi glisser-déposer un modpack ou une sauvegarde .zip n\'importe où dans Cubirium.',
+    actionHint: 'Cliquez sur « Créer le monde » (ou Suivant si vous avez déjà un monde)',
+    waitForWorldCreation: true,
     onEnter: () => {
       const m = document.getElementById('createModal');
       if (m && m.style.display === 'none' && typeof openCreateModal === 'function') {
@@ -11204,29 +11206,62 @@ const WALKTHROUGH_STEPS = [
       }
     },
     onLeave: () => {
-      if (typeof closeCreateModal === 'function') closeCreateModal();
+      if (!wtPausedForCreation && typeof closeCreateModal === 'function') closeCreateModal();
     },
     remeasureAfterMs: 260,
-    autoAdvanceDelay: 420,
     icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>'
-  },
-  {
-    selector: '#worldsList',
-    title: 'Vos mondes',
-    desc: 'Tous vos serveurs s\'affichent ici avec leur version, leur taille disque et leur temps de jeu.',
-    actionHint: 'Cliquez sur une carte monde pour ouvrir sa console',
-    interactEvent: 'click',
-    interactSelector: '#worldsList .world-card',
-    autoAdvanceDelay: 220,
-    icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path></svg>'
   },
   {
     selector: '#worldsList .world-card.selected',
     fallbackSelector: '#worldsList .world-card',
     secondFallbackSelector: '#worldsList',
-    title: 'Menu clic droit',
-    desc: 'Un clic droit sur un monde adapte ses options à son état : Lancer le serveur, Lancer le client seul, Joueurs, Paramètres ou Décompacter.',
-    actionHint: 'Faites un clic droit sur le monde pour afficher le menu',
+    title: '3. Votre carte monde',
+    desc: 'Votre serveur apparaît ici avec sa version complète, sa taille disque et son temps de jeu. Cliquez dessus pour afficher sa console.',
+    actionHint: 'Cliquez sur votre monde pour ouvrir son terminal',
+    interactEvent: 'click',
+    interactSelector: '#worldsList .world-card',
+    autoAdvanceDelay: 240,
+    icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path></svg>'
+  },
+  {
+    selector: '#worldsList .world-card.selected .btn-launch',
+    fallbackSelector: '#worldsList .world-card .btn-launch',
+    secondFallbackSelector: '#worldsList .world-card',
+    pad: 8,
+    title: '4. Lancer le serveur',
+    desc: 'Cliquez sur « Lancer » pour démarrer votre serveur local. Cubirium prépare automatiquement la bonne version de Java et ouvre votre tunnel public.',
+    tip: 'Une fois en ligne, la carte passe en vert et le bouton devient « Arrêter ».',
+    actionHint: 'Cliquez sur le bouton « Lancer » pour démarrer le monde',
+    interactEvent: 'click',
+    interactSelector: '#worldsList .world-card .btn-launch',
+    autoAdvanceDelay: 420,
+    icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>'
+  },
+  {
+    selector: '#consoleBottomMorph',
+    pad: 6,
+    placement: 'top',
+    title: '5. Terminal & lancement de Minecraft',
+    desc: 'Suivez le démarrage en direct et envoyez vos commandes avec auto-complétion. Si votre compte Minecraft est lié, cette barre propose de lancer Minecraft directement avec vos mods.',
+    tip: 'En jeu sur votre propre serveur, appuyez sur votre raccourci (Alt+J par défaut) pour ouvrir l\'overlay Joueurs sans quitter Minecraft.',
+    icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line></svg>'
+  },
+  {
+    selector: '.console-hud-top .hud-right',
+    anchor: 'console-top-right',
+    placement: 'bottom',
+    title: '6. Partager votre adresse publique',
+    desc: 'Dès que le serveur est en ligne, votre adresse .cubirium.fr s\'affiche ici. Un clic la copie pour l\'envoyer à vos amis.',
+    tip: 'Elle est aussi ajoutée automatiquement dans votre liste Multijoueur quand vous lancez Minecraft depuis Cubirium.',
+    icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>'
+  },
+  {
+    selector: '#worldsList .world-card.selected',
+    fallbackSelector: '#worldsList .world-card',
+    secondFallbackSelector: '#worldsList',
+    title: '7. Actions rapides par clic droit',
+    desc: 'Faites un clic droit sur un monde pour gérer les Joueurs, lancer le client Minecraft seul, ouvrir les Paramètres du monde, compacter la sauvegarde ou réinitialiser une dimension.',
+    actionHint: 'Faites un clic droit sur le monde pour voir ses options',
     interactEvent: 'contextmenu',
     interactSelector: '#worldsList .world-card',
     stayAfterInteract: true,
@@ -11236,27 +11271,9 @@ const WALKTHROUGH_STEPS = [
     icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="1"></circle><circle cx="12" cy="5" r="1"></circle><circle cx="12" cy="19" r="1"></circle></svg>'
   },
   {
-    selector: '.console-hud-top .hud-right',
-    anchor: 'console-top-right',
-    placement: 'bottom',
-    title: 'Adresse publique',
-    desc: 'Dès qu\'un serveur tourne, votre adresse .cubirium.fr apparaît ici. Un clic la copie pour l\'envoyer à vos amis.',
-    tip: 'Elle est aussi pré-enregistrée dans votre liste Multijoueur quand vous lancez Minecraft depuis Cubirium.',
-    icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>'
-  },
-  {
-    selector: '#consoleBottomMorph',
-    pad: 6,
-    placement: 'top',
-    title: 'Commandes & lancement client',
-    desc: 'Envoyez vos commandes avec auto-complétion. Au lancement d\'un monde, cette barre propose de lancer Minecraft directement avec vos mods.',
-    tip: 'En jeu sur votre serveur, appuyez sur votre raccourci (Alt+J par défaut) pour ouvrir l\'overlay Joueurs.',
-    icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line></svg>'
-  },
-  {
     selector: '#btnOpenAppSettings',
-    title: 'Paramètres, RAM & Connexions',
-    desc: 'Réglez la RAM serveur et client, liez votre compte Minecraft, modifiez le raccourci d\'overlay ou libérez du stockage.',
+    title: '8. Paramètres, RAM & Connexions',
+    desc: 'Réglez indépendamment la RAM serveur et client, liez votre compte Minecraft officiel, personnalisez le raccourci d\'overlay ou libérez de l\'espace disque.',
     actionHint: 'Cliquez sur Paramètres pour explorer, ou sur Terminer',
     interactEvent: 'click',
     interactSelector: '#btnOpenAppSettings',
@@ -11269,6 +11286,7 @@ let wtActive = false;
 let wtStepIndex = 0;
 let wtCleanupInteract = null;
 let wtAdvanceTimer = null;
+let wtPausedForCreation = false;
 
 function clearWalkthroughInteract() {
   if (wtCleanupInteract) {
@@ -11298,7 +11316,12 @@ function startInteractiveWalkthrough() {
 window.startInteractiveWalkthrough = startInteractiveWalkthrough;
 
 function onWalkthroughKeydown(e) {
-  if (!wtActive) return;
+  if (!wtActive || wtPausedForCreation) return;
+  const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+  if (tag === 'input' || tag === 'textarea' || tag === 'select') {
+    if (e.key === 'Escape') endInteractiveWalkthrough(false);
+    return;
+  }
   if (e.key === 'Escape') endInteractiveWalkthrough(false);
   else if (e.key === 'ArrowRight' || e.key === 'Enter') nextWalkthroughStep();
   else if (e.key === 'ArrowLeft') prevWalkthroughStep();
@@ -11390,33 +11413,72 @@ function renderWalkthroughStep() {
     || (step.secondFallbackSelector ? document.querySelector(step.secondFallbackSelector) : null);
 
   if (hintEl) {
-    const interactTarget = step.interactSelector ? document.querySelector(step.interactSelector) : null;
-    if (step.actionHint && interactTarget) {
+    if (step.waitForWorldCreation) {
       hintEl.classList.remove('is-done');
-      hintEl.textContent = step.actionHint;
+      hintEl.textContent = step.actionHint || 'Créez un monde pour passer à l\'étape suivante';
       hintEl.style.display = 'inline-flex';
-      const evName = step.interactEvent || 'click';
-      const onInteract = (e) => {
+      const onSubmitCreate = (e) => {
         if (!wtActive) return;
-        const matched = e.target && e.target.closest ? e.target.closest(step.interactSelector) : null;
-        if (!matched) return;
-        if (hintEl) {
-          hintEl.classList.add('is-done');
-          hintEl.textContent = step.stayAfterInteract
-            ? 'Menu ouvert ! Cliquez sur Suivant quand vous êtes prêt.'
-            : 'Parfait !';
-        }
-        clearWalkthroughInteract();
-        if (!step.stayAfterInteract) {
-          wtAdvanceTimer = setTimeout(() => {
-            if (wtActive) nextWalkthroughStep();
-          }, step.autoAdvanceDelay || 220);
-        }
+        const form = e.target && e.target.closest ? e.target.closest('#createModal form') : null;
+        if (!form) return;
+        wtPausedForCreation = true;
+        const ov = document.getElementById('cubiriumWalkthroughOverlay');
+        if (ov) ov.style.display = 'none';
       };
-      document.addEventListener(evName, onInteract, true);
-      wtCleanupInteract = () => document.removeEventListener(evName, onInteract, true);
+      const onCreationFinished = () => {
+        if (!wtActive || !wtPausedForCreation) return;
+        wtPausedForCreation = false;
+        const ov = document.getElementById('cubiriumWalkthroughOverlay');
+        if (ov) ov.style.display = 'block';
+        nextWalkthroughStep();
+      };
+      const onCreationClosed = () => {
+        if (!wtActive || !wtPausedForCreation) return;
+        setTimeout(() => {
+          if (!wtActive || !wtPausedForCreation) return;
+          wtPausedForCreation = false;
+          const ov = document.getElementById('cubiriumWalkthroughOverlay');
+          if (ov) ov.style.display = 'block';
+          renderWalkthroughStep();
+        }, 250);
+      };
+      document.addEventListener('submit', onSubmitCreate, true);
+      window.addEventListener('cubirium:world-creation-finished', onCreationFinished);
+      window.addEventListener('cubirium:world-creation-closed', onCreationClosed);
+      wtCleanupInteract = () => {
+        document.removeEventListener('submit', onSubmitCreate, true);
+        window.removeEventListener('cubirium:world-creation-finished', onCreationFinished);
+        window.removeEventListener('cubirium:world-creation-closed', onCreationClosed);
+      };
     } else {
-      hintEl.style.display = 'none';
+      const interactTarget = step.interactSelector ? document.querySelector(step.interactSelector) : null;
+      if (step.actionHint && interactTarget) {
+        hintEl.classList.remove('is-done');
+        hintEl.textContent = step.actionHint;
+        hintEl.style.display = 'inline-flex';
+        const evName = step.interactEvent || 'click';
+        const onInteract = (e) => {
+          if (!wtActive) return;
+          const matched = e.target && e.target.closest ? e.target.closest(step.interactSelector) : null;
+          if (!matched) return;
+          if (hintEl) {
+            hintEl.classList.add('is-done');
+            hintEl.textContent = step.stayAfterInteract
+              ? 'Menu ouvert ! Cliquez sur Suivant quand vous êtes prêt.'
+              : 'Parfait !';
+          }
+          clearWalkthroughInteract();
+          if (!step.stayAfterInteract) {
+            wtAdvanceTimer = setTimeout(() => {
+              if (wtActive) nextWalkthroughStep();
+            }, step.autoAdvanceDelay || 220);
+          }
+        };
+        document.addEventListener(evName, onInteract, true);
+        wtCleanupInteract = () => document.removeEventListener(evName, onInteract, true);
+      } else {
+        hintEl.style.display = 'none';
+      }
     }
   }
 
@@ -13350,6 +13412,8 @@ if (new URLSearchParams(window.location.search).get('view') === 'uninstall') {
     const pct = Math.max(0, Math.min(100, Number(prog.percent) || 0));
     if (pctEl) pctEl.textContent = `${pct}%`;
     if (fillEl) fillEl.style.width = `${pct}%`;
+    const statusLbl = document.getElementById('uninstallStandaloneStatusLabel');
+    if (statusLbl) statusLbl.textContent = prog.done ? 'Terminé' : 'Progression';
     if (root) root.classList.toggle('is-done', Boolean(prog.done));
 
     if (stepsEl && Array.isArray(prog.steps)) {

@@ -158,18 +158,22 @@ pub fn run() {
                         let h = welcome_handle.clone();
                         tauri::async_runtime::spawn(async move {
                             tokio::time::sleep(std::time::Duration::from_millis(120)).await;
-                            if api::is_welcome_needed() {
-                                if let Err(e) = native_commands::show_welcome_window_internal(&h) {
-                                    eprintln!("[Cubirium] Erreur ouverture fenêtre welcome: {}", e);
-                                    if let Some(m) = h.get_webview_window("main") {
-                                        let _ = m.show();
-                                        let _ = m.set_focus();
+                            let need_welcome = api::is_welcome_needed();
+                            let h_ui = h.clone();
+                            let _ = h.run_on_main_thread(move || {
+                                if need_welcome {
+                                    if let Err(e) = native_commands::show_welcome_window_internal(&h_ui) {
+                                        eprintln!("[Cubirium] Erreur ouverture fenêtre welcome: {}", e);
+                                        if let Some(m) = h_ui.get_webview_window("main") {
+                                            let _ = m.show();
+                                            let _ = m.set_focus();
+                                        }
                                     }
+                                } else if let Some(m) = h_ui.get_webview_window("main") {
+                                    let _ = m.show();
+                                    let _ = m.set_focus();
                                 }
-                            } else if let Some(m) = h.get_webview_window("main") {
-                                let _ = m.show();
-                                let _ = m.set_focus();
-                            }
+                            });
                         });
                         let _ = axum::serve(listener, router).await;
                     }
