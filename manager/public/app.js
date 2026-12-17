@@ -11184,7 +11184,7 @@ function ensureWalkthroughCreateModalOpen(ensureVanillaTab = false) {
     openCreateModal();
   }
   if (ensureVanillaTab) {
-    const vanillaBtn = document.querySelector('#createModal .tab-btn[data-tab="vanilla"]');
+    const vanillaBtn = document.querySelector('#createModal .tab-btn[data-tab="tab-vanilla"]');
     const vanillaPane = document.getElementById('tab-vanilla');
     if (vanillaBtn && vanillaPane && !vanillaPane.classList.contains('active')) {
       vanillaBtn.click();
@@ -11214,15 +11214,19 @@ const WALKTHROUGH_STEPS = [
     icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>'
   },
   {
-    selector: '#createModal .modal-tabs',
-    fallbackSelector: '#createModal .modal-card',
+    selector: '#createModal .tab-btn[data-tab="tab-vanilla"]',
+    fallbackSelector: '#createModal .modal-tabs',
     avoidSelector: '#createModal .modal-card',
     inCreateModal: true,
-    placement: 'right',
+    placement: 'bottom',
     pad: 6,
-    title: 'Modes de serveur',
-    desc: 'Choisissez Vanilla (classique Mojang), Crossplay (Java + Bedrock), Moddé (Forge, NeoForge, Fabric) ou Charger une sauvegarde existante.',
-    tip: 'Astuce : vous pouvez aussi glisser-déposer un modpack ou un .zip n\'importe où dans Cubirium.',
+    title: 'Commencer en Vanilla',
+    desc: 'Pour démarrer simplement, sélectionnez le mode « Vanilla » (serveur Minecraft officiel Mojang).',
+    tip: 'Vous pourrez aussi créer plus tard des mondes Crossplay, Moddé ou importer une sauvegarde.',
+    actionHint: 'Cliquez sur « Vanilla » (ou sur Suivant)',
+    interactEvent: 'click',
+    interactSelector: '#createModal .tab-btn[data-tab="tab-vanilla"]',
+    autoAdvanceDelay: 220,
     onEnter: () => ensureWalkthroughCreateModalOpen(true),
     remeasureAfterMs: 260,
     icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>'
@@ -11232,7 +11236,7 @@ const WALKTHROUGH_STEPS = [
     fallbackSelector: '#createModal .modal-card',
     avoidSelector: '#createModal .modal-card',
     inCreateModal: true,
-    placement: 'right',
+    placement: 'bottom',
     pad: 8,
     title: 'Nom du monde',
     desc: 'Donnez un nom à votre serveur (ex. survie-amis). Si vous laissez ce champ vide, Cubirium propose automatiquement un nom libre.',
@@ -11252,7 +11256,7 @@ const WALKTHROUGH_STEPS = [
     fallbackSelector: '#createModal .modal-card',
     avoidSelector: '#createModal .modal-card',
     inCreateModal: true,
-    placement: 'right',
+    placement: 'top',
     pad: 8,
     title: 'Version de Minecraft',
     desc: 'Sélectionnez la version Minecraft de votre serveur (de la 1.2.5 à la dernière sortie). Cubirium télécharge le serveur officiel Mojang et prépare automatiquement la bonne version de Java.',
@@ -11265,7 +11269,7 @@ const WALKTHROUGH_STEPS = [
     fallbackSelector: '#createModal .modal-card',
     avoidSelector: '#createModal .modal-card',
     inCreateModal: true,
-    placement: 'right',
+    placement: 'top',
     pad: 8,
     title: 'Mode cracké',
     desc: 'Désactivé par défaut pour sécuriser votre serveur (comptes officiels Mojang/Microsoft uniquement). Cochez cette case seulement si des amis jouent avec une version non officielle.',
@@ -11278,7 +11282,7 @@ const WALKTHROUGH_STEPS = [
     fallbackSelector: '#createModal .modal-card',
     avoidSelector: '#createModal .modal-card',
     inCreateModal: true,
-    placement: 'right',
+    placement: 'top',
     pad: 8,
     title: 'Créer le monde',
     desc: 'Tout est prêt ! Cliquez sur « Créer le monde » pour lancer le téléchargement et la préparation automatique du serveur.',
@@ -11665,7 +11669,7 @@ function renderWalkthroughStep() {
   ring.style.width = `${rect.width}px`;
   ring.style.height = `${rect.height}px`;
 
-  // Positionnement intelligent du coachmark sans jamais masquer la cible ni le modal actif
+  // Positionnement intelligent du coachmark : zéro chevauchement garanti avec la cible mise en lumière
   const cw = coach.offsetWidth || 350;
   const ch = coach.offsetHeight || 210;
   const gap = 18;
@@ -11683,70 +11687,96 @@ function renderWalkthroughStep() {
     }
   }
 
-  const fits = (x, y) => (
+  const overlapsBox = (x, y, box, padBox = 6) => !(
+    x + cw <= box.left - padBox ||
+    x >= box.left + box.width + padBox ||
+    y + ch <= box.top - padBox ||
+    y >= box.top + box.height + padBox
+  );
+
+  const clampPos = (x, y) => ({
+    x: Math.max(margin, Math.min(vw - cw - margin, x)),
+    y: Math.max(minCy, Math.min(vh - ch - margin, y))
+  });
+
+  const fitsCleanly = (x, y, box) => (
     x >= margin &&
     x + cw <= vw - margin &&
     y >= minCy &&
-    y + ch <= vh - margin
+    y + ch <= vh - margin &&
+    !overlapsBox(x, y, box, 6) &&
+    !overlapsBox(x, y, rect, 6)
   );
 
-  const candidateFor = (side) => {
+  const candidateFor = (side, box) => {
     const targetCenterX = rect.left + rect.width / 2;
     const targetCenterY = rect.top + rect.height / 2;
     if (side === 'right') {
       return {
-        x: avoidRect.left + avoidRect.width + gap,
+        x: box.left + box.width + gap,
         y: Math.max(minCy, Math.min(vh - ch - margin, targetCenterY - ch / 2))
       };
     }
     if (side === 'left') {
       return {
-        x: avoidRect.left - gap - cw,
+        x: box.left - gap - cw,
         y: Math.max(minCy, Math.min(vh - ch - margin, targetCenterY - ch / 2))
       };
     }
     if (side === 'top') {
       return {
         x: Math.max(margin, Math.min(vw - cw - margin, targetCenterX - cw / 2)),
-        y: avoidRect.top - gap - ch
+        y: box.top - gap - ch
       };
     }
-    // bottom
     return {
       x: Math.max(margin, Math.min(vw - cw - margin, targetCenterX - cw / 2)),
-      y: avoidRect.top + avoidRect.height + gap
+      y: box.top + box.height + gap
     };
   };
 
-  const baseOrder = ['right', 'left', 'bottom', 'top'];
+  const baseOrder = ['right', 'left', 'top', 'bottom'];
   const order = step.placement
     ? [step.placement, ...baseOrder.filter((s) => s !== step.placement)]
     : baseOrder;
 
   let chosen = null;
-  for (const side of order) {
-    const cand = candidateFor(side);
-    if (fits(cand.x, cand.y)) {
+
+  // 1) D'abord essayer à l'extérieur du conteneur avoidRect (ex. à côté du modal entier si l'écran est assez large)
+  for (const side of ['right', 'left']) {
+    const cand = candidateFor(side, avoidRect);
+    if (fitsCleanly(cand.x, cand.y, avoidRect)) {
       chosen = cand;
       break;
     }
   }
 
+  // 2) Sinon placer directement autour de l'élément mis en lumière `rect` en garantissant zéro chevauchement avec `rect`
   if (!chosen) {
-    // Repli : côté avec le plus d'espace libre autour de avoidRect
-    const spaces = [
-      { side: 'right', space: vw - (avoidRect.left + avoidRect.width) },
-      { side: 'left', space: avoidRect.left },
-      { side: 'bottom', space: vh - (avoidRect.top + avoidRect.height) },
-      { side: 'top', space: avoidRect.top - minCy }
-    ].sort((a, b) => b.space - a.space);
-    chosen = candidateFor(spaces[0].side);
+    for (const side of order) {
+      const cand = candidateFor(side, rect);
+      const clamped = clampPos(cand.x, cand.y);
+      if (!overlapsBox(clamped.x, clamped.y, rect, 6)) {
+        chosen = clamped;
+        break;
+      }
+    }
   }
 
-  const cx = Math.max(margin, Math.min(vw - cw - margin, chosen.x));
-  const cy = Math.max(minCy, Math.min(vh - ch - margin, chosen.y));
-  coach.style.left = `${Math.round(cx)}px`;
-  coach.style.top = `${Math.round(cy)}px`;
+  // 3) Repli ultime : côté avec le plus d'espace autour de rect
+  if (!chosen) {
+    const spaces = [
+      { side: 'top', space: rect.top - minCy },
+      { side: 'bottom', space: vh - (rect.top + rect.height) },
+      { side: 'left', space: rect.left },
+      { side: 'right', space: vw - (rect.left + rect.width) }
+    ].sort((a, b) => b.space - a.space);
+    chosen = clampPos(...Object.values(candidateFor(spaces[0].side, rect)));
+  }
+
+  const finalPos = clampPos(chosen.x, chosen.y);
+  coach.style.left = `${Math.round(finalPos.x)}px`;
+  coach.style.top = `${Math.round(finalPos.y)}px`;
 }
 
 function renderBenchmarkCards(prefix, data) {
