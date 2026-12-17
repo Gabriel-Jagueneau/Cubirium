@@ -11176,46 +11176,124 @@ async function confirmWelcomeDomainAndGoToAccount() {
 window.confirmWelcomeDomainAndGoToAccount = confirmWelcomeDomainAndGoToAccount;
 
 // ==========================================================================
-// Walkthrough interactif Spotlight de A à Z (création et lancement d'un monde)
+// Walkthrough interactif Spotlight de A à Z (création étape par étape & lancement)
 // ==========================================================================
+function ensureWalkthroughCreateModalOpen(ensureVanillaTab = false) {
+  const m = document.getElementById('createModal');
+  if (m && m.style.display === 'none' && typeof openCreateModal === 'function') {
+    openCreateModal();
+  }
+  if (ensureVanillaTab) {
+    const vanillaBtn = document.querySelector('#createModal .tab-btn[data-tab="vanilla"]');
+    const vanillaPane = document.getElementById('tab-vanilla');
+    if (vanillaBtn && vanillaPane && !vanillaPane.classList.contains('active')) {
+      vanillaBtn.click();
+    }
+  }
+}
+
+function closeCreateModalIfLeavingModalSteps(nextIdx) {
+  const nextStep = WALKTHROUGH_STEPS[nextIdx];
+  if (!nextStep || !nextStep.inCreateModal) {
+    if (!wtPausedForCreation && typeof closeCreateModal === 'function') {
+      closeCreateModal();
+    }
+  }
+}
+
 const WALKTHROUGH_STEPS = [
   {
     selector: '#btnOpenCreateModal',
-    title: '1. Créer votre premier monde',
-    desc: 'Commençons de A à Z : cliquez sur « + » pour créer un serveur Minecraft Vanilla, Crossplay (Java + Bedrock) ou Moddé.',
+    placement: 'right',
+    title: 'Créer votre premier monde',
+    desc: 'Commençons de A à Z : cliquez sur « + » pour ouvrir l\'assistant de création de serveur Minecraft.',
     actionHint: 'Cliquez sur le bouton « + » pour ouvrir la création',
     interactEvent: 'click',
     interactSelector: '#btnOpenCreateModal',
-    autoAdvanceDelay: 320,
+    autoAdvanceDelay: 300,
     icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>'
   },
   {
-    selector: '#createModal .modal-card',
-    fallbackSelector: '#btnOpenCreateModal',
+    selector: '#createModal .modal-tabs',
+    fallbackSelector: '#createModal .modal-card',
+    avoidSelector: '#createModal .modal-card',
+    inCreateModal: true,
     placement: 'right',
     pad: 6,
-    title: '2. Configurer et créer le monde',
-    desc: 'Choisissez un mode (Vanilla pour démarrer vite, Crossplay ou Moddé), donnez-lui un nom et cliquez sur « Créer le monde ».',
-    tip: 'Astuce : vous pouvez aussi glisser-déposer un modpack ou une sauvegarde .zip n\'importe où dans Cubirium.',
-    actionHint: 'Cliquez sur « Créer le monde » (ou Suivant si vous avez déjà un monde)',
-    waitForWorldCreation: true,
-    onEnter: () => {
-      const m = document.getElementById('createModal');
-      if (m && m.style.display === 'none' && typeof openCreateModal === 'function') {
-        openCreateModal();
-      }
-    },
-    onLeave: () => {
-      if (!wtPausedForCreation && typeof closeCreateModal === 'function') closeCreateModal();
-    },
+    title: 'Modes de serveur',
+    desc: 'Choisissez Vanilla (classique Mojang), Crossplay (Java + Bedrock), Moddé (Forge, NeoForge, Fabric) ou Charger une sauvegarde existante.',
+    tip: 'Astuce : vous pouvez aussi glisser-déposer un modpack ou un .zip n\'importe où dans Cubirium.',
+    onEnter: () => ensureWalkthroughCreateModalOpen(true),
     remeasureAfterMs: 260,
     icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>'
+  },
+  {
+    selector: '#vanillaName',
+    fallbackSelector: '#createModal .modal-card',
+    avoidSelector: '#createModal .modal-card',
+    inCreateModal: true,
+    placement: 'right',
+    pad: 8,
+    title: 'Nom du monde',
+    desc: 'Donnez un nom à votre serveur (ex. survie-amis). Si vous laissez ce champ vide, Cubirium propose automatiquement un nom libre.',
+    tip: 'Vous pourrez toujours renommer votre monde plus tard depuis ses paramètres.',
+    onEnter: () => {
+      ensureWalkthroughCreateModalOpen(true);
+      setTimeout(() => {
+        const inp = document.getElementById('vanillaName');
+        if (inp) inp.focus();
+      }, 120);
+    },
+    remeasureAfterMs: 180,
+    icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>'
+  },
+  {
+    selector: '#vanillaVersion',
+    fallbackSelector: '#createModal .modal-card',
+    avoidSelector: '#createModal .modal-card',
+    inCreateModal: true,
+    placement: 'right',
+    pad: 8,
+    title: 'Version de Minecraft',
+    desc: 'Sélectionnez la version Minecraft de votre serveur (de la 1.2.5 à la dernière sortie). Cubirium télécharge le serveur officiel Mojang et prépare automatiquement la bonne version de Java.',
+    onEnter: () => ensureWalkthroughCreateModalOpen(true),
+    remeasureAfterMs: 120,
+    icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 2 7 12 12 22 7 12 2"></polygon><polyline points="2 17 12 22 22 17"></polyline><polyline points="2 12 12 17 22 12"></polyline></svg>'
+  },
+  {
+    selector: '#tab-vanilla .form-group-checkbox',
+    fallbackSelector: '#createModal .modal-card',
+    avoidSelector: '#createModal .modal-card',
+    inCreateModal: true,
+    placement: 'right',
+    pad: 8,
+    title: 'Mode cracké',
+    desc: 'Désactivé par défaut pour sécuriser votre serveur (comptes officiels Mojang/Microsoft uniquement). Cochez cette case seulement si des amis jouent avec une version non officielle.',
+    onEnter: () => ensureWalkthroughCreateModalOpen(true),
+    remeasureAfterMs: 120,
+    icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>'
+  },
+  {
+    selector: '#btnSubmitVanilla',
+    fallbackSelector: '#createModal .modal-card',
+    avoidSelector: '#createModal .modal-card',
+    inCreateModal: true,
+    placement: 'right',
+    pad: 8,
+    title: 'Créer le monde',
+    desc: 'Tout est prêt ! Cliquez sur « Créer le monde » pour lancer le téléchargement et la préparation automatique du serveur.',
+    actionHint: 'Cliquez sur « Créer le monde » (ou Suivant si vous avez déjà un monde)',
+    waitForWorldCreation: true,
+    onEnter: () => ensureWalkthroughCreateModalOpen(true),
+    remeasureAfterMs: 120,
+    icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="20 6 9 17 4 12"></polyline></svg>'
   },
   {
     selector: '#worldsList .world-card.selected',
     fallbackSelector: '#worldsList .world-card',
     secondFallbackSelector: '#worldsList',
-    title: '3. Votre carte monde',
+    placement: 'right',
+    title: 'Votre carte monde',
     desc: 'Votre serveur apparaît ici avec sa version complète, sa taille disque et son temps de jeu. Cliquez dessus pour afficher sa console.',
     actionHint: 'Cliquez sur votre monde pour ouvrir son terminal',
     interactEvent: 'click',
@@ -11227,9 +11305,11 @@ const WALKTHROUGH_STEPS = [
     selector: '#worldsList .world-card.selected .btn-launch',
     fallbackSelector: '#worldsList .world-card .btn-launch',
     secondFallbackSelector: '#worldsList .world-card',
+    avoidSelector: '#worldsList .world-card.selected',
+    placement: 'right',
     pad: 8,
-    title: '4. Lancer le serveur',
-    desc: 'Cliquez sur « Lancer » pour démarrer votre serveur local. Cubirium prépare automatiquement la bonne version de Java et ouvre votre tunnel public.',
+    title: 'Lancer le serveur',
+    desc: 'Cliquez sur « Lancer » pour démarrer votre serveur local. Cubirium lance Java avec la bonne configuration et ouvre automatiquement votre tunnel public.',
     tip: 'Une fois en ligne, la carte passe en vert et le bouton devient « Arrêter ».',
     actionHint: 'Cliquez sur le bouton « Lancer » pour démarrer le monde',
     interactEvent: 'click',
@@ -11241,7 +11321,7 @@ const WALKTHROUGH_STEPS = [
     selector: '#consoleBottomMorph',
     pad: 6,
     placement: 'top',
-    title: '5. Terminal & lancement de Minecraft',
+    title: 'Terminal & lancement de Minecraft',
     desc: 'Suivez le démarrage en direct et envoyez vos commandes avec auto-complétion. Si votre compte Minecraft est lié, cette barre propose de lancer Minecraft directement avec vos mods.',
     tip: 'En jeu sur votre propre serveur, appuyez sur votre raccourci (Alt+J par défaut) pour ouvrir l\'overlay Joueurs sans quitter Minecraft.',
     icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line></svg>'
@@ -11250,7 +11330,7 @@ const WALKTHROUGH_STEPS = [
     selector: '.console-hud-top .hud-right',
     anchor: 'console-top-right',
     placement: 'bottom',
-    title: '6. Partager votre adresse publique',
+    title: 'Partager votre adresse publique',
     desc: 'Dès que le serveur est en ligne, votre adresse .cubirium.fr s\'affiche ici. Un clic la copie pour l\'envoyer à vos amis.',
     tip: 'Elle est aussi ajoutée automatiquement dans votre liste Multijoueur quand vous lancez Minecraft depuis Cubirium.',
     icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>'
@@ -11259,7 +11339,8 @@ const WALKTHROUGH_STEPS = [
     selector: '#worldsList .world-card.selected',
     fallbackSelector: '#worldsList .world-card',
     secondFallbackSelector: '#worldsList',
-    title: '7. Actions rapides par clic droit',
+    placement: 'right',
+    title: 'Actions rapides par clic droit',
     desc: 'Faites un clic droit sur un monde pour gérer les Joueurs, lancer le client Minecraft seul, ouvrir les Paramètres du monde, compacter la sauvegarde ou réinitialiser une dimension.',
     actionHint: 'Faites un clic droit sur le monde pour voir ses options',
     interactEvent: 'contextmenu',
@@ -11272,7 +11353,8 @@ const WALKTHROUGH_STEPS = [
   },
   {
     selector: '#btnOpenAppSettings',
-    title: '8. Paramètres, RAM & Connexions',
+    placement: 'right',
+    title: 'Paramètres, RAM & Connexions',
     desc: 'Réglez indépendamment la RAM serveur et client, liez votre compte Minecraft officiel, personnalisez le raccourci d\'overlay ou libérez de l\'espace disque.',
     actionHint: 'Cliquez sur Paramètres pour explorer, ou sur Terminer',
     interactEvent: 'click',
@@ -11331,11 +11413,13 @@ function nextWalkthroughStep() {
   if (!wtActive) return;
   clearWalkthroughInteract();
   const prevStep = WALKTHROUGH_STEPS[wtStepIndex];
+  const nextIdx = wtStepIndex + 1;
   if (prevStep && typeof prevStep.onLeave === 'function') prevStep.onLeave();
-  if (wtStepIndex + 1 >= WALKTHROUGH_STEPS.length) {
+  if (prevStep && prevStep.inCreateModal) closeCreateModalIfLeavingModalSteps(nextIdx);
+  if (nextIdx >= WALKTHROUGH_STEPS.length) {
     endInteractiveWalkthrough(true);
   } else {
-    wtStepIndex += 1;
+    wtStepIndex = nextIdx;
     renderWalkthroughStep();
   }
 }
@@ -11345,8 +11429,10 @@ function prevWalkthroughStep() {
   if (!wtActive || wtStepIndex <= 0) return;
   clearWalkthroughInteract();
   const curStep = WALKTHROUGH_STEPS[wtStepIndex];
+  const prevIdx = wtStepIndex - 1;
   if (curStep && typeof curStep.onLeave === 'function') curStep.onLeave();
-  wtStepIndex -= 1;
+  if (curStep && curStep.inCreateModal) closeCreateModalIfLeavingModalSteps(prevIdx);
+  wtStepIndex = prevIdx;
   renderWalkthroughStep();
 }
 window.prevWalkthroughStep = prevWalkthroughStep;
@@ -11355,6 +11441,10 @@ function endInteractiveWalkthrough(completed) {
   clearWalkthroughInteract();
   const curStep = WALKTHROUGH_STEPS[wtStepIndex];
   if (curStep && typeof curStep.onLeave === 'function') curStep.onLeave();
+  if (curStep && curStep.inCreateModal && !wtPausedForCreation && typeof closeCreateModal === 'function') {
+    closeCreateModal();
+  }
+  wtPausedForCreation = false;
   wtActive = false;
   const overlay = document.getElementById('cubiriumWalkthroughOverlay');
   if (overlay) overlay.style.display = 'none';
@@ -11575,42 +11665,86 @@ function renderWalkthroughStep() {
   ring.style.width = `${rect.width}px`;
   ring.style.height = `${rect.height}px`;
 
-  // Position coachmark centered along the highlighted target axis without clipping or touching titlebar
+  // Positionnement intelligent du coachmark sans jamais masquer la cible ni le modal actif
   const cw = coach.offsetWidth || 350;
   const ch = coach.offsetHeight || 210;
   const gap = 18;
+  const margin = 16;
   const minCy = titlebarH + 14;
-  let cx;
-  let cy;
 
-  if (step.placement === 'top') {
-    cx = rect.left + (rect.width - cw) / 2;
-    cy = rect.top - ch - gap;
-    if (cy < minCy) {
-      cy = rect.top + rect.height + gap;
-    }
-  } else if (step.placement === 'bottom') {
-    cx = rect.left + (rect.width - cw) / 2;
-    cy = rect.top + rect.height + gap;
-    if (cy + ch > vh - 16) {
-      cy = rect.top - ch - gap;
-    }
-  } else if (rect.left + rect.width + gap + cw <= vw - 16) {
-    cx = rect.left + rect.width + gap;
-    cy = rect.top + (rect.height - ch) / 2;
-  } else if (rect.left - gap - cw >= 16) {
-    cx = rect.left - gap - cw;
-    cy = rect.top + (rect.height - ch) / 2;
-  } else {
-    cx = rect.left + (rect.width - cw) / 2;
-    cy = rect.top + rect.height + gap;
-    if (cy + ch > vh - 16) {
-      cy = rect.top - ch - gap;
+  let avoidRect = rect;
+  if (step.avoidSelector) {
+    const avoidEl = document.querySelector(step.avoidSelector);
+    if (avoidEl) {
+      const ar = avoidEl.getBoundingClientRect();
+      if (ar.width > 0 && ar.height > 0) {
+        avoidRect = { left: ar.left, top: ar.top, width: ar.width, height: ar.height };
+      }
     }
   }
 
-  cx = Math.max(16, Math.min(vw - cw - 16, cx));
-  cy = Math.max(minCy, Math.min(vh - ch - 16, cy));
+  const fits = (x, y) => (
+    x >= margin &&
+    x + cw <= vw - margin &&
+    y >= minCy &&
+    y + ch <= vh - margin
+  );
+
+  const candidateFor = (side) => {
+    const targetCenterX = rect.left + rect.width / 2;
+    const targetCenterY = rect.top + rect.height / 2;
+    if (side === 'right') {
+      return {
+        x: avoidRect.left + avoidRect.width + gap,
+        y: Math.max(minCy, Math.min(vh - ch - margin, targetCenterY - ch / 2))
+      };
+    }
+    if (side === 'left') {
+      return {
+        x: avoidRect.left - gap - cw,
+        y: Math.max(minCy, Math.min(vh - ch - margin, targetCenterY - ch / 2))
+      };
+    }
+    if (side === 'top') {
+      return {
+        x: Math.max(margin, Math.min(vw - cw - margin, targetCenterX - cw / 2)),
+        y: avoidRect.top - gap - ch
+      };
+    }
+    // bottom
+    return {
+      x: Math.max(margin, Math.min(vw - cw - margin, targetCenterX - cw / 2)),
+      y: avoidRect.top + avoidRect.height + gap
+    };
+  };
+
+  const baseOrder = ['right', 'left', 'bottom', 'top'];
+  const order = step.placement
+    ? [step.placement, ...baseOrder.filter((s) => s !== step.placement)]
+    : baseOrder;
+
+  let chosen = null;
+  for (const side of order) {
+    const cand = candidateFor(side);
+    if (fits(cand.x, cand.y)) {
+      chosen = cand;
+      break;
+    }
+  }
+
+  if (!chosen) {
+    // Repli : côté avec le plus d'espace libre autour de avoidRect
+    const spaces = [
+      { side: 'right', space: vw - (avoidRect.left + avoidRect.width) },
+      { side: 'left', space: avoidRect.left },
+      { side: 'bottom', space: vh - (avoidRect.top + avoidRect.height) },
+      { side: 'top', space: avoidRect.top - minCy }
+    ].sort((a, b) => b.space - a.space);
+    chosen = candidateFor(spaces[0].side);
+  }
+
+  const cx = Math.max(margin, Math.min(vw - cw - margin, chosen.x));
+  const cy = Math.max(minCy, Math.min(vh - ch - margin, chosen.y));
   coach.style.left = `${Math.round(cx)}px`;
   coach.style.top = `${Math.round(cy)}px`;
 }
