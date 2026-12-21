@@ -92,10 +92,27 @@ pub struct ModloaderVersionItem {
     pub label: String,
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct InstallOptions {
     pub seed: String,
     pub offline: bool,
+    pub gamemode: Option<String>,
+    pub difficulty: Option<String>,
+    pub generate_structures: bool,
+    pub bonus_chest: bool,
+}
+
+impl Default for InstallOptions {
+    fn default() -> Self {
+        Self {
+            seed: String::new(),
+            offline: false,
+            gamemode: None,
+            difficulty: None,
+            generate_structures: true,
+            bonus_chest: false,
+        }
+    }
 }
 
 pub struct InstallerService {
@@ -312,6 +329,19 @@ impl InstallerService {
         if !preserve_existing_props || !props_path.exists() {
             let cfg = config::get_settings();
             let online_mode = if options.offline { "false" } else { "true" };
+            let eff_difficulty = options
+                .difficulty
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| matches!(*s, "peaceful" | "easy" | "normal" | "hard"))
+                .unwrap_or(&cfg.default_difficulty);
+            let eff_gamemode = options
+                .gamemode
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| matches!(*s, "survival" | "creative" | "adventure" | "spectator"))
+                .unwrap_or(&cfg.default_gamemode);
+            let gen_structures = if options.generate_structures { "true" } else { "false" };
             let motd_line = if motd_prefix.contains(version) {
                 motd_prefix.to_string()
             } else {
@@ -323,6 +353,7 @@ impl InstallerService {
                  max-players=20\n\
                  online-mode={}\n\
                  level-seed={}\n\
+                 generate-structures={}\n\
                  enforce-secure-profile=false\n\
                  difficulty={}\n\
                  gamemode={}\n\
@@ -337,12 +368,16 @@ impl InstallerService {
                 motd_line,
                 online_mode,
                 options.seed.trim(),
-                cfg.default_difficulty,
-                cfg.default_gamemode,
+                gen_structures,
+                eff_difficulty,
+                eff_gamemode,
                 cfg.default_view_distance,
                 cfg.default_simulation_distance
             );
             fs::write(&props_path, props).map_err(|e| e.to_string())?;
+            if options.bonus_chest {
+                let _ = fs::write(target_dir.join(".bonus-chest"), "1");
+            }
         }
 
         let req_java = compute_required_java(version);

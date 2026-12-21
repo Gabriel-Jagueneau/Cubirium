@@ -1247,6 +1247,16 @@ impl MinecraftService {
         let options = InstallOptions {
             seed: payload["seed"].as_str().unwrap_or("").to_string(),
             offline: payload["offline"].as_bool().unwrap_or(false),
+            gamemode: payload["gamemode"]
+                .as_str()
+                .map(|s| s.trim().to_lowercase())
+                .filter(|s| !s.is_empty()),
+            difficulty: payload["difficulty"]
+                .as_str()
+                .map(|s| s.trim().to_lowercase())
+                .filter(|s| !s.is_empty()),
+            generate_structures: payload["generateStructures"].as_bool().unwrap_or(true),
+            bonus_chest: payload["bonusChest"].as_bool().unwrap_or(false),
         };
 
         let sse = self.sse_tx.clone();
@@ -1692,6 +1702,14 @@ impl MinecraftService {
         } else {
             return Err("Aucun fichier serveur (server.jar / run.sh) trouvé dans ce monde.".to_string());
         };
+
+        let bonus_chest_marker = world_path.join(".bonus-chest");
+        if bonus_chest_marker.exists() {
+            if !world_path.join("world").exists() {
+                cmd.arg("--bonusChest");
+            }
+            let _ = fs::remove_file(&bonus_chest_marker);
+        }
 
         cmd.current_dir(&world_path)
             .stdin(std::process::Stdio::piped())

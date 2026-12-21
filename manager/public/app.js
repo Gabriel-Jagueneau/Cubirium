@@ -4305,11 +4305,29 @@ cmdForm.addEventListener('submit', (e) => {
 // ----------------------------------------------------
 // Modals & Creation
 // ----------------------------------------------------
+function applyCreateModalDefaults() {
+  const defaultGamemode = (settingsDefaultGamemode && settingsDefaultGamemode.value) ? settingsDefaultGamemode.value : 'survival';
+  const defaultDifficulty = (settingsDefaultDifficulty && settingsDefaultDifficulty.value) ? settingsDefaultDifficulty.value : 'normal';
+  ['vanilla', 'crossplay', 'modded'].forEach((prefix) => {
+    const gm = document.getElementById(`${prefix}Gamemode`);
+    const diff = document.getElementById(`${prefix}Difficulty`);
+    const struct = document.getElementById(`${prefix}Structures`);
+    const bonus = document.getElementById(`${prefix}BonusChest`);
+    const off = document.getElementById(`${prefix}Offline`);
+    if (gm) gm.value = defaultGamemode;
+    if (diff) diff.value = defaultDifficulty;
+    if (struct) struct.checked = true;
+    if (bonus) bonus.checked = false;
+    if (off) off.checked = false;
+  });
+}
+
 function openCreateModal() {
   if (globalDropOverlay) globalDropOverlay.classList.remove('visible');
   globalDragCounter = 0;
   const vanillaTabBtn = document.querySelector('.tab-btn[data-tab="tab-vanilla"]');
   if (vanillaTabBtn) vanillaTabBtn.click();
+  applyCreateModalDefaults();
   const suggested = getSuggestedWorldName();
   if (vanillaName) vanillaName.placeholder = `ex: ${suggested}`;
   if (moddedName) moddedName.placeholder = `ex: ${suggested}`;
@@ -4326,35 +4344,31 @@ function closeCreateModal() {
   const vanillaTabBtn = document.querySelector('.tab-btn[data-tab="tab-vanilla"]');
   if (vanillaTabBtn) vanillaTabBtn.click();
 
+  applyCreateModalDefaults();
+
   // 1. Réinitialisation Onglet Vanilla
   const vName = document.getElementById('vanillaName');
   const vSeed = document.getElementById('vanillaSeed');
-  const vOff = document.getElementById('vanillaOffline');
   const vVer = document.getElementById('vanillaVersion');
   if (vName) vName.value = '';
   if (vSeed) vSeed.value = '';
-  if (vOff) vOff.checked = false;
   if (vVer && vVer.options.length > 0) vVer.selectedIndex = 0;
 
   // 1b. Réinitialisation Onglet Crossplay
   const cName = document.getElementById('crossplayName');
   const cSeed = document.getElementById('crossplaySeed');
-  const cOff = document.getElementById('crossplayOffline');
   const cVer = document.getElementById('crossplayVersion');
   if (cName) cName.value = '';
   if (cSeed) cSeed.value = '';
-  if (cOff) cOff.checked = false;
   if (cVer && cVer.options.length > 0) cVer.selectedIndex = 0;
 
   // 2. Réinitialisation Onglet Moddé
   const mName = document.getElementById('moddedName');
   const mSeed = document.getElementById('moddedSeed');
-  const mOff = document.getElementById('moddedOffline');
   const mVer = document.getElementById('moddedVersion');
   const mLoader = document.getElementById('moddedLoader');
   if (mName) mName.value = '';
   if (mSeed) mSeed.value = '';
-  if (mOff) mOff.checked = false;
   if (mVer && mVer.options.length > 0) mVer.selectedIndex = 0;
   if (mLoader) {
     mLoader.value = 'fabric';
@@ -4529,8 +4543,12 @@ if (btnCloseProgressModal) {
 formCreateVanilla.addEventListener('submit', async (e) => {
   e.preventDefault();
   const name = vanillaName.value.trim() || getSuggestedWorldName();
+  const gamemode = document.getElementById('vanillaGamemode')?.value || 'survival';
+  const difficulty = document.getElementById('vanillaDifficulty')?.value || 'normal';
   const version = vanillaVersion.value;
   const seed = (document.getElementById('vanillaSeed')?.value || '').trim();
+  const generateStructures = document.getElementById('vanillaStructures')?.checked !== false;
+  const bonusChest = !!document.getElementById('vanillaBonusChest')?.checked;
   const offline = !!document.getElementById('vanillaOffline')?.checked;
 
   closeCreateModal();
@@ -4543,8 +4561,12 @@ formCreateVanilla.addEventListener('submit', async (e) => {
       body: JSON.stringify({
         name,
         type: 'vanilla',
+        gamemode,
+        difficulty,
         version,
         seed,
+        generateStructures,
+        bonusChest,
         offline
       })
     });
@@ -4565,8 +4587,12 @@ if (formCreateCrossplay) {
     e.preventDefault();
     const nameInput = document.getElementById('crossplayName');
     const name = nameInput ? (nameInput.value.trim() || getSuggestedWorldName()) : getSuggestedWorldName();
+    const gamemode = document.getElementById('crossplayGamemode')?.value || 'survival';
+    const difficulty = document.getElementById('crossplayDifficulty')?.value || 'normal';
     const version = document.getElementById('crossplayVersion')?.value || '1.21.1';
     const seed = (document.getElementById('crossplaySeed')?.value || '').trim();
+    const generateStructures = document.getElementById('crossplayStructures')?.checked !== false;
+    const bonusChest = !!document.getElementById('crossplayBonusChest')?.checked;
     const offline = !!document.getElementById('crossplayOffline')?.checked;
 
     closeCreateModal();
@@ -4579,8 +4605,12 @@ if (formCreateCrossplay) {
         body: JSON.stringify({
           name,
           type: 'crossplay',
+          gamemode,
+          difficulty,
           version,
           seed,
+          generateStructures,
+          bonusChest,
           offline
         })
       });
@@ -4820,9 +4850,9 @@ async function applyAnalysisResult(analysis, sourcePath, label) {
       dropTitle.textContent = `Prêt : ${label} (${analysis?.totalCount || 0} mods détectés)`;
     }
 
-    // Affichage du panneau de configuration de version & loader avec gap soigné
+    // Affichage du panneau de configuration de version & loader côte à côte
     if (modConfigRow) {
-      modConfigRow.style.display = 'flex';
+      modConfigRow.style.display = 'grid';
     }
 
     // 1. Sélectionner d'abord le Modloader détecté pour charger ses versions réelles
@@ -4998,7 +5028,11 @@ formCreateModded.addEventListener('submit', async (e) => {
     showToast('Veuillez sélectionner une version compatible avec ce modloader.', 'warning');
     return;
   }
+  const gamemode = document.getElementById('moddedGamemode')?.value || 'survival';
+  const difficulty = document.getElementById('moddedDifficulty')?.value || 'normal';
   const seed = (document.getElementById('moddedSeed')?.value || '').trim();
+  const generateStructures = document.getElementById('moddedStructures')?.checked !== false;
+  const bonusChest = !!document.getElementById('moddedBonusChest')?.checked;
   const offline = !!document.getElementById('moddedOffline')?.checked;
   const sourcePathToDeploy = uploadedFilePath;
 
@@ -5014,11 +5048,15 @@ formCreateModded.addEventListener('submit', async (e) => {
       body: JSON.stringify({
         name,
         type: 'modded',
+        gamemode,
+        difficulty,
         version,
         loader,
         loaderVersion,
         sourcePath: sourcePathToDeploy,
         seed,
+        generateStructures,
+        bonusChest,
         offline,
         selectedMods: selectedModsList,
         keepAllMods: !!(currentAnalysis && currentAnalysis.isServerPack)

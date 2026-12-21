@@ -2988,56 +2988,90 @@ select option {
   flex-shrink: 0;
 }
 
-/* Bannière d'information Crossplay professionnelle (non flashy) */
+/* Bannière d'information Crossplay alignée sur le style global */
 .crossplay-info-banner {
-  background: rgba(255, 255, 255, 0.025);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: var(--radius-md, 8px);
-  padding: 14px 16px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 13px 15px;
   margin-bottom: 18px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
 .crossplay-platforms-row {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 9px;
+  gap: 8px;
   flex-wrap: wrap;
 }
 
 .platform-chip {
   display: inline-flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
+  height: 30px;
+  padding: 0 11px 0 8px;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid var(--border-color);
+  color: var(--text-main);
   font-size: 0.76rem;
   font-weight: 600;
-  padding: 5px 11px;
-  border-radius: 9999px;
-  background: rgba(255, 255, 255, 0.045);
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  color: #e2e8f0;
 }
 
-.chip-java svg {
-  color: #60a5fa;
+.platform-chip-label {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
 }
 
-.chip-bedrock svg {
-  color: #34d399;
+.chip-java .platform-chip-label {
+  background: rgba(99, 102, 241, 0.16);
+  color: #a5b4fc;
+}
+
+.chip-bedrock .platform-chip-label {
+  background: rgba(16, 185, 129, 0.16);
+  color: #6ee7b7;
+}
+
+.platform-chip svg {
+  display: block;
+  flex-shrink: 0;
+  color: #cbd5e1;
+  opacity: 0.92;
 }
 
 .crossplay-arrow {
-  color: var(--text-muted, #94a3b8);
-  font-size: 0.85rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-dim);
   user-select: none;
+  flex-shrink: 0;
 }
 
 .crossplay-banner-desc {
-  font-size: 0.8rem;
-  color: var(--text-muted, #94a3b8);
+  font-size: 0.78rem;
+  color: var(--text-muted);
   line-height: 1.45;
   margin: 0;
+}
+
+.crossplay-banner-desc code {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--border-color);
+  border-radius: 5px;
+  padding: 1px 6px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.73rem;
+  color: var(--text-main);
 }
 
 /* Bouton pour ouvrir le guide de connexion détaillé */
@@ -3229,6 +3263,22 @@ select option {
   color: #cbd5e1;
 }
 
+/* Deux dropdowns côte à côte sans conteneur ni encadré */
+.form-row-clean {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.form-row-clean .form-group {
+  min-width: 0;
+  margin-bottom: 18px;
+}
+
+.form-row-clean select {
+  width: 100%;
+}
+
 /* Menus déroulants en bas avec gap généreux */
 .mod-config-row {
   display: flex;
@@ -3236,6 +3286,14 @@ select option {
   gap: 20px;
   margin-top: 22px;
   margin-bottom: 6px;
+}
+
+.mod-config-row.form-row-clean {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+  margin-bottom: 18px;
 }
 
 .mod-config-row .form-group {
@@ -6471,25 +6529,91 @@ select option {
   margin-left: 6px;
 }
 
+.form-row-checkboxes {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  flex-wrap: wrap;
+  margin: 4px 0 14px;
+}
+
 .form-group-checkbox {
-  margin: 12px 0;
+  margin: 12px 0 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 .checkbox-label {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   font-size: 0.86rem;
   font-weight: 600;
-  color: #e2e8f0;
+  color: var(--text-main);
   cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
-.checkbox-label input[type="checkbox"] {
-  width: 16px;
-  height: 16px;
-  accent-color: #3b82f6;
+.checkbox-label input[type="checkbox"],
+#migrateAutoBackup,
+.uninstall-option-item input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  border-radius: 6px;
+  background-color: var(--bg-card);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 12px 12px;
   cursor: pointer;
+  transition: background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, transform 0.12s ease;
+}
+
+.checkbox-label:hover input[type="checkbox"]:not(:disabled),
+#migrateAutoBackup:hover:not(:disabled),
+.uninstall-option-item:hover input[type="checkbox"]:not(:disabled) {
+  border-color: rgba(255, 255, 255, 0.3);
+  background-color: var(--bg-card-hover);
+}
+
+.checkbox-label input[type="checkbox"]:focus-visible,
+#migrateAutoBackup:focus-visible,
+.uninstall-option-item input[type="checkbox"]:focus-visible {
+  outline: none;
+  border-color: var(--accent-indigo);
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.22);
+}
+
+.checkbox-label input[type="checkbox"]:active:not(:disabled),
+#migrateAutoBackup:active:not(:disabled),
+.uninstall-option-item input[type="checkbox"]:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+.checkbox-label input[type="checkbox"]:checked,
+#migrateAutoBackup:checked {
+  background-color: var(--accent-indigo);
+  border-color: var(--accent-indigo);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23ffffff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='3.2 8.4 6.5 11.7 12.8 4.8'/%3E%3C/svg%3E");
+}
+
+.checkbox-label:hover input[type="checkbox"]:checked:not(:disabled),
+#migrateAutoBackup:hover:checked:not(:disabled) {
+  background-color: var(--accent-indigo-hover);
+  border-color: var(--accent-indigo-hover);
+}
+
+.checkbox-label input[type="checkbox"]:disabled,
+#migrateAutoBackup:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 /* ==========================================================================
@@ -7460,9 +7584,23 @@ body.is-dragging-card * {
 }
 
 .uninstall-option-item input[type="checkbox"] {
-  margin-top: 3px;
-  accent-color: var(--accent-red);
-  cursor: pointer;
+  margin-top: 2px;
+}
+
+.uninstall-option-item input[type="checkbox"]:checked {
+  background-color: var(--accent-red);
+  border-color: var(--accent-red);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23ffffff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='3.2 8.4 6.5 11.7 12.8 4.8'/%3E%3C/svg%3E");
+}
+
+.uninstall-option-item input[type="checkbox"]:focus-visible {
+  border-color: var(--accent-red);
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.22);
+}
+
+.uninstall-option-item input[type="checkbox"]:disabled {
+  opacity: 0.65;
+  cursor: default;
 }
 
 .uninstall-option-text {
