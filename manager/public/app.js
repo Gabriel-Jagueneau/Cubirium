@@ -13825,16 +13825,15 @@ let mcLaunchPromptForcedOpen = false;
 function updateMcLaunchPromptVisibility(statusChanged = false) {
   const morphEl = document.getElementById('consoleBottomMorph');
   const promptEl = document.getElementById('mcLaunchPrompt');
-  const reopenBtn = document.getElementById('btnReopenMcLaunchPrompt');
   if (!morphEl || !promptEl) return;
 
   const isActivePhase = (serverStatus === 'STARTING' || serverStatus === 'RUNNING');
   if (serverStatus === 'STOPPED' || !activeWorld || !isActivePhase) {
     mcLaunchPromptDismissedForRun = null;
     mcLaunchPromptForcedOpen = false;
-    morphEl.classList.remove('is-showing-launch');
+    morphEl.classList.remove('is-has-launch', 'is-showing-launch');
     promptEl.setAttribute('aria-hidden', 'true');
-    if (reopenBtn) reopenBtn.style.display = 'none';
+    promptEl.removeAttribute('title');
     return;
   }
 
@@ -13846,39 +13845,52 @@ function updateMcLaunchPromptVisibility(statusChanged = false) {
 
   const activeAccount = getActiveLinkedMcAccount();
   if (!activeAccount) {
-    morphEl.classList.remove('is-showing-launch');
+    morphEl.classList.remove('is-has-launch', 'is-showing-launch');
     promptEl.setAttribute('aria-hidden', 'true');
-    if (reopenBtn) reopenBtn.style.display = 'none';
+    promptEl.removeAttribute('title');
     return;
   }
 
-  // Toujours proposer le bouton vert à gauche dans l'input terminal tant qu'un compte est lié et le monde actif
-  if (reopenBtn) reopenBtn.style.display = 'inline-flex';
+  // Indiquer qu'un compte est lié et le monde actif (la barre entière se replie en bouton vert)
+  morphEl.classList.add('is-has-launch');
 
   const shouldShowBanner = mcLaunchPromptForcedOpen
     || (mcLaunchPromptDismissedForRun !== activeWorld && !isHostCurrentlyInOwnWorld());
 
   if (!shouldShowBanner) {
     morphEl.classList.remove('is-showing-launch');
-    promptEl.setAttribute('aria-hidden', 'true');
+    promptEl.setAttribute('aria-hidden', 'false');
+    promptEl.setAttribute('title', 'Lancer Minecraft');
     return;
   }
 
   const avatarEl = document.getElementById('mcLaunchPromptAvatar');
   const titleEl = document.getElementById('mcLaunchPromptTitle');
+  const userEl = document.getElementById('mcLaunchPromptUser');
   const subEl = document.getElementById('mcLaunchPromptSub');
   const worldObj = (worldsListCache || []).find(w => w.id === activeWorld);
   const launcherLabel = worldObj ? (worldObj.launcherVersion || worldObj.type || 'Minecraft') : 'Minecraft';
 
   if (avatarEl) avatarEl.src = getMcAvatarUrl(activeAccount.uuid, 48);
-  if (titleEl) titleEl.textContent = `Jouer sur ${activeWorld} (${activeAccount.username})`;
+  if (titleEl) titleEl.textContent = `Jouer sur ${activeWorld}`;
+  if (userEl) userEl.textContent = activeAccount.username;
   if (subEl) {
-    subEl.textContent = `Ouvre le Launcher Minecraft avec le profil ${launcherLabel} prêt à lancer`;
+    subEl.textContent = `Profil ${launcherLabel} prêt dans le Launcher`;
   }
   morphEl.classList.add('is-showing-launch');
   promptEl.setAttribute('aria-hidden', 'false');
+  promptEl.removeAttribute('title');
 }
 window.updateMcLaunchPromptVisibility = updateMcLaunchPromptVisibility;
+
+function onMcLaunchPromptShellClick(ev) {
+  const morphEl = document.getElementById('consoleBottomMorph');
+  if (!morphEl || !morphEl.classList.contains('is-has-launch')) return;
+  if (morphEl.classList.contains('is-showing-launch')) return;
+  if (ev) ev.stopPropagation();
+  reopenMcLaunchPrompt();
+}
+window.onMcLaunchPromptShellClick = onMcLaunchPromptShellClick;
 
 function dismissMcLaunchPrompt() {
   mcLaunchPromptForcedOpen = false;
@@ -13888,7 +13900,7 @@ function dismissMcLaunchPrompt() {
   const morphEl = document.getElementById('consoleBottomMorph');
   const promptEl = document.getElementById('mcLaunchPrompt');
   if (morphEl) morphEl.classList.remove('is-showing-launch');
-  if (promptEl) promptEl.setAttribute('aria-hidden', 'true');
+  if (promptEl) promptEl.setAttribute('title', 'Lancer Minecraft');
 }
 window.dismissMcLaunchPrompt = dismissMcLaunchPrompt;
 
@@ -13907,7 +13919,7 @@ async function launchMinecraftClientForActiveWorld() {
   const label = document.getElementById('btnLaunchMcAutoLabel');
   isLaunchingMinecraftClient = true;
   if (btn) btn.disabled = true;
-  if (label) label.textContent = 'Préparation...';
+  if (label) label.textContent = 'Ouverture...';
 
   try {
     const res = await fetch('/api/minecraft-client/launch', {
@@ -13925,7 +13937,7 @@ async function launchMinecraftClientForActiveWorld() {
   } finally {
     isLaunchingMinecraftClient = false;
     if (btn) btn.disabled = false;
-    if (label) label.textContent = 'Lancer Minecraft';
+    if (label) label.textContent = 'Lancer';
   }
 }
 window.launchMinecraftClientForActiveWorld = launchMinecraftClientForActiveWorld;

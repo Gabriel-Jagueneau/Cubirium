@@ -352,41 +352,44 @@
           </div>
 
           <div class="console-bottom-morph" id="consoleBottomMorph">
-            <!-- Bandeau lancement Minecraft (remplace l'input terminal jusqu'au clic ou dismiss) -->
-            <div class="mc-launch-prompt" id="mcLaunchPrompt" aria-hidden="true">
-              <div class="mc-launch-prompt-left">
-                <img class="mc-launch-prompt-avatar" id="mcLaunchPromptAvatar" src="/assets/favicon.png" alt="" />
-                <div class="mc-launch-prompt-copy">
-                  <strong id="mcLaunchPromptTitle">Lancer Minecraft pour ce monde</strong>
-                  <span id="mcLaunchPromptSub">Ouvre le Launcher officiel avec votre profil et vos mods prêts</span>
-                </div>
+            <!-- Bandeau lancement Minecraft : se replie littéralement en bouton vert à gauche -->
+            <div class="mc-launch-prompt" id="mcLaunchPrompt" aria-hidden="true" onclick="onMcLaunchPromptShellClick(event)">
+              <div class="mc-launch-pill-icon" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+                  <polygon points="6 4 20 12 6 20 6 4"></polygon>
+                </svg>
               </div>
-              <div class="mc-launch-prompt-actions">
-                <button type="button" class="btn-mc-launch-auto" id="btnLaunchMcAuto" onclick="launchMinecraftClientForActiveWorld()">
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor">
-                    <polygon points="5 3 19 12 5 21 5 3"></polygon>
-                  </svg>
-                  <span id="btnLaunchMcAutoLabel">Lancer Minecraft</span>
-                </button>
-                <button type="button" class="mc-launch-prompt-dismiss" onclick="dismissMcLaunchPrompt()" title="Passer à la console" aria-label="Passer à la console">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                    <line x1="18" y1="6" x2="6" y2="18"></line>
-                    <line x1="6" y1="6" x2="18" y2="18"></line>
-                  </svg>
-                </button>
+              <div class="mc-launch-prompt-expanded">
+                <div class="mc-launch-prompt-left">
+                  <img class="mc-launch-prompt-avatar" id="mcLaunchPromptAvatar" src="/assets/favicon.png" alt="" />
+                  <div class="mc-launch-prompt-copy">
+                    <div class="mc-launch-prompt-title-row">
+                      <strong id="mcLaunchPromptTitle">Jouer sur ce monde</strong>
+                      <span class="mc-launch-prompt-user" id="mcLaunchPromptUser"></span>
+                    </div>
+                    <span class="mc-launch-prompt-sub" id="mcLaunchPromptSub">Launcher Minecraft prêt</span>
+                  </div>
+                </div>
+                <div class="mc-launch-prompt-actions">
+                  <button type="button" class="btn-mc-launch-auto" id="btnLaunchMcAuto" onclick="event.stopPropagation(); launchMinecraftClientForActiveWorld()">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor">
+                      <polygon points="5 3 19 12 5 21 5 3"></polygon>
+                    </svg>
+                    <span id="btnLaunchMcAutoLabel">Lancer</span>
+                  </button>
+                  <button type="button" class="mc-launch-prompt-dismiss" onclick="event.stopPropagation(); dismissMcLaunchPrompt()" title="Replier vers la console" aria-label="Replier vers la console">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                      <polyline points="11 17 6 12 11 7"></polyline>
+                      <polyline points="18 17 13 12 18 7"></polyline>
+                    </svg>
+                  </button>
+                </div>
               </div>
             </div>
 
-            <!-- Barre d'écriture console (avec bouton vert à gauche pour rappeler le bandeau rejoindre) -->
+            <!-- Barre d'écriture console -->
             <form class="cmd-form" id="cmdForm">
               <div class="cmd-input-wrap">
-                <button type="button" class="btn-mc-reopen-inline" id="btnReopenMcLaunchPrompt"
-                  onclick="reopenMcLaunchPrompt()" title="Lancer Minecraft / Rejoindre le monde"
-                  aria-label="Lancer Minecraft" style="display: none;">
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor">
-                    <polygon points="5 3 19 12 5 21 5 3"></polygon>
-                  </svg>
-                </button>
                 <span class="cmd-prompt">&gt;</span>
                 <input type="text" id="cmdInput" placeholder="Entrer une commande Minecraft..." disabled
                   autocomplete="off" spellcheck="false" />
