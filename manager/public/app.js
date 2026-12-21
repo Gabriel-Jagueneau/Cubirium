@@ -14381,14 +14381,44 @@ if (new URLSearchParams(window.location.search).get('view') === 'uninstall') {
     return null;
   }
 
+  function getTopOpenModal() {
+    const backdrops = document.querySelectorAll('.modal-backdrop');
+    let top = null;
+    let topZ = -Infinity;
+    for (let i = 0; i < backdrops.length; i++) {
+      const el = backdrops[i];
+      const cs = getComputedStyle(el);
+      if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) <= 0) continue;
+      const z = parseInt(cs.zIndex, 10) || 0;
+      if (z >= topZ) {
+        topZ = z;
+        top = el;
+      }
+    }
+    return top;
+  }
+
+  function hideThumb() {
+    if (hideTimer) {
+      clearTimeout(hideTimer);
+      hideTimer = null;
+    }
+    thumb.classList.remove('visible');
+  }
+
   function updateThumb(el, keepVisible) {
     if (!el || !el.isConnected || el.scrollHeight <= el.clientHeight + 2) {
-      thumb.classList.remove('visible');
+      hideThumb();
+      return;
+    }
+    const topModal = getTopOpenModal();
+    if (topModal && !topModal.contains(el)) {
+      hideThumb();
       return;
     }
     const rect = el.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) {
-      thumb.classList.remove('visible');
+      hideThumb();
       return;
     }
     const inset = 4;
@@ -14430,7 +14460,13 @@ if (new URLSearchParams(window.location.search).get('view') === 'uninstall') {
 
   document.addEventListener('pointerover', (e) => {
     const scrollable = findScrollableParent(e.target);
-    if (scrollable && scrollable !== activeEl) {
+    if (!scrollable) return;
+    const topModal = getTopOpenModal();
+    if (topModal && !topModal.contains(scrollable)) {
+      hideThumb();
+      return;
+    }
+    if (scrollable !== activeEl) {
       scheduleUpdate(scrollable, true);
     }
   }, { passive: true });
@@ -14440,5 +14476,19 @@ if (new URLSearchParams(window.location.search).get('view') === 'uninstall') {
       scheduleUpdate(activeEl, true);
     }
   }, { passive: true });
+
+  const modalObserver = new MutationObserver(() => {
+    const topModal = getTopOpenModal();
+    if (topModal && activeEl && !topModal.contains(activeEl)) {
+      activeEl = null;
+      hideThumb();
+    } else if (!topModal && activeEl && activeEl.closest('.modal-backdrop')) {
+      activeEl = null;
+      hideThumb();
+    }
+  });
+  document.querySelectorAll('.modal-backdrop').forEach((backdrop) => {
+    modalObserver.observe(backdrop, { attributes: true, attributeFilter: ['style', 'class'] });
+  });
 })();
 
