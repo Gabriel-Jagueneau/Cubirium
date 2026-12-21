@@ -9818,112 +9818,71 @@ button.confirming-danger:hover:not(:disabled) {
 }
 
 /* ==========================================================================
-   Console Bottom Morph : toute la barre se replie en bouton vert Play
+   Console Bottom Morph : barre sobre et fluide <-> bouton vert Play
    ========================================================================== */
 .console-bottom-morph {
   position: relative;
-  display: flex;
-  align-items: flex-end;
   width: 100%;
   height: 44px;
-  transition: height 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: height 0.24s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .console-bottom-morph.is-showing-launch {
-  height: 68px;
+  height: 64px;
 }
 
-/* Base : le bouton vert est fermé (largeur 0) */
 .mc-launch-prompt {
-  position: relative;
-  flex: 0 0 auto;
-  width: 0;
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  z-index: 2;
+  width: 44px;
   height: 44px;
-  margin-right: 0;
   border-radius: 12px;
   overflow: hidden;
-  border: 0 solid rgba(110, 231, 183, 0.38);
-  background: linear-gradient(135deg, #34d399 0%, #10b981 55%, #059669 100%);
-  box-shadow: 0 6px 20px rgba(16, 185, 129, 0.24);
+  border: 1px solid rgba(52, 211, 153, 0.28);
+  background-color: #10b981;
   opacity: 0;
   pointer-events: none;
   cursor: pointer;
-  will-change: width, height, border-radius, margin-right;
   transition:
-    width 0.38s cubic-bezier(0.22, 1, 0.36, 1),
-    height 0.34s cubic-bezier(0.22, 1, 0.36, 1),
-    border-radius 0.34s cubic-bezier(0.22, 1, 0.36, 1),
-    border-width 0.26s ease,
-    margin-right 0.34s cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 0.3s ease,
-    opacity 0.2s ease,
-    filter 0.16s ease;
+    width 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    height 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    border-radius 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.22s ease,
+    opacity 0.16s ease;
 }
 
-/* Couche sombre émeraude du bandeau ouvert (fondu croisé sur le fond vert vif) */
-.mc-launch-prompt::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background:
-    radial-gradient(280px 120px at 8% 50%, rgba(16, 185, 129, 0.24) 0%, transparent 72%),
-    linear-gradient(115deg, rgba(6, 54, 42, 0.96) 0%, rgba(10, 28, 36, 0.97) 58%, rgba(13, 19, 31, 0.99) 100%);
-  box-shadow: inset 0 1px 0 rgba(167, 243, 208, 0.18);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.26s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-/* État replié : la barre entière est devenue le bouton vert 44x44 */
 .console-bottom-morph.is-has-launch:not(.is-showing-launch) .mc-launch-prompt {
-  width: 44px;
-  height: 44px;
-  margin-right: 8px;
-  border-width: 1px;
-  border-radius: 12px;
   opacity: 1;
   pointer-events: auto;
-  box-shadow: 0 6px 20px rgba(16, 185, 129, 0.34), inset 0 1px 0 rgba(236, 253, 245, 0.35);
 }
 
 .console-bottom-morph.is-has-launch:not(.is-showing-launch) .mc-launch-prompt:hover {
-  filter: brightness(1.08);
+  background-color: #0ea572;
 }
 
-.console-bottom-morph.is-has-launch:not(.is-showing-launch) .mc-launch-prompt:active {
-  filter: brightness(0.97);
-}
-
-/* État ouvert : le bouton vert s'étire sur toute la largeur */
 .console-bottom-morph.is-showing-launch .mc-launch-prompt {
   width: 100%;
-  height: 68px;
-  margin-right: 0;
-  border-width: 1px;
-  border-radius: 16px;
+  height: 64px;
+  border-radius: 14px;
+  background-color: #0c2620;
   opacity: 1;
   pointer-events: auto;
   cursor: default;
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.52), 0 0 0 1px rgba(16, 185, 129, 0.12);
-}
-
-.console-bottom-morph.is-showing-launch .mc-launch-prompt::before {
-  opacity: 1;
 }
 
 /* Icône Play centrée dans le bouton vert replié */
 .mc-launch-pill-icon {
   position: absolute;
   inset: 0;
-  z-index: 2;
   display: flex;
   align-items: center;
   justify-content: center;
   color: #022c22;
   opacity: 0;
-  transform: scale(0.65);
   pointer-events: none;
-  transition: opacity 0.18s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 0.12s ease;
 }
 
 .mc-launch-pill-icon svg {
@@ -9932,82 +9891,65 @@ button.confirming-danger:hover:not(:disabled) {
 
 .console-bottom-morph.is-has-launch:not(.is-showing-launch) .mc-launch-pill-icon {
   opacity: 1;
-  transform: scale(1);
-  transition: opacity 0.22s ease 0.12s, transform 0.3s cubic-bezier(0.22, 1, 0.36, 1) 0.1s;
+  transition: opacity 0.16s ease 0.08s;
 }
 
-/* Contenu interne du bandeau ouvert (jamais écrasé pendant le repli) */
+/* Contenu interne du bandeau ouvert */
 .mc-launch-prompt-expanded {
   position: absolute;
   inset: 0;
-  z-index: 2;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 14px;
-  padding: 0 14px 0 15px;
+  padding: 0 14px;
   opacity: 0;
-  filter: blur(6px);
-  transform: translateX(-6px);
   pointer-events: none;
-  transition:
-    opacity 0.13s ease,
-    filter 0.13s ease,
-    transform 0.16s ease;
+  transition: opacity 0.1s ease;
 }
 
 .console-bottom-morph.is-showing-launch .mc-launch-prompt-expanded {
   opacity: 1;
-  filter: blur(0px);
-  transform: translateX(0);
   pointer-events: auto;
-  transition:
-    opacity 0.24s ease 0.12s,
-    filter 0.26s cubic-bezier(0.22, 1, 0.36, 1) 0.1s,
-    transform 0.3s cubic-bezier(0.22, 1, 0.36, 1) 0.1s;
+  transition: opacity 0.18s ease 0.06s;
 }
 
-/* Barre d'écriture console à droite dans la même ligne flex */
+/* Barre d'écriture console (position absolue = aucun reflow pendant le morph) */
 .console-bottom-morph > .cmd-form {
-  flex: 1 1 auto;
-  min-width: 0;
-  opacity: 1;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1;
   margin: 0;
-  transform: translateX(0);
-  overflow: hidden;
-  transition:
-    flex-grow 0.34s cubic-bezier(0.22, 1, 0.36, 1),
-    flex-basis 0.34s cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 0.22s ease 0.1s,
-    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1) 0.08s;
+  opacity: 1;
+  pointer-events: auto;
+  transition: opacity 0.18s ease 0.06s;
+}
+
+.console-bottom-morph.is-has-launch:not(.is-showing-launch) > .cmd-form {
+  left: 52px;
 }
 
 .console-bottom-morph.is-showing-launch > .cmd-form {
-  flex: 0 0 0px;
   opacity: 0;
-  transform: translateX(12px);
   pointer-events: none;
-  transition:
-    flex-grow 0.34s cubic-bezier(0.22, 1, 0.36, 1),
-    flex-basis 0.34s cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 0.12s ease,
-    transform 0.18s ease;
+  transition: opacity 0.1s ease;
 }
 
 .mc-launch-prompt-left {
   display: flex;
   align-items: center;
-  gap: 13px;
+  gap: 12px;
   min-width: 0;
 }
 
 .mc-launch-prompt-avatar {
-  width: 40px;
-  height: 40px;
-  border-radius: 10px;
-  background: rgba(6, 78, 59, 0.55);
-  border: 1px solid rgba(110, 231, 183, 0.32);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  width: 38px;
+  height: 38px;
+  border-radius: 9px;
+  background: rgba(6, 78, 59, 0.5);
+  border: 1px solid rgba(110, 231, 183, 0.2);
   image-rendering: pixelated;
   flex-shrink: 0;
 }
@@ -10015,7 +9957,7 @@ button.confirming-danger:hover:not(:disabled) {
 .mc-launch-prompt-copy {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
   min-width: 0;
 }
 
@@ -10027,10 +9969,10 @@ button.confirming-danger:hover:not(:disabled) {
 }
 
 .mc-launch-prompt-copy strong {
-  font-size: 0.94rem;
+  font-size: 0.92rem;
   font-weight: 700;
   color: #f0fdf4;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.01em;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -10042,8 +9984,7 @@ button.confirming-danger:hover:not(:disabled) {
   color: #a7f3d0;
   padding: 1px 8px;
   border-radius: 999px;
-  background: rgba(16, 185, 129, 0.16);
-  border: 1px solid rgba(110, 231, 183, 0.25);
+  background: rgba(16, 185, 129, 0.14);
   white-space: nowrap;
   flex-shrink: 0;
 }
@@ -10053,8 +9994,8 @@ button.confirming-danger:hover:not(:disabled) {
 }
 
 .mc-launch-prompt-sub {
-  font-size: 0.78rem;
-  color: rgba(209, 250, 229, 0.72);
+  font-size: 0.77rem;
+  color: rgba(209, 250, 229, 0.68);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -10071,54 +10012,49 @@ button.confirming-danger:hover:not(:disabled) {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  height: 38px;
-  padding: 0 20px;
+  height: 36px;
+  padding: 0 18px;
   border-radius: 999px;
-  border: 1px solid rgba(209, 250, 229, 0.42);
-  background: linear-gradient(135deg, #34d399 0%, #10b981 55%, #059669 100%);
+  border: none;
+  background: #10b981;
   color: #022c22;
-  font-size: 0.85rem;
+  font-size: 0.84rem;
   font-weight: 700;
-  letter-spacing: -0.01em;
   cursor: pointer;
   white-space: nowrap;
-  box-shadow: 0 6px 18px rgba(16, 185, 129, 0.34);
-  transition: transform 0.16s ease, filter 0.16s ease, box-shadow 0.16s ease;
+  transition: background-color 0.15s ease;
 }
 
 .btn-mc-launch-auto:hover:not(:disabled) {
-  filter: brightness(1.08);
-  transform: translateY(-1px);
-  box-shadow: 0 8px 22px rgba(16, 185, 129, 0.44);
+  background: #34d399;
 }
 
 .btn-mc-launch-auto:active:not(:disabled) {
-  transform: translateY(0);
+  background: #059669;
 }
 
 .btn-mc-launch-auto:disabled {
-  opacity: 0.72;
+  opacity: 0.65;
   cursor: progress !important;
 }
 
 .mc-launch-prompt-dismiss {
-  width: 36px;
-  height: 36px;
+  width: 34px;
+  height: 34px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(9, 12, 20, 0.36);
-  color: rgba(226, 232, 240, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(226, 232, 240, 0.78);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: background-color 0.15s ease, color 0.15s ease, transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: background-color 0.15s ease, color 0.15s ease;
 }
 
 .mc-launch-prompt-dismiss:hover {
-  background: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.1);
   color: #ffffff;
-  transform: translateX(-1px);
 }
 
 /* ==========================================================================
