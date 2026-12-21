@@ -21,12 +21,13 @@ Ce document recense les règles d'architecture technique, d'ergonomie et de conc
 ## 2. Multiplateforme & Exécution Système (macOS / Windows)
 
 * **Parité stricte macOS et Windows** :
-  * Toute fonctionnalité ajoutée ou ajustée doit fonctionner de manière transparente et sans friction sur les deux systèmes d'exploitation.
+  * **Priorité absolue** : toute fonctionnalité, correctif ou refonte UI/backend doit être fonctionnel sur **macOS et Windows** avant toute autre considération.
+  * Vérifier systématiquement les deux plateformes : branches Rust `#[cfg(target_os = "macos")]` / `#[cfg(target_os = "windows")]`, `std::path::Path` (pas de `/` codé en dur ni de shell Unix-only sans équivalent Windows), compatibilité WebView **WKWebView (macOS)** et **WebView2/Chromium (Windows)**, et libellés de raccourcis adaptés (`Cmd`/`Option` vs `Ctrl`/`Alt`).
 * **Synchronisation et redémarrage automatique de l'app locale** :
   * Après chaque modification de l'application Cubirium (Rust `src-tauri/` ou frontend `manager/public/`), recompiler si nécessaire (`cargo build --release`), synchroniser dans `/Applications/Cubirium.app` (`npm run sync:app`), puis quitter et relancer `/Applications/Cubirium.app` (sauf si un serveur Minecraft est actuellement en cours d'exécution) afin que l'utilisateur voie immédiatement les changements.
 * **Validation et tests systématiques (Windows & macOS)** :
   * Tester systématiquement chaque modification avant de conclure (vérification syntaxique, tests fonctionnels/unitaires et validation de l'interface).
-  * Vérifier explicitement la compatibilité Windows et macOS pour tout code ajouté ou modifié : utiliser les API Node.js multiplateformes (`path.join`, gestion `CRLF`/`LF`, `windowsHide: true`), éviter toute dépendance shell Unix-only sans équivalent Windows, et vérifier la compatibilité navigateur/WebView (WKWebView macOS et Edge/Chromium Windows).
+  * Vérifier explicitement la compatibilité Windows et macOS pour tout code ajouté ou modifié (API Rust/Tauri multiplateformes, `creation_flags(0x08000000)` sous Windows, `path.join` et `CRLF`/`LF` côté JS/relais, comportement WKWebView macOS et WebView2/Chromium Windows).
 * **Exécution discrète et silencieuse** :
   * Aucun terminal ou invite de commande `cmd.exe` intempestive ne doit s'afficher lors du lancement ou de l'exécution sur Windows.
 * **Réseau & Tunnels** :
