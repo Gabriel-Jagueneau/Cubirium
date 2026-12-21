@@ -1344,7 +1344,7 @@ body.welcome-standalone-window .app-titlebar {
 .terminal-watermark {
   position: absolute;
   inset: 0;
-  padding: 52px 14px 64px 10px;
+  padding: 56px 14px 64px 10px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1361,6 +1361,7 @@ body.welcome-standalone-window .app-titlebar {
   max-width: 78%;
   max-height: 78%;
   object-fit: contain;
+  transform: translate(2%, -2.4%);
   filter: grayscale(100%) brightness(0.7);
   opacity: 0.04;
   pointer-events: none;
