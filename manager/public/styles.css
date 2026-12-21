@@ -2401,7 +2401,7 @@ body.platform-windows.about-standalone-window .modal-card-about {
   border-radius: 16px !important;
 }
 
-body.about-standalone-window > *:not(#aboutModal):not(#standaloneBootLoader) {
+body.about-standalone-window > *:not(#aboutModal) {
   display: none !important;
 }
 
@@ -8252,7 +8252,7 @@ body.platform-windows.welcome-standalone-window .welcome-stage-card {
   border-radius: 16px !important;
 }
 
-body.welcome-standalone-window > *:not(#welcomeModal):not(#standaloneBootLoader) {
+body.welcome-standalone-window > *:not(#welcomeModal) {
   display: none !important;
 }
 

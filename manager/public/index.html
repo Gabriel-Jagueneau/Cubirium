@@ -58,24 +58,6 @@
       filter: blur(0px) !important;
       transform: scale(1) !important;
     }
-    #standaloneBootLoader {
-      display: none !important;
-    }
-    .standalone-boot-logo {
-      width: 56px;
-      height: 56px;
-      object-fit: contain;
-    }
-    .standalone-boot-spinner {
-      width: 22px;
-      height: 22px;
-      border-radius: 50%;
-      border: 2.5px solid rgba(255, 255, 255, 0.12);
-      border-top-color: #6366f1;
-      will-change: transform;
-      animation: bootSpin 0.72s linear infinite;
-    }
-    @keyframes bootSpin { to { transform: rotate(360deg); } }
   </style>
   <script>
     (function () {
@@ -91,12 +73,6 @@
 </head>
 
 <body>
-  <!-- Loader compact initial pour les fenêtres flottantes Bienvenue et À propos -->
-  <div id="standaloneBootLoader" aria-hidden="true">
-    <img src="/assets/logo.png" alt="Cubirium" class="standalone-boot-logo" draggable="false" />
-    <div class="standalone-boot-spinner"></div>
-  </div>
-
   <!-- Skeleton Loader (actif dès le second lancement) -->
   <div id="appSplashLoader" class="app-splash-loader" style="display: none;">
     <div class="skeleton-layout">

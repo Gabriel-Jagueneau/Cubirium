@@ -10572,8 +10572,8 @@ function closeAboutModal() {
   if (modal) modal.style.display = 'none';
 }
 
-// Helper commun : précharge les images puis révèle directement la fenêtre à sa taille finale (sans loader)
-async function bootAndMorphStandaloneWindow(label, targetW, targetH, imageUrls = [], onBeforeReveal = null) {
+// Helper commun : précharge les images puis révèle directement la fenêtre à sa taille finale
+async function revealStandaloneWindow(imageUrls = [], onBeforeReveal = null) {
   const htmlEl = document.documentElement;
 
   try {
@@ -10615,7 +10615,7 @@ if (new URLSearchParams(window.location.search).get('view') === 'about') {
     document.body.appendChild(aboutModalEl);
     aboutModalEl.style.display = 'flex';
   }
-  bootAndMorphStandaloneWindow('about', 520, 520, [
+  revealStandaloneWindow([
     '/assets/about-hero-bg.jpg',
     '/assets/cubirium-wordmark.png'
   ]);
@@ -11208,10 +11208,7 @@ if (new URLSearchParams(window.location.search).get('view') === 'welcome') {
     document.body.appendChild(welcomeModalEl);
     welcomeModalEl.style.display = 'flex';
   }
-  bootAndMorphStandaloneWindow(
-    'welcome',
-    820,
-    620,
+  revealStandaloneWindow(
     [
       '/assets/welcome-hero-bg.jpg',
       '/assets/welcome-ready-bg.jpg',

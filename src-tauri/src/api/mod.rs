@@ -137,7 +137,6 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/app/open-about", post(post_open_about))
         .route("/api/app/close-about", post(post_close_about))
         .route("/api/app/drag-window", post(post_drag_window))
-        .route("/api/app/morph-window", post(post_morph_window))
         .route("/api/app/minimize-window", post(post_minimize_window))
         .route("/api/app/toggle-maximize", post(post_toggle_maximize))
         .route("/api/app/close-window", post(post_close_window))
@@ -318,22 +317,6 @@ async fn post_open_about(State(state): State<AppState>) -> Json<Value> {
 async fn post_close_about(State(state): State<AppState>) -> Json<Value> {
     if let Some(ref handle) = state.app_handle {
         crate::native_commands::hide_about_window_internal(handle);
-    }
-    Json(json!({ "success": true }))
-}
-
-async fn post_morph_window(
-    State(state): State<AppState>,
-    Json(body): Json<Value>,
-) -> Json<Value> {
-    let label = body["label"].as_str().unwrap_or("");
-    let width = body["width"].as_f64().unwrap_or(0.0);
-    let height = body["height"].as_f64().unwrap_or(0.0);
-    let duration_ms = body["durationMs"].as_u64().unwrap_or(280);
-    if matches!(label, "welcome" | "about" | "uninstall") && width >= 180.0 && height >= 180.0 {
-        if let Some(ref handle) = state.app_handle {
-            crate::native_commands::morph_window_centered(handle, label, width, height, duration_ms);
-        }
     }
     Json(json!({ "success": true }))
 }
