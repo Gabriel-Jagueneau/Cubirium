@@ -14406,6 +14406,49 @@ if (new URLSearchParams(window.location.search).get('view') === 'uninstall') {
     thumb.classList.remove('visible');
   }
 
+  function getClippedBounds(el) {
+    const r = el.getBoundingClientRect();
+    let top = Math.max(0, r.top);
+    let bottom = Math.min(window.innerHeight, r.bottom);
+    let left = Math.max(0, r.left);
+    let right = Math.min(window.innerWidth, r.right);
+
+    const csEl = getComputedStyle(el);
+    let topRadius = parseFloat(csEl.borderTopRightRadius) || 0;
+    let bottomRadius = parseFloat(csEl.borderBottomRightRadius) || 0;
+
+    let cur = el.parentElement;
+    while (cur && cur !== document.documentElement) {
+      const cs = getComputedStyle(cur);
+      const clipsY = cs.overflowY === 'hidden' || cs.overflowY === 'clip' || cs.overflowY === 'auto' || cs.overflowY === 'scroll';
+      const clipsX = cs.overflowX === 'hidden' || cs.overflowX === 'clip' || cs.overflowX === 'auto' || cs.overflowX === 'scroll';
+      if (clipsY || clipsX) {
+        const pr = cur.getBoundingClientRect();
+        if (clipsY) {
+          if (pr.top >= top - 1) {
+            top = Math.max(top, pr.top);
+            if (Math.abs(top - pr.top) <= 2) {
+              topRadius = Math.max(topRadius, parseFloat(cs.borderTopRightRadius) || 0);
+            }
+          }
+          if (pr.bottom <= bottom + 1) {
+            bottom = Math.min(bottom, pr.bottom);
+            if (Math.abs(bottom - pr.bottom) <= 2) {
+              bottomRadius = Math.max(bottomRadius, parseFloat(cs.borderBottomRightRadius) || 0);
+            }
+          }
+        }
+        if (clipsX) {
+          left = Math.max(left, pr.left);
+          right = Math.min(right, pr.right);
+        }
+      }
+      cur = cur.parentElement;
+    }
+
+    return { top, bottom, left, right, topRadius, bottomRadius };
+  }
+
   function updateThumb(el, keepVisible) {
     if (!el || !el.isConnected || el.scrollHeight <= el.clientHeight + 2) {
       hideThumb();
@@ -14416,19 +14459,31 @@ if (new URLSearchParams(window.location.search).get('view') === 'uninstall') {
       hideThumb();
       return;
     }
-    const rect = el.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) {
+    const bounds = getClippedBounds(el);
+    const visW = bounds.right - bounds.left;
+    const visH = bounds.bottom - bounds.top;
+    if (visW < 12 || visH < 32) {
       hideThumb();
       return;
     }
-    const inset = 4;
-    const trackH = Math.max(20, rect.height - inset * 2);
+
+    const insetTop = Math.max(8, Math.round(bounds.topRadius));
+    const insetBottom = Math.max(12, Math.round(bounds.bottomRadius));
+    const trackTop = bounds.top + insetTop;
+    const trackBottom = bounds.bottom - insetBottom;
+    const trackH = trackBottom - trackTop;
+    if (trackH < 18) {
+      hideThumb();
+      return;
+    }
+
     const ratio = el.clientHeight / el.scrollHeight;
-    const thumbH = Math.min(trackH, Math.max(24, Math.round(trackH * ratio)));
+    const thumbH = Math.min(trackH, Math.max(18, Math.round(trackH * ratio)));
     const maxScroll = Math.max(1, el.scrollHeight - el.clientHeight);
     const progress = Math.min(1, Math.max(0, el.scrollTop / maxScroll));
-    const top = Math.round(rect.top + inset + progress * (trackH - thumbH));
-    const left = Math.round(rect.right - 6);
+    const rawTop = trackTop + progress * (trackH - thumbH);
+    const top = Math.round(Math.min(trackBottom - thumbH, Math.max(trackTop, rawTop)));
+    const left = Math.round(Math.min(bounds.right - 6, Math.max(bounds.left + 2, bounds.right - 6)));
 
     thumb.style.height = `${thumbH}px`;
     thumb.style.transform = `translate3d(${left}px, ${top}px, 0)`;
@@ -14454,6 +14509,9 @@ if (new URLSearchParams(window.location.search).get('view') === 'uninstall') {
   document.addEventListener('scroll', (e) => {
     const target = e.target;
     if (!(target instanceof Element)) return;
+    if (activeEl && activeEl !== target && target.contains(activeEl) && thumb.classList.contains('visible')) {
+      scheduleUpdate(activeEl, true);
+    }
     if (target.scrollHeight <= target.clientHeight + 2) return;
     scheduleUpdate(target, true);
   }, { capture: true, passive: true });
