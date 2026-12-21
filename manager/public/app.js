@@ -12464,8 +12464,22 @@ function onSettingsClientMaxRamInput(val) {
   if (badge) {
     badge.textContent = n <= 0 ? 'Automatique' : `${n} Go`;
   }
+  const defBtn = document.getElementById('btnClientRamDefault');
+  if (defBtn) {
+    const hasLinkedMc = !!(mcAccountsState && Array.isArray(mcAccountsState.linkedAccounts) && mcAccountsState.linkedAccounts.length > 0);
+    defBtn.disabled = n <= 0 || !hasLinkedMc;
+  }
 }
 window.onSettingsClientMaxRamInput = onSettingsClientMaxRamInput;
+
+function resetSettingsClientRamToAuto() {
+  const slider = document.getElementById('settingsClientMaxRamGb');
+  if (slider && !slider.disabled) {
+    slider.value = '0';
+    onSettingsClientMaxRamInput(0);
+  }
+}
+window.resetSettingsClientRamToAuto = resetSettingsClientRamToAuto;
 
 function syncClientRamCardLockState() {
   const section = document.getElementById('settingsClientRamSection');
@@ -12476,9 +12490,14 @@ function syncClientRamCardLockState() {
   if (section) section.classList.toggle('is-disabled-setting', !hasLinkedMc);
   if (card) card.classList.toggle('is-disabled-setting', false);
   if (slider) slider.disabled = !hasLinkedMc;
+  const defBtn = document.getElementById('btnClientRamDefault');
+  if (defBtn) {
+    const n = slider ? (parseInt(slider.value, 10) || 0) : 0;
+    defBtn.disabled = n <= 0 || !hasLinkedMc;
+  }
   if (desc) {
     desc.innerHTML = hasLinkedMc
-      ? 'Allouée à votre jeu Minecraft (<code>-Xmx</code>) au lancement via Cubirium (évite la limite par défaut de 2 Go en moddé).'
+      ? 'RAM allouée à Minecraft au lancement depuis Cubirium.'
       : 'Connectez votre compte Minecraft dans l\'onglet <strong>Connexions</strong> pour configurer la RAM du client.';
   }
 }

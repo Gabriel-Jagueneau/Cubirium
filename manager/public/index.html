@@ -2314,7 +2314,11 @@
                   <label for="settingsClientMaxRamGb" class="settings-prop-name">RAM maximale du client</label>
                   <span class="settings-code-tag" id="settingsClientRamHint">Auto : 4 Go Vanilla / 6 Go Moddé</span>
                 </div>
-                <span class="range-val-badge" id="settingsClientMaxRamGbVal">Automatique</span>
+                <div class="ram-badge-actions">
+                  <button type="button" class="btn-ram-default" id="btnClientRamDefault"
+                    onclick="resetSettingsClientRamToAuto()" title="Revenir en mode Automatique">Par défaut</button>
+                  <span class="range-val-badge" id="settingsClientMaxRamGbVal">Automatique</span>
+                </div>
               </div>
               <div class="settings-slider-wrap">
                 <input type="range" id="settingsClientMaxRamGb" min="0" max="16" step="1" value="0"
