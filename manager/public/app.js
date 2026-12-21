@@ -10572,9 +10572,11 @@ function closeAboutModal() {
   if (modal) modal.style.display = 'none';
 }
 
-// Helper commun : précharge les images puis morph la fenêtre flottante compacte vers sa taille finale
+// Helper commun : précharge les images, ferme le loader, redimensionne la fenêtre invisible, puis révèle la fenêtre finale
 async function bootAndMorphStandaloneWindow(label, targetW, targetH, imageUrls = [], onBeforeReveal = null) {
-  const bootStart = performance.now();
+  const htmlEl = document.documentElement;
+  const loader = document.getElementById('standaloneBootLoader');
+
   try {
     const loads = imageUrls.map((src) => new Promise((resolve) => {
       const img = new Image();
@@ -10590,36 +10592,36 @@ async function bootAndMorphStandaloneWindow(label, targetW, targetH, imageUrls =
     }));
     await Promise.race([
       Promise.all(loads),
-      new Promise((resolve) => setTimeout(resolve, 1800))
+      new Promise((resolve) => setTimeout(resolve, 1200))
     ]);
   } catch (_) { }
 
-  // Garantit que le loader compact s'affiche proprement sans flash
-  const elapsed = performance.now() - bootStart;
-  if (elapsed < 280) {
-    await new Promise((resolve) => setTimeout(resolve, 280 - elapsed));
-  }
-
   if (typeof onBeforeReveal === 'function') onBeforeReveal();
 
+  // 1) Faire disparaître le loader compact avant tout resize (aucun jitter/étirement)
+  htmlEl.classList.add('is-boot-hiding-loader');
+  await new Promise((resolve) => setTimeout(resolve, 165));
+  htmlEl.classList.add('is-boot-gone');
+
+  // 2) Redimensionner la fenêtre pendant qu'elle est invisible (transition instantanée et propre)
   try {
     await fetch('/api/app/morph-window', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ label, width: targetW, height: targetH, durationMs: 280 })
+      body: JSON.stringify({ label, width: targetW, height: targetH, durationMs: 0 })
     });
   } catch (_) { }
+  await new Promise((resolve) => setTimeout(resolve, 35));
 
-  // Attendre la fin du redimensionnement avant de révéler la fenêtre finale
-  await new Promise((resolve) => setTimeout(resolve, 300));
-
+  // 3) Monter le contenu à la taille finale exacte puis l'afficher en fondu propre
+  htmlEl.classList.add('is-boot-ready');
   requestAnimationFrame(() => {
-    document.documentElement.classList.add('is-boot-ready');
-    setTimeout(() => {
-      document.documentElement.classList.remove('is-boot-loading');
-      const loader = document.getElementById('standaloneBootLoader');
-      if (loader) loader.style.display = 'none';
-    }, 320);
+    requestAnimationFrame(() => {
+      htmlEl.classList.add('is-boot-revealed');
+      setTimeout(() => {
+        htmlEl.classList.remove('is-boot-loading', 'is-boot-hiding-loader');
+      }, 280);
+    });
   });
 }
 

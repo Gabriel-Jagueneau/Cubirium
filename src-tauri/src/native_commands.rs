@@ -722,6 +722,17 @@ pub fn morph_window_centered(
 
     let handle = app.clone();
     let lbl = label.to_string();
+    if duration_ms == 0 {
+        let x = center_x - target_w / 2.0;
+        let y = center_y - target_h / 2.0;
+        let _ = app.run_on_main_thread(move || {
+            if let Some(win) = handle.get_webview_window(&lbl) {
+                let _ = win.set_size(tauri::Size::Logical(tauri::LogicalSize::new(target_w, target_h)));
+                let _ = win.set_position(tauri::Position::Logical(tauri::LogicalPosition::new(x, y)));
+            }
+        });
+        return;
+    }
     let dur = duration_ms.clamp(120, 480);
     tauri::async_runtime::spawn(async move {
         let steps = ((dur as f64) / 16.0).round().max(8.0) as u32;

@@ -42,10 +42,17 @@
     }
     html.is-standalone-boot.is-boot-ready #aboutModal,
     html.is-standalone-boot.is-boot-ready #welcomeModal {
-      opacity: 1 !important;
+      opacity: 0;
       visibility: visible !important;
       pointer-events: auto !important;
-      transition: opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1) !important;
+      transform: scale(0.975);
+      transition: opacity 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+                  transform 0.28s cubic-bezier(0.22, 1, 0.36, 1) !important;
+    }
+    html.is-standalone-boot.is-boot-revealed #aboutModal,
+    html.is-standalone-boot.is-boot-revealed #welcomeModal {
+      opacity: 1 !important;
+      transform: scale(1) !important;
     }
     #standaloneBootLoader {
       display: none;
@@ -60,16 +67,21 @@
       border: 1px solid rgba(255, 255, 255, 0.12);
       border-radius: 20px;
       opacity: 1;
-      transition: opacity 0.24s ease;
+      transition: opacity 0.16s ease, transform 0.16s ease;
     }
     html.is-boot-loading #standaloneBootLoader {
       display: flex !important;
       opacity: 1 !important;
       visibility: visible !important;
     }
+    html.is-boot-hiding-loader #standaloneBootLoader,
     html.is-boot-ready #standaloneBootLoader {
       opacity: 0 !important;
+      transform: scale(0.96);
       pointer-events: none !important;
+    }
+    html.is-boot-gone #standaloneBootLoader {
+      display: none !important;
     }
     .standalone-boot-logo {
       width: 56px;
@@ -82,6 +94,7 @@
       border-radius: 50%;
       border: 2.5px solid rgba(255, 255, 255, 0.12);
       border-top-color: #6366f1;
+      will-change: transform;
       animation: bootSpin 0.72s linear infinite;
     }
     @keyframes bootSpin { to { transform: rotate(360deg); } }
