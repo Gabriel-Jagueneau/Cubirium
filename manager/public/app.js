@@ -13368,7 +13368,8 @@ async function startInAppUpdate() {
         targetVersion: pendingUpdateData.latestVersion,
         releaseName: pendingUpdateData.releaseName,
         releaseNotes: pendingUpdateData.releaseNotes,
-        downloadUrl: pendingUpdateData.downloadUrl || ''
+        downloadUrl: pendingUpdateData.downloadUrl || '',
+        sha256: pendingUpdateData.sha256 || ''
       })
     });
     const data = await res.json();
@@ -13424,10 +13425,12 @@ let mcAccountsState = {
 let mcLaunchPromptDismissedForRun = null; // worldId dismissed for current run session
 let isLaunchingMinecraftClient = false;
 
-function getMcAvatarUrl(uuid, size = 48) {
-  const clean = String(uuid || '').replace(/[^a-fA-F0-9]/g, '');
-  if (!clean) return '/assets/favicon.png';
-  return `https://mc-heads.net/avatar/${clean}/${size}`;
+function getMcAvatarUrl(uuid, size = 48, username = '') {
+  const cleanUuid = String(uuid || '').replace(/[^a-fA-F0-9]/g, '');
+  const safeName = String(username || '').trim().replace(/[^a-zA-Z0-9_]/g, '');
+  const id = cleanUuid || safeName;
+  if (!id) return '/assets/favicon.png';
+  return `https://minotar.net/helm/${encodeURIComponent(id)}/${size}`;
 }
 
 function getActiveLinkedMcAccount() {
@@ -13497,7 +13500,13 @@ function renderWelcomeAccountStep() {
   if (active) {
     connectedBox.style.display = 'flex';
     portalBox.style.display = 'none';
-    if (avatarEl) avatarEl.src = getMcAvatarUrl(active.uuid, 64);
+    if (avatarEl) {
+      avatarEl.onerror = () => {
+        avatarEl.onerror = null;
+        avatarEl.src = '/assets/favicon.png';
+      };
+      avatarEl.src = getMcAvatarUrl(active.uuid, 64, active.username);
+    }
     if (nameEl) nameEl.textContent = active.username;
     if (subEl) {
       subEl.textContent = 'Connecté au Launcher Minecraft';
@@ -14123,7 +14132,7 @@ function renderPlayersOverlayBody() {
       return `
         <div class="players-overlay-row">
           <div class="players-overlay-player">
-            <img class="players-overlay-head" src="https://mc-heads.net/avatar/${encodeURIComponent(name)}/32" alt="" onerror="this.src='/assets/favicon.png'" />
+            <img class="players-overlay-head" src="https://minotar.net/helm/${encodeURIComponent(name)}/32" alt="" onerror="this.src='/assets/favicon.png'" />
             <span class="players-overlay-name">${escapeHtml(name)}</span>
             ${isOp ? '<span class="players-overlay-op-tag">OP</span>' : ''}
           </div>
@@ -14148,7 +14157,7 @@ function renderPlayersOverlayBody() {
       return `
         <div class="players-overlay-row">
           <div class="players-overlay-player">
-            <img class="players-overlay-head" src="https://mc-heads.net/avatar/${encodeURIComponent(name)}/32" alt="" onerror="this.src='/assets/favicon.png'" />
+            <img class="players-overlay-head" src="https://minotar.net/helm/${encodeURIComponent(name)}/32" alt="" onerror="this.src='/assets/favicon.png'" />
             <span class="players-overlay-name">${escapeHtml(name)}</span>
           </div>
           <div class="players-overlay-actions">
@@ -14167,7 +14176,7 @@ function renderPlayersOverlayBody() {
       return `
         <div class="players-overlay-row">
           <div class="players-overlay-player">
-            <img class="players-overlay-head" src="https://mc-heads.net/avatar/${encodeURIComponent(name)}/32" alt="" onerror="this.src='/assets/favicon.png'" />
+            <img class="players-overlay-head" src="https://minotar.net/helm/${encodeURIComponent(name)}/32" alt="" onerror="this.src='/assets/favicon.png'" />
             <span class="players-overlay-name">${escapeHtml(name)}</span>
           </div>
           <div class="players-overlay-actions">

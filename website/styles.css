@@ -2687,6 +2687,59 @@ code {
   background: rgba(255, 255, 255, 0.02);
 }
 
+/* Pages légales statiques (/confidentialite, /conditions, /mentions-legales) */
+.legal-page-main {
+  position: relative;
+  z-index: 2;
+  padding: 120px 24px 80px;
+  min-height: calc(100vh - 220px);
+}
+
+.legal-page-card {
+  max-width: 780px;
+  margin: 0 auto;
+  background: rgba(16, 21, 34, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 16px;
+  overflow: hidden;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.legal-page-header {
+  padding: 28px 32px 22px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.legal-page-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.84rem;
+  color: #94a3b8;
+  text-decoration: none;
+  margin-bottom: 14px;
+}
+
+.legal-page-back:hover {
+  color: #ffffff;
+}
+
+.legal-page-title {
+  margin: 0;
+  font-size: 1.75rem;
+  font-weight: 700;
+  color: #ffffff;
+  letter-spacing: -0.02em;
+}
+
+.legal-page-body {
+  max-height: none;
+  overflow: visible;
+  padding: 28px 32px 32px;
+}
+
 /* ==========================================================================
    LAYOUT PREVIEW HERO 1:1 FIDÈLE À L'APPLICATION RÉELLE (DOM & STYLES EXACTS)
    ========================================================================== */

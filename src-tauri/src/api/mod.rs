@@ -701,6 +701,12 @@ async fn post_apply_update(
             }
         }
 
+        let Some(exp_hex) = expected_sha256.clone() else {
+            let msg = "Impossible de vérifier l'intégrité SHA-256 de la mise à jour (API GitHub indisponible). Réessayez dans un instant.".to_string();
+            set_update_progress(&st, false, 0, "error", &msg, false, Some(msg.clone())).await;
+            return;
+        };
+
         let resp = match client.get(&dl_url).send().await {
             Ok(r) if r.status().is_success() => r,
             Ok(r) => {
@@ -777,14 +783,12 @@ async fn post_apply_update(
             set_update_progress(&st, false, 0, "error", &msg, false, Some(msg.clone())).await;
             return;
         }
-        if let Some(ref exp_hex) = expected_sha256 {
-            let actual_hex = format!("{:x}", hasher.finalize());
-            if &actual_hex != exp_hex {
-                let _ = tokio::fs::remove_file(&dest_path).await;
-                let msg = "Vérification d'intégrité SHA-256 échouée pour la mise à jour.".to_string();
-                set_update_progress(&st, false, 0, "error", &msg, false, Some(msg.clone())).await;
-                return;
-            }
+        let actual_hex = format!("{:x}", hasher.finalize());
+        if actual_hex != exp_hex {
+            let _ = tokio::fs::remove_file(&dest_path).await;
+            let msg = "Vérification d'intégrité SHA-256 échouée pour la mise à jour.".to_string();
+            set_update_progress(&st, false, 0, "error", &msg, false, Some(msg.clone())).await;
+            return;
         }
 
         // Sauvegarder les notes pour les afficher une fois la nouvelle version ouverte
