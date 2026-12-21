@@ -10574,6 +10574,7 @@ function closeAboutModal() {
 
 // Helper commun : précharge les images puis morph la fenêtre flottante compacte vers sa taille finale
 async function bootAndMorphStandaloneWindow(label, targetW, targetH, imageUrls = [], onBeforeReveal = null) {
+  const bootStart = performance.now();
   try {
     const loads = imageUrls.map((src) => new Promise((resolve) => {
       const img = new Image();
@@ -10589,17 +10590,28 @@ async function bootAndMorphStandaloneWindow(label, targetW, targetH, imageUrls =
     }));
     await Promise.race([
       Promise.all(loads),
-      new Promise((resolve) => setTimeout(resolve, 1600))
+      new Promise((resolve) => setTimeout(resolve, 1800))
     ]);
   } catch (_) { }
 
+  // Garantit que le loader compact s'affiche proprement sans flash
+  const elapsed = performance.now() - bootStart;
+  if (elapsed < 280) {
+    await new Promise((resolve) => setTimeout(resolve, 280 - elapsed));
+  }
+
   if (typeof onBeforeReveal === 'function') onBeforeReveal();
 
-  fetch('/api/app/morph-window', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ label, width: targetW, height: targetH, durationMs: 260 })
-  }).catch(() => { });
+  try {
+    await fetch('/api/app/morph-window', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ label, width: targetW, height: targetH, durationMs: 280 })
+    });
+  } catch (_) { }
+
+  // Attendre la fin du redimensionnement avant de révéler la fenêtre finale
+  await new Promise((resolve) => setTimeout(resolve, 300));
 
   requestAnimationFrame(() => {
     document.documentElement.classList.add('is-boot-ready');
@@ -14144,6 +14156,19 @@ if (new URLSearchParams(window.location.search).get('view') === 'uninstall') {
     });
   }
 
+  let pollTimer = null;
+  const stepNodesById = new Map();
+
+  function renderUninstallStepIcon(st) {
+    if (st === 'active') {
+      return '<span class="uninstall-step-spinner"></span>';
+    }
+    if (st === 'done') {
+      return '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>';
+    }
+    return '<span class="uninstall-step-dot"></span>';
+  }
+
   function renderUninstallProgress(prog) {
     if (!prog) return;
     if (titleEl && prog.title) titleEl.textContent = prog.title;
@@ -14156,17 +14181,41 @@ if (new URLSearchParams(window.location.search).get('view') === 'uninstall') {
     if (root) root.classList.toggle('is-done', Boolean(prog.done));
 
     if (stepsEl && Array.isArray(prog.steps)) {
-      stepsEl.innerHTML = prog.steps.map((s) => {
+      prog.steps.forEach((s, idx) => {
+        const key = s.id || String(idx);
         const st = s.status || 'pending';
-        let iconHtml = '<span class="uninstall-step-dot"></span>';
-        if (st === 'active') {
-          iconHtml = '<span class="uninstall-step-spinner"></span>';
-        } else if (st === 'done') {
-          iconHtml = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>';
+        const label = String(s.label || '');
+        let entry = stepNodesById.get(key);
+        if (!entry) {
+          const li = document.createElement('li');
+          li.className = `uninstall-step-row is-${st}`;
+          const iconSpan = document.createElement('span');
+          iconSpan.className = 'uninstall-step-icon';
+          iconSpan.innerHTML = renderUninstallStepIcon(st);
+          const textSpan = document.createElement('span');
+          textSpan.textContent = label;
+          li.appendChild(iconSpan);
+          li.appendChild(textSpan);
+          stepsEl.appendChild(li);
+          entry = { li, iconSpan, textSpan, status: st, label };
+          stepNodesById.set(key, entry);
+        } else {
+          // Ne met à jour le DOM que si le statut ou le texte change réellement (spinner fluide 60fps)
+          if (entry.status !== st) {
+            entry.li.className = `uninstall-step-row is-${st}`;
+            entry.iconSpan.innerHTML = renderUninstallStepIcon(st);
+            entry.status = st;
+          }
+          if (entry.label !== label) {
+            entry.textSpan.textContent = label;
+            entry.label = label;
+          }
         }
-        const safeLabel = typeof escapeHtml === 'function' ? escapeHtml(s.label || '') : String(s.label || '');
-        return `<li class="uninstall-step-row is-${st}"><span class="uninstall-step-icon">${iconHtml}</span><span>${safeLabel}</span></li>`;
-      }).join('');
+      });
+    }
+
+    if (prog.done && typeof pollTimer !== 'undefined' && pollTimer) {
+      clearInterval(pollTimer);
     }
   }
 
@@ -14181,7 +14230,7 @@ if (new URLSearchParams(window.location.search).get('view') === 'uninstall') {
   }
 
   pollUninstallStatus();
-  const pollTimer = setInterval(pollUninstallStatus, 250);
+  pollTimer = setInterval(pollUninstallStatus, 250);
   try {
     const unSse = new EventSource('/api/events');
     unSse.onmessage = (ev) => {

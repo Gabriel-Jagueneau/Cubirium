@@ -894,10 +894,11 @@ pub async fn start_uninstall_pipeline(state: AppState, opts: UninstallOptions) -
     }
 
     tokio::spawn(async move {
-        // Laisser un court instant à la fenêtre autonome pour s'afficher
-        tokio::time::sleep(std::time::Duration::from_millis(450)).await;
+        // Laisser la fenêtre autonome s'afficher proprement avant d'avancer
+        tokio::time::sleep(std::time::Duration::from_millis(650)).await;
 
         // Étape 1 : Arrêt des serveurs, tunnel et profils temporaires Launcher
+        let t1 = std::time::Instant::now();
         emit_uninstall_progress(
             &state,
             18,
@@ -919,9 +920,12 @@ pub async fn start_uninstall_pipeline(state: AppState, opts: UninstallOptions) -
         let _ = state.tunnel.release_subdomain(keep_days).await;
         let _ = state.tunnel.stop().await;
         let _ = tokio::task::spawn_blocking(minecraft_client::cleanup_temporary_launcher_profiles).await;
-        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+        if let Some(rem) = std::time::Duration::from_millis(950).checked_sub(t1.elapsed()) {
+            tokio::time::sleep(rem).await;
+        }
 
         // Étape 2 : Suppression des données sélectionnées
+        let t2 = std::time::Instant::now();
         emit_uninstall_progress(
             &state,
             44,
@@ -945,9 +949,12 @@ pub async fn start_uninstall_pipeline(state: AppState, opts: UninstallOptions) -
             clean_uninstall_data_dirs(&support, &legacy, &opts_for_data);
         })
         .await;
-        tokio::time::sleep(std::time::Duration::from_millis(280)).await;
+        if let Some(rem) = std::time::Duration::from_millis(1100).checked_sub(t2.elapsed()) {
+            tokio::time::sleep(rem).await;
+        }
 
         // Étape 3 : Nettoyage des caches système et raccourcis
+        let t3 = std::time::Instant::now();
         emit_uninstall_progress(
             &state,
             70,
@@ -976,7 +983,9 @@ pub async fn start_uninstall_pipeline(state: AppState, opts: UninstallOptions) -
             cleanup_windows_shortcuts_and_caches(clean_caches);
         })
         .await;
-        tokio::time::sleep(std::time::Duration::from_millis(280)).await;
+        if let Some(rem) = std::time::Duration::from_millis(950).checked_sub(t3.elapsed()) {
+            tokio::time::sleep(rem).await;
+        }
 
         // Étape 4 : Préparation et lancement de la désinstallation système du binaire
         emit_uninstall_progress(
@@ -995,7 +1004,7 @@ pub async fn start_uninstall_pipeline(state: AppState, opts: UninstallOptions) -
         )
         .await;
 
-        tokio::time::sleep(std::time::Duration::from_millis(320)).await;
+        tokio::time::sleep(std::time::Duration::from_millis(950)).await;
 
         emit_uninstall_progress(
             &state,
@@ -1014,7 +1023,7 @@ pub async fn start_uninstall_pipeline(state: AppState, opts: UninstallOptions) -
         .await;
 
         // Laisser l'utilisateur voir clairement la confirmation 100 % avant disparition
-        tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
+        tokio::time::sleep(std::time::Duration::from_millis(1600)).await;
 
         // Lancer le nettoyage post-fermeture du binaire / bundle / registre système
         #[cfg(target_os = "macos")]

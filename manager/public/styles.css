@@ -2401,7 +2401,7 @@ body.platform-windows.about-standalone-window .modal-card-about {
   border-radius: 16px !important;
 }
 
-body.about-standalone-window > *:not(#aboutModal) {
+body.about-standalone-window > *:not(#aboutModal):not(#standaloneBootLoader) {
   display: none !important;
 }
 
@@ -8252,7 +8252,7 @@ body.platform-windows.welcome-standalone-window .welcome-stage-card {
   border-radius: 16px !important;
 }
 
-body.welcome-standalone-window > *:not(#welcomeModal) {
+body.welcome-standalone-window > *:not(#welcomeModal):not(#standaloneBootLoader) {
   display: none !important;
 }
 
@@ -8370,6 +8370,7 @@ body.welcome-standalone-window .welcome-stage-card {
 
 .welcome-stage-card .welcome-page.is-active {
   opacity: 1;
+  visibility: visible;
   pointer-events: auto;
   transform: translate3d(0, 0, 0);
   z-index: 3;
@@ -8377,6 +8378,7 @@ body.welcome-standalone-window .welcome-stage-card {
 
 .welcome-stage-card .welcome-page.is-before {
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
   transform: translate3d(-34px, 0, 0);
   z-index: 2;
@@ -8384,6 +8386,7 @@ body.welcome-standalone-window .welcome-stage-card {
 
 .welcome-stage-card .welcome-page.is-after {
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
   transform: translate3d(34px, 0, 0);
   z-index: 2;
@@ -10284,18 +10287,18 @@ body.uninstall-standalone-window > *:not(#uninstallStandaloneRoot) {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center 54%;
-  opacity: 0.9;
-  transform: scale(1.03);
-  filter: saturate(1.08) contrast(1.06) brightness(0.92);
+  object-position: center 46%;
+  opacity: 1;
+  transform: scale(1.02);
+  filter: saturate(1.12) contrast(1.06) brightness(0.95);
 }
 
 .uninstall-hero-bg-overlay {
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(ellipse 72% 54% at 50% 24%, rgba(20, 8, 8, 0.24) 0%, rgba(12, 8, 10, 0.56) 68%, rgba(9, 8, 12, 0.86) 100%),
-    linear-gradient(to bottom, rgba(12, 8, 10, 0.28) 0%, rgba(10, 8, 12, 0.62) 52%, rgba(9, 10, 15, 0.92) 100%);
+    radial-gradient(ellipse 76% 58% at 50% 34%, rgba(18, 6, 8, 0.08) 0%, rgba(10, 7, 11, 0.28) 65%, rgba(8, 8, 13, 0.62) 100%),
+    linear-gradient(to bottom, rgba(10, 6, 8, 0.14) 0%, rgba(10, 7, 11, 0.22) 48%, rgba(8, 9, 14, 0.68) 100%);
 }
 
 .uninstall-standalone-content {
@@ -10304,17 +10307,19 @@ body.uninstall-standalone-window > *:not(#uninstallStandaloneRoot) {
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 20px;
-  padding: 40px 38px 30px;
+  gap: 14px;
+  padding: 28px 34px 26px;
 }
 
 .uninstall-standalone-header {
+  flex: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   text-align: center;
-  gap: 10px;
-  padding-bottom: 6px;
+  gap: 8px;
+  padding: 8px 0 6px;
   cursor: grab;
 }
 
@@ -10323,64 +10328,66 @@ body.uninstall-standalone-window > *:not(#uninstallStandaloneRoot) {
 }
 
 .uninstall-standalone-wordmark {
-  height: 54px;
+  height: 58px;
   width: auto;
   object-fit: contain;
-  margin: 4px 0 18px;
-  filter: drop-shadow(0 8px 24px rgba(0, 0, 0, 0.65));
+  margin: 0 0 12px;
+  filter: drop-shadow(0 8px 26px rgba(0, 0, 0, 0.72));
 }
 
 .uninstall-standalone-header h2 {
   margin: 0;
-  font-size: 1.24rem;
+  font-size: 1.2rem;
   font-weight: 700;
   color: #ffffff;
   letter-spacing: -0.015em;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.65);
 }
 
 .uninstall-standalone-header p {
   margin: 0;
-  font-size: 0.86rem;
-  color: #cbd5e1;
-  line-height: 1.45;
+  font-size: 0.84rem;
+  color: #e2e8f0;
+  line-height: 1.4;
   max-width: 100%;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.65);
 }
 
 .uninstall-standalone-progress-box {
   display: flex;
   flex-direction: column;
-  gap: 9px;
-  padding: 14px 18px;
-  border-radius: 13px;
-  background: rgba(9, 10, 15, 0.62);
+  gap: 8px;
+  padding: 12px 15px;
+  border-radius: 12px;
+  background: rgba(9, 10, 15, 0.48);
   border: 1px solid rgba(255, 255, 255, 0.14);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
 }
 
 .uninstall-standalone-progress-meta {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   color: #cbd5e1;
 }
 
 .uninstall-standalone-pct {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.84rem;
+  font-size: 0.82rem;
   font-weight: 700;
   color: #f8fafc;
 }
 
 .uninstall-standalone-progress-track {
   width: 100%;
-  height: 8px;
+  height: 7px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.14);
   overflow: hidden;
   flex-shrink: 0;
 }
@@ -10389,7 +10396,7 @@ body.uninstall-standalone-window > *:not(#uninstallStandaloneRoot) {
   height: 100%;
   border-radius: 999px;
   background: #ef4444;
-  transition: width 0.28s ease, background-color 0.25s ease;
+  transition: width 0.35s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.25s ease;
 }
 
 .uninstall-standalone-shell.is-done .uninstall-standalone-progress-fill {
@@ -10400,43 +10407,43 @@ body.uninstall-standalone-window > *:not(#uninstallStandaloneRoot) {
   list-style: none;
   margin: 0;
   padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  flex: 1;
-  justify-content: center;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  flex: 0 0 auto;
 }
 
 .uninstall-step-row {
   display: flex;
   align-items: center;
-  gap: 13px;
-  padding: 12px 16px;
-  border-radius: 12px;
-  background: rgba(9, 10, 15, 0.58);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  font-size: 0.86rem;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: rgba(9, 10, 15, 0.44);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  font-size: 0.77rem;
+  line-height: 1.3;
   color: #cbd5e1;
-  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+  transition: background-color 0.24s ease, border-color 0.24s ease, color 0.24s ease;
 }
 
 .uninstall-step-row.is-active {
-  background: rgba(239, 68, 68, 0.16);
-  border-color: rgba(239, 68, 68, 0.36);
+  background: rgba(239, 68, 68, 0.18);
+  border-color: rgba(239, 68, 68, 0.42);
   color: #ffffff;
 }
 
 .uninstall-step-row.is-done {
-  background: rgba(16, 185, 129, 0.14);
-  border-color: rgba(16, 185, 129, 0.32);
+  background: rgba(16, 185, 129, 0.16);
+  border-color: rgba(16, 185, 129, 0.38);
   color: #ecfdf5;
 }
 
 .uninstall-step-icon {
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -10444,17 +10451,23 @@ body.uninstall-standalone-window > *:not(#uninstallStandaloneRoot) {
 }
 
 .uninstall-step-dot {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
-  background: rgba(148, 163, 184, 0.45);
+  background: rgba(203, 213, 225, 0.5);
 }
 
 .uninstall-step-spinner {
-  width: 14px;
-  height: 14px;
+  width: 13px;
+  height: 13px;
   border-radius: 50%;
-  border: 2px solid rgba(239, 68, 68, 0.28);
-  border-top-color: #ef4444;
-  animation: spin 0.75s linear infinite;
+  border: 2px solid rgba(255, 255, 255, 0.22);
+  border-top-color: #f87171;
+  will-change: transform;
+  animation: uninstallStepSpin 0.75s linear infinite;
+}
+
+@keyframes uninstallStepSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
 }

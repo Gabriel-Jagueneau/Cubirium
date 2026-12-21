@@ -32,12 +32,17 @@
     html.is-boot-loading #aboutModal,
     html.is-boot-loading #welcomeModal {
       opacity: 0 !important;
+      visibility: hidden !important;
       pointer-events: none !important;
-      transition: opacity 0.28s ease !important;
+    }
+    html.is-boot-loading #welcomeModal .welcome-page {
+      opacity: 0 !important;
+      visibility: hidden !important;
     }
     html.is-standalone-boot.is-boot-ready #aboutModal,
     html.is-standalone-boot.is-boot-ready #welcomeModal {
       opacity: 1 !important;
+      visibility: visible !important;
       pointer-events: auto !important;
       transition: opacity 0.3s cubic-bezier(0.22, 1, 0.36, 1) !important;
     }
@@ -57,11 +62,13 @@
       transition: opacity 0.24s ease;
     }
     html.is-boot-loading #standaloneBootLoader {
-      display: flex;
+      display: flex !important;
+      opacity: 1 !important;
+      visibility: visible !important;
     }
     html.is-boot-ready #standaloneBootLoader {
-      opacity: 0;
-      pointer-events: none;
+      opacity: 0 !important;
+      pointer-events: none !important;
     }
     .standalone-boot-logo {
       width: 56px;
