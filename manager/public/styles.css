@@ -2814,13 +2814,19 @@ body.about-standalone-window .modal-card-about {
   scrollbar-gutter: auto !important;
 }
 
-#createModal .modal-content > .tab-pane.active > form > *:not(.modal-footer) {
+#createModal .modal-content > .tab-pane.active > form > *:not(.modal-footer):not(.crossplay-info-banner) {
   margin-left: 24px;
   margin-right: 24px;
 }
 
-#createModal .modal-content > .tab-pane.active > form > *:first-child {
+#createModal .modal-content > .tab-pane.active > form > *:first-child:not(.crossplay-info-banner) {
   margin-top: 20px;
+}
+
+#createModal .modal-content > .tab-pane.active > form > .crossplay-info-banner {
+  margin: 0 0 22px 0;
+  width: 100%;
+  box-sizing: border-box;
 }
 
 #createModal .modal-footer {
@@ -2988,36 +2994,38 @@ select option {
   flex-shrink: 0;
 }
 
-/* En-tête épuré de compatibilité Crossplay (sans boîtes imbriquées) */
+/* En-tête pleine largeur et aéré de compatibilité Crossplay */
 .crossplay-info-banner {
-  padding: 2px 2px 14px;
-  margin-bottom: 18px;
+  padding: 18px 24px;
+  background: rgba(255, 255, 255, 0.02);
   border-bottom: 1px solid var(--border-color);
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 12px;
 }
 
 .crossplay-platforms-row {
   display: flex;
   align-items: center;
-  gap: 12px;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
   flex-wrap: wrap;
 }
 
 .platform-chip {
   display: inline-flex;
   align-items: center;
-  gap: 9px;
+  gap: 12px;
   color: var(--text-main);
-  font-size: 0.78rem;
+  font-size: 0.8rem;
   font-weight: 600;
 }
 
 .platform-chip-label {
   font-size: 0.72rem;
   font-weight: 700;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
 }
 
@@ -3032,14 +3040,14 @@ select option {
 .platform-icons {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 10px;
   color: #cbd5e1;
 }
 
 .platform-icons svg {
   display: block;
   flex-shrink: 0;
-  opacity: 0.9;
+  opacity: 0.92;
 }
 
 .crossplay-arrow {
@@ -3052,9 +3060,9 @@ select option {
 }
 
 .crossplay-banner-desc {
-  font-size: 0.78rem;
+  font-size: 0.8rem;
   color: var(--text-muted);
-  line-height: 1.45;
+  line-height: 1.5;
   margin: 0;
 }
 
