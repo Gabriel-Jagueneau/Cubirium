@@ -703,253 +703,1659 @@ function buildWorldPublicPage(sub, entry, tunnel) {
     '</main></body></html>';
 }
 
+const ADMIN_ICON_DATA_URI = "data:image/png;base64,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";
+
 function buildAdminPanelHtml() {
   return `<!DOCTYPE html>
 <html lang="fr">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Cubirium - Administration du relais</title>
+<title>Cubirium - Relais</title>
+<link rel="icon" type="image/png" href="${ADMIN_ICON_DATA_URI}">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
-  *{box-sizing:border-box;margin:0;padding:0}
-  body{min-height:100vh;background:#090b12;color:#e2e8f0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;font-size:14px;line-height:1.45}
-  .wrap{max-width:1180px;margin:0 auto;padding:28px 20px 60px}
-  .topbar{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:24px;flex-wrap:wrap}
-  .brand h1{font-size:1.3rem;font-weight:700;color:#fff;letter-spacing:-.02em}
-  .brand p{font-size:.82rem;color:#94a3b8;margin-top:2px}
-  .actions{display:flex;gap:8px;align-items:center}
-  button{font:inherit;cursor:pointer;border:1px solid rgba(255,255,255,.12);border-radius:9px;padding:7px 14px;background:rgba(255,255,255,.05);color:#f1f5f9;font-size:.82rem;font-weight:600;transition:background .15s,border-color .15s}
-  button:hover{background:rgba(255,255,255,.1)}
-  .btn-primary{background:#6366f1;border-color:#6366f1;color:#fff}
-  .btn-primary:hover{background:#4f46e5}
-  .btn-danger{background:rgba(239,68,68,.14);border-color:rgba(239,68,68,.35);color:#fecaca}
-  .btn-danger:hover{background:rgba(239,68,68,.24)}
-  .btn-ok{background:rgba(16,185,129,.14);border-color:rgba(16,185,129,.35);color:#a7f3d0}
-  .btn-ok:hover{background:rgba(16,185,129,.24)}
-  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-bottom:22px}
-  .kpi{background:#111420;border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:16px 18px}
-  .kpi span{display:block;font-size:.76rem;color:#94a3b8;text-transform:uppercase;letter-spacing:.04em}
-  .kpi strong{display:block;font-size:1.55rem;font-weight:700;color:#fff;margin-top:6px}
-  .card{background:#111420;border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:18px;margin-bottom:18px}
-  .card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;flex-wrap:wrap}
-  .card-head h2{font-size:1rem;font-weight:700;color:#fff}
-  .ban-form{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-  input,select{font:inherit;font-size:.82rem;color:#f8fafc;background:#0a0d16;border:1px solid rgba(255,255,255,.12);border-radius:9px;padding:7px 11px;outline:none}
-  input:focus,select:focus{border-color:#6366f1}
-  .table-wrap{overflow-x:auto}
-  table{width:100%;border-collapse:collapse;font-size:.82rem}
-  th,td{text-align:left;padding:10px 12px;border-bottom:1px solid rgba(255,255,255,.06);white-space:nowrap}
-  th{color:#94a3b8;font-weight:600;font-size:.75rem;text-transform:uppercase;letter-spacing:.03em}
-  td.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
-  .badge{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border-radius:999px;font-size:.72rem;font-weight:600;border:1px solid rgba(255,255,255,.1)}
-  .badge.on{background:rgba(16,185,129,.14);border-color:rgba(16,185,129,.35);color:#6ee7b7}
-  .badge.off{background:rgba(148,163,184,.1);color:#94a3b8}
-  .badge.park{background:rgba(245,158,11,.14);border-color:rgba(245,158,11,.35);color:#fcd34d}
-  .badge.ban{background:rgba(239,68,68,.16);border-color:rgba(239,68,68,.38);color:#fca5a5}
-  .login-box{max-width:380px;margin:12vh auto;background:#111420;border:1px solid rgba(255,255,255,.1);border-radius:16px;padding:28px}
-  .login-box h1{font-size:1.2rem;margin-bottom:6px;color:#fff}
-  .login-box p{font-size:.82rem;color:#94a3b8;margin-bottom:18px}
-  .login-box input{width:100%;margin-bottom:12px}
-  .login-box button{width:100%}
-  .err{color:#fca5a5;font-size:.8rem;margin-top:10px;min-height:18px}
-  .muted{color:#64748b}
-  .tabs{display:flex;gap:6px;margin-bottom:16px}
-  .tab.active{background:#6366f1;border-color:#6366f1;color:#fff}
+  :root {
+    color-scheme: dark;
+    --bg-main: #0a0d14;
+    --bg-surface: #101522;
+    --bg-card: #151c2e;
+    --bg-card-hover: #1b243b;
+    --bg-terminal: #07090e;
+    --border-color: rgba(255, 255, 255, 0.08);
+    --border-strong: rgba(255, 255, 255, 0.14);
+    --border-active: rgba(99, 102, 241, 0.42);
+    --text-main: #f1f5f9;
+    --text-muted: #94a3b8;
+    --text-dim: #64748b;
+    --accent-green: #10b981;
+    --accent-green-glow: rgba(16, 185, 129, 0.22);
+    --accent-indigo: #6366f1;
+    --accent-indigo-hover: #4f46e5;
+    --accent-amber: #f59e0b;
+    --accent-red: #ef4444;
+    --radius-sm: 8px;
+    --radius-md: 12px;
+    --radius-lg: 18px;
+    --radius-pill: 9999px;
+    --shadow-main: 0 12px 34px -10px rgba(0, 0, 0, 0.65);
+    --shadow-card: 0 4px 20px -2px rgba(0, 0, 0, 0.45);
+    --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+  }
+
+  *::-webkit-scrollbar { width: 5px; height: 5px; }
+  *::-webkit-scrollbar-track { background: transparent; }
+  *::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.2); border-radius: 9999px; }
+  *::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.38); }
+
+  html, body {
+    height: 100%;
+    background: var(--bg-main);
+    color: var(--text-main);
+    font-size: 14px;
+    line-height: 1.45;
+    overflow: hidden;
+  }
+
+  .mono {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  button {
+    font: inherit;
+    cursor: pointer;
+    border: none;
+    background: transparent;
+    color: inherit;
+  }
+
+  button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  /* Ambient background glow */
+  .ambient {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    background:
+      radial-gradient(640px 420px at 12% 8%, rgba(99, 102, 241, 0.12), transparent 70%),
+      radial-gradient(520px 360px at 88% 92%, rgba(16, 185, 129, 0.08), transparent 70%);
+  }
+
+  /* Boot loader */
+  .boot-view {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    z-index: 10;
+    background: var(--bg-main);
+  }
+
+  .boot-spinner {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    border: 2.5px solid rgba(255, 255, 255, 0.12);
+    border-top-color: var(--accent-indigo);
+    animation: spin 0.75s linear infinite;
+  }
+
+  @keyframes spin {
+    to { transform: rotate(360deg); }
+  }
+
+  /* Buttons matching desktop app */
+  .btn-primary {
+    background: var(--accent-indigo);
+    color: #fff;
+    font-size: 0.84rem;
+    font-weight: 600;
+    padding: 9px 18px;
+    border-radius: var(--radius-pill);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    box-shadow: 0 4px 14px rgba(99, 102, 241, 0.28);
+    transition: background-color 0.18s ease, transform 0.15s ease, box-shadow 0.18s ease;
+  }
+  .btn-primary:hover:not(:disabled) { background: var(--accent-indigo-hover); }
+
+  .btn-secondary {
+    background: var(--bg-card);
+    color: var(--text-muted);
+    border: 1px solid var(--border-color);
+    font-size: 0.82rem;
+    font-weight: 600;
+    padding: 7px 14px;
+    border-radius: var(--radius-pill);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    transition: background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+  }
+  .btn-secondary:hover:not(:disabled) {
+    color: var(--text-main);
+    background: rgba(255, 255, 255, 0.08);
+    border-color: var(--border-strong);
+  }
+
+  .btn-icon {
+    width: 32px;
+    height: 32px;
+    border-radius: var(--radius-pill);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--border-color);
+    color: var(--text-muted);
+    transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+  }
+  .btn-icon:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.09);
+    color: var(--text-main);
+    border-color: var(--border-strong);
+  }
+  .btn-icon.is-spinning svg {
+    animation: spin 0.7s linear infinite;
+  }
+
+  .btn-act {
+    height: 29px;
+    padding: 0 11px;
+    border-radius: var(--radius-pill);
+    font-size: 0.76rem;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    border: 1px solid var(--border-color);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--text-muted);
+    white-space: nowrap;
+    transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease, transform 0.15s ease;
+  }
+  .btn-act:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.09);
+    color: var(--text-main);
+  }
+  .btn-act--danger {
+    background: rgba(239, 68, 68, 0.12);
+    border-color: rgba(239, 68, 68, 0.28);
+    color: #fca5a5;
+  }
+  .btn-act--danger:hover:not(:disabled) {
+    background: rgba(239, 68, 68, 0.22);
+    border-color: rgba(239, 68, 68, 0.45);
+    color: #fecaca;
+  }
+  .btn-act--confirm {
+    background: rgba(220, 38, 38, 0.92);
+    border-color: rgba(255, 255, 255, 0.2);
+    color: #fff;
+  }
+  .btn-act--confirm:hover:not(:disabled) {
+    background: rgba(239, 68, 68, 1);
+  }
+  .btn-act--ok {
+    background: rgba(16, 185, 129, 0.12);
+    border-color: rgba(16, 185, 129, 0.28);
+    color: #6ee7b7;
+  }
+  .btn-act--ok:hover:not(:disabled) {
+    background: rgba(16, 185, 129, 0.22);
+    border-color: rgba(16, 185, 129, 0.45);
+    color: #a7f3d0;
+  }
+
+  .btn-danger-full {
+    width: 100%;
+    height: 36px;
+    border-radius: var(--radius-pill);
+    background: rgba(239, 68, 68, 0.16);
+    border: 1px solid rgba(239, 68, 68, 0.34);
+    color: #fca5a5;
+    font-size: 0.82rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+  }
+  .btn-danger-full:hover:not(:disabled) {
+    background: rgba(239, 68, 68, 0.28);
+    border-color: rgba(239, 68, 68, 0.55);
+    color: #fff;
+  }
+
+  /* Login screen */
+  .login-shell {
+    position: relative;
+    z-index: 2;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  }
+
+  .login-card {
+    width: 100%;
+    max-width: 400px;
+    padding: 34px 30px 28px;
+    border-radius: var(--radius-lg);
+    background: rgba(16, 21, 34, 0.88);
+    backdrop-filter: blur(22px) saturate(160%);
+    -webkit-backdrop-filter: blur(22px) saturate(160%);
+    border: 1px solid var(--border-strong);
+    box-shadow: var(--shadow-main);
+    animation: cardIn 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  @keyframes cardIn {
+    from { opacity: 0; transform: translateY(10px) scale(0.985); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+
+  .login-card.is-shake {
+    animation: shakeX 0.32s ease;
+  }
+  @keyframes shakeX {
+    0%, 100% { transform: translateX(0); }
+    20% { transform: translateX(-7px); }
+    40% { transform: translateX(6px); }
+    60% { transform: translateX(-4px); }
+    80% { transform: translateX(3px); }
+  }
+
+  .login-brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 22px;
+  }
+  .login-logo {
+    width: 40px;
+    height: 40px;
+    border-radius: 11px;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+  }
+  .login-brand h1 {
+    font-size: 1.15rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: var(--text-main);
+  }
+  .login-brand p {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    margin-top: 1px;
+  }
+
+  .field-label {
+    display: block;
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    margin-bottom: 7px;
+  }
+
+  .input-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+    margin-bottom: 14px;
+  }
+
+  .input-field {
+    width: 100%;
+    height: 38px;
+    padding: 0 12px;
+    border-radius: var(--radius-md);
+    background: var(--bg-terminal);
+    border: 1px solid var(--border-color);
+    color: var(--text-main);
+    font-size: 0.84rem;
+    outline: none;
+    transition: border-color 0.16s ease, box-shadow 0.16s ease;
+  }
+  .input-field::placeholder { color: var(--text-dim); }
+  .input-field:focus {
+    border-color: var(--border-active);
+    box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.14);
+  }
+  .input-wrap .input-field.has-toggle { padding-right: 40px; }
+
+  .input-eye {
+    position: absolute;
+    right: 6px;
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-dim);
+    transition: color 0.15s ease, background-color 0.15s ease;
+  }
+  .input-eye:hover {
+    color: var(--text-main);
+    background: rgba(255, 255, 255, 0.06);
+  }
+
+  .login-err {
+    display: none;
+    align-items: center;
+    gap: 8px;
+    margin-top: 12px;
+    padding: 9px 12px;
+    border-radius: 10px;
+    background: rgba(239, 68, 68, 0.12);
+    border: 1px solid rgba(239, 68, 68, 0.3);
+    color: #fca5a5;
+    font-size: 0.79rem;
+    font-weight: 500;
+  }
+  .login-err.visible { display: flex; }
+
+  /* Desktop-app shell */
+  .app-shell {
+    position: relative;
+    z-index: 1;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .app-topbar {
+    height: 46px;
+    flex-shrink: 0;
+    padding: 0 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    background: rgba(10, 13, 20, 0.85);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border-bottom: 1px solid var(--border-color);
+  }
+
+  .topbar-brand {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+  }
+  .topbar-logo {
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+  }
+  .topbar-name {
+    font-size: 0.9rem;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+    color: var(--text-main);
+  }
+  .topbar-tag {
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    padding: 2px 8px;
+    border-radius: var(--radius-pill);
+    background: rgba(99, 102, 241, 0.14);
+    border: 1px solid rgba(99, 102, 241, 0.3);
+    color: #a5b4fc;
+  }
+
+  .topbar-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 28px;
+    padding: 0 11px;
+    border-radius: var(--radius-pill);
+    background: rgba(16, 185, 129, 0.1);
+    border: 1px solid rgba(16, 185, 129, 0.28);
+    color: #6ee7b7;
+    font-size: 0.75rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .live-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--accent-green);
+    box-shadow: 0 0 8px var(--accent-green-glow);
+    flex-shrink: 0;
+  }
+  .live-dot.pulse {
+    animation: dotPulse 2s ease-in-out infinite;
+  }
+  @keyframes dotPulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.55; transform: scale(0.88); }
+  }
+
+  .auto-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 10px;
+    border-radius: var(--radius-pill);
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--border-color);
+    color: var(--text-dim);
+    font-size: 0.73rem;
+    font-weight: 600;
+    transition: all 0.16s ease;
+  }
+  .auto-pill:hover {
+    color: var(--text-main);
+    background: rgba(255, 255, 255, 0.08);
+  }
+  .auto-pill.active {
+    background: rgba(99, 102, 241, 0.14);
+    border-color: rgba(99, 102, 241, 0.32);
+    color: #c7d2fe;
+  }
+
+  /* Two-pane workspace */
+  .app-layout {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    gap: 12px;
+    padding: 12px;
+  }
+
+  /* Left sidebar panel (matches .worlds-panel) */
+  .sidebar-panel {
+    width: 312px;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-card);
+    overflow: hidden;
+  }
+
+  .panel-header {
+    padding: 16px 18px 14px;
+    border-bottom: 1px solid var(--border-color);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .panel-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+  }
+  .panel-title {
+    font-size: 0.96rem;
+    font-weight: 700;
+    color: var(--text-main);
+  }
+  .count-badge {
+    font-size: 0.72rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-muted);
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--border-color);
+    padding: 1px 8px;
+    border-radius: var(--radius-pill);
+  }
+
+  .sidebar-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  /* Nav cards (styled like compact world cards) */
+  .nav-group {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+  .nav-card {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    padding: 11px 12px;
+    border-radius: var(--radius-md);
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    text-align: left;
+    transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.15s ease;
+  }
+  .nav-card:hover {
+    background: var(--bg-card-hover);
+    border-color: var(--border-strong);
+  }
+  .nav-card.active {
+    background: rgba(99, 102, 241, 0.12);
+    border-color: var(--border-active);
+  }
+  .nav-card-icon {
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--text-muted);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+  }
+  .nav-card.active .nav-card-icon {
+    background: rgba(99, 102, 241, 0.2);
+    color: #c7d2fe;
+    border-color: rgba(99, 102, 241, 0.32);
+  }
+  .nav-card-meta {
+    flex: 1;
+    min-width: 0;
+  }
+  .nav-card-meta strong {
+    display: block;
+    font-size: 0.84rem;
+    font-weight: 700;
+    color: var(--text-main);
+  }
+  .nav-card-meta span {
+    display: block;
+    font-size: 0.72rem;
+    color: var(--text-dim);
+  }
+  .nav-card-count {
+    font-size: 0.74rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    padding: 2px 8px;
+    border-radius: var(--radius-pill);
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--text-muted);
+  }
+  .nav-card-count.is-danger {
+    background: rgba(239, 68, 68, 0.16);
+    color: #fca5a5;
+  }
+
+  /* 2x2 KPI mini-grid */
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .kpi-card {
+    padding: 11px 12px;
+    border-radius: var(--radius-md);
+    background: rgba(7, 9, 14, 0.55);
+    border: 1px solid var(--border-color);
+  }
+  .kpi-label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.69rem;
+    font-weight: 600;
+    color: var(--text-dim);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .kpi-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .kpi-value {
+    display: block;
+    margin-top: 5px;
+    font-family: var(--font-mono);
+    font-size: 1.25rem;
+    font-weight: 600;
+    color: var(--text-main);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Manual ban card */
+  .ban-card {
+    margin-top: auto;
+    padding: 13px;
+    border-radius: var(--radius-md);
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+  }
+  .ban-card-title {
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--text-main);
+    margin-bottom: 10px;
+  }
+  .segmented {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+    padding: 3px;
+    border-radius: var(--radius-pill);
+    background: var(--bg-terminal);
+    border: 1px solid var(--border-color);
+    margin-bottom: 9px;
+  }
+  .seg-btn {
+    height: 28px;
+    border-radius: var(--radius-pill);
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: var(--text-dim);
+    transition: background-color 0.16s ease, color 0.16s ease;
+  }
+  .seg-btn.active {
+    background: var(--bg-card-hover);
+    color: var(--text-main);
+  }
+  .ban-card .input-field {
+    height: 34px;
+    font-size: 0.8rem;
+    margin-bottom: 8px;
+  }
+
+  /* Right main panel (matches .console-panel) */
+  .main-panel {
+    flex: 1;
+    min-width: 0;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-terminal);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-card);
+    overflow: hidden;
+  }
+
+  .panel-watermark {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    z-index: 0;
+  }
+  .panel-watermark img {
+    width: 190px;
+    height: 190px;
+    opacity: 0.032;
+    filter: grayscale(0.2);
+  }
+
+  /* Floating HUD bar */
+  .hud-bar {
+    position: relative;
+    z-index: 2;
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--border-color);
+    background: rgba(10, 13, 20, 0.72);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .hud-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .view-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 32px;
+    padding: 0 13px;
+    border-radius: var(--radius-pill);
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--border-color);
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: var(--text-main);
+  }
+
+  .filter-pills {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px;
+    border-radius: var(--radius-pill);
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid var(--border-color);
+  }
+  .filter-pill {
+    height: 24px;
+    padding: 0 10px;
+    border-radius: var(--radius-pill);
+    font-size: 0.73rem;
+    font-weight: 600;
+    color: var(--text-dim);
+    transition: background-color 0.15s ease, color 0.15s ease;
+  }
+  .filter-pill:hover { color: var(--text-main); }
+  .filter-pill.active {
+    background: rgba(99, 102, 241, 0.2);
+    color: #c7d2fe;
+  }
+
+  .search-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+  }
+  .search-wrap svg {
+    position: absolute;
+    left: 11px;
+    color: var(--text-dim);
+    pointer-events: none;
+  }
+  .search-input {
+    width: 220px;
+    height: 32px;
+    padding: 0 12px 0 32px;
+    border-radius: var(--radius-pill);
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--border-color);
+    color: var(--text-main);
+    font-size: 0.79rem;
+    outline: none;
+    transition: border-color 0.16s ease, background-color 0.16s ease, width 0.2s ease;
+  }
+  .search-input::placeholder { color: var(--text-dim); }
+  .search-input:focus {
+    background: rgba(255, 255, 255, 0.06);
+    border-color: var(--border-active);
+    width: 250px;
+  }
+
+  /* Table viewport */
+  .table-viewport {
+    position: relative;
+    z-index: 1;
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.82rem;
+  }
+  thead {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: rgba(16, 21, 34, 0.94);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
+  th {
+    text-align: left;
+    padding: 11px 16px;
+    font-size: 0.69rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-dim);
+    border-bottom: 1px solid var(--border-color);
+    white-space: nowrap;
+  }
+  td {
+    padding: 12px 16px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.045);
+    color: var(--text-main);
+    white-space: nowrap;
+    vertical-align: middle;
+  }
+  tbody tr {
+    transition: background-color 0.14s ease;
+  }
+  tbody tr:hover {
+    background: rgba(255, 255, 255, 0.03);
+  }
+  th.col-right, td.col-right {
+    text-align: right;
+  }
+
+  .cell-copy {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .copy-btn {
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-dim);
+    opacity: 0;
+    transition: opacity 0.14s ease, color 0.14s ease, background-color 0.14s ease;
+  }
+  tr:hover .copy-btn, .copy-btn:focus { opacity: 1; }
+  .copy-btn:hover {
+    color: var(--text-main);
+    background: rgba(255, 255, 255, 0.08);
+  }
+
+  .hit-warn {
+    color: #fca5a5;
+    font-weight: 600;
+  }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 10px;
+    border-radius: var(--radius-pill);
+    font-size: 0.72rem;
+    font-weight: 600;
+    border: 1px solid var(--border-color);
+  }
+  .badge-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+  .badge--on {
+    background: rgba(16, 185, 129, 0.12);
+    border-color: rgba(16, 185, 129, 0.3);
+    color: #6ee7b7;
+  }
+  .badge--off {
+    background: rgba(148, 163, 184, 0.08);
+    border-color: rgba(148, 163, 184, 0.18);
+    color: var(--text-muted);
+  }
+  .badge--park {
+    background: rgba(245, 158, 11, 0.12);
+    border-color: rgba(245, 158, 11, 0.3);
+    color: #fcd34d;
+  }
+  .badge--ban {
+    background: rgba(239, 68, 68, 0.14);
+    border-color: rgba(239, 68, 68, 0.34);
+    color: #fca5a5;
+  }
+
+  .row-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .empty-state {
+    padding: 58px 24px;
+    text-align: center;
+    color: var(--text-dim);
+    font-size: 0.85rem;
+  }
+
+  .main-footer {
+    position: relative;
+    z-index: 2;
+    height: 36px;
+    flex-shrink: 0;
+    padding: 0 16px;
+    border-top: 1px solid var(--border-color);
+    background: rgba(10, 13, 20, 0.65);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 0.72rem;
+    color: var(--text-dim);
+  }
+
+  /* Toast stack matching desktop app */
+  .toast-stack {
+    position: fixed;
+    right: 18px;
+    bottom: 18px;
+    z-index: 50;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    pointer-events: none;
+  }
+  .toast {
+    position: relative;
+    min-width: 260px;
+    max-width: 360px;
+    padding: 11px 14px 13px;
+    border-radius: 12px;
+    background: rgba(16, 21, 34, 0.94);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border: 1px solid var(--border-strong);
+    box-shadow: 0 14px 34px rgba(0, 0, 0, 0.55);
+    font-size: 0.8rem;
+    font-weight: 500;
+    color: var(--text-main);
+    overflow: hidden;
+    pointer-events: auto;
+    animation: toastIn 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .toast::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 2px;
+    background: var(--accent-indigo);
+    transform-origin: left;
+    animation: toastBar 3s linear forwards;
+  }
+  .toast--ok::after { background: var(--accent-green); }
+  .toast--err::after { background: var(--accent-red); }
+  @keyframes toastIn {
+    from { opacity: 0; transform: translateY(10px) scale(0.97); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+  @keyframes toastBar {
+    from { transform: scaleX(1); }
+    to { transform: scaleX(0); }
+  }
+
+  @media (max-width: 920px) {
+    html, body { overflow: auto; }
+    .app-shell { height: auto; min-height: 100vh; }
+    .app-layout { flex-direction: column; }
+    .sidebar-panel { width: 100%; }
+    .main-panel { min-height: 460px; }
+    .search-input, .search-input:focus { width: 100%; min-width: 170px; }
+  }
 </style>
 </head>
 <body>
-<div class="wrap" id="app">
-  <div class="login-box" id="loginView" style="display:none">
-    <h1>Relais Cubirium</h1>
-    <p>Saisissez le jeton d'administration du relais.</p>
+<div class="ambient" aria-hidden="true"></div>
+
+<div class="boot-view" id="bootView">
+  <div class="boot-spinner"></div>
+</div>
+
+<div class="login-shell" id="loginView" style="display:none">
+  <div class="login-card" id="loginCard">
+    <div class="login-brand">
+      <img src="${ADMIN_ICON_DATA_URI}" alt="Cubirium" class="login-logo">
+      <div>
+        <h1>Relais Cubirium</h1>
+        <p>Administration du tunnel et des domaines</p>
+      </div>
+    </div>
     <form id="loginForm">
-      <input type="password" id="tokenInput" placeholder="Jeton d'administration" autocomplete="current-password" required />
-      <button type="submit" class="btn-primary">Se connecter</button>
-      <div class="err" id="loginErr"></div>
+      <label class="field-label" for="tokenInput">Jeton d&#39;administration</label>
+      <div class="input-wrap">
+        <input class="input-field has-toggle mono" type="password" id="tokenInput" placeholder="Saisir le jeton" autocomplete="current-password" required>
+        <button type="button" class="input-eye" id="btnToggleToken" title="Afficher ou masquer">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+            <circle cx="12" cy="12" r="3"></circle>
+          </svg>
+        </button>
+      </div>
+      <button type="submit" class="btn-primary" id="btnLoginSubmit" style="width:100%">Se connecter</button>
+      <div class="login-err" id="loginErr"></div>
     </form>
   </div>
+</div>
 
-  <div id="dashView" style="display:none">
-    <div class="topbar">
-      <div class="brand">
-        <h1>Administration du relais Cubirium</h1>
-        <p>Modération IP, domaines et métriques minimales anti-abus (conservées 30 jours).</p>
+<div class="app-shell" id="dashView" style="display:none">
+  <header class="app-topbar">
+    <div class="topbar-brand">
+      <img src="${ADMIN_ICON_DATA_URI}" alt="Cubirium" class="topbar-logo">
+      <span class="topbar-name">Cubirium</span>
+      <span class="topbar-tag">Relais</span>
+    </div>
+    <div class="topbar-right">
+      <span class="status-pill" id="topStatusPill">
+        <span class="live-dot pulse"></span>
+        <span id="topStatusText">En ligne</span>
+      </span>
+      <button type="button" class="auto-pill active" id="btnAutoRefresh" title="Actualisation automatique toutes les 15 secondes">
+        <span>Auto 15 s</span>
+      </button>
+      <button type="button" class="btn-icon" id="btnRefresh" title="Actualiser maintenant" aria-label="Actualiser">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="23 4 23 10 17 10"></polyline>
+          <polyline points="1 20 1 14 7 14"></polyline>
+          <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+        </svg>
+      </button>
+      <button type="button" class="btn-secondary" id="btnLogout">Déconnexion</button>
+    </div>
+  </header>
+
+  <main class="app-layout">
+    <aside class="sidebar-panel">
+      <div class="panel-header">
+        <div class="panel-title-wrap">
+          <span class="panel-title">Modération</span>
+          <span class="count-badge" id="sideTotalBadge">0</span>
+        </div>
       </div>
-      <div class="actions">
-        <button id="btnRefresh">Actualiser</button>
-        <button id="btnLogout">Déconnexion</button>
+
+      <div class="sidebar-body">
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <span class="kpi-label"><span class="kpi-dot" style="background:var(--accent-green)"></span>Tunnels</span>
+            <strong class="kpi-value" id="kTunnels">-</strong>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label"><span class="kpi-dot" style="background:var(--accent-indigo)"></span>Domaines</span>
+            <strong class="kpi-value" id="kDomains">-</strong>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label"><span class="kpi-dot" style="background:var(--text-muted)"></span>IP suivies</span>
+            <strong class="kpi-value" id="kIps">-</strong>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label"><span class="kpi-dot" style="background:var(--accent-red)"></span>Bans</span>
+            <strong class="kpi-value" id="kBans">-</strong>
+          </div>
+        </div>
+
+        <div class="nav-group">
+          <button type="button" class="nav-card active" data-tab="ips">
+            <span class="nav-card-icon">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+              </svg>
+            </span>
+            <span class="nav-card-meta">
+              <strong>IPs et trafic</strong>
+              <span>4 métriques anti-abus</span>
+            </span>
+            <span class="nav-card-count" id="navCountIps">0</span>
+          </button>
+
+          <button type="button" class="nav-card" data-tab="domains">
+            <span class="nav-card-icon">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10"></circle>
+                <line x1="2" y1="12" x2="22" y2="12"></line>
+                <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
+              </svg>
+            </span>
+            <span class="nav-card-meta">
+              <strong>Domaines</strong>
+              <span>Adresses .cubirium.fr</span>
+            </span>
+            <span class="nav-card-count" id="navCountDomains">0</span>
+          </button>
+
+          <button type="button" class="nav-card" data-tab="bans">
+            <span class="nav-card-icon">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10"></circle>
+                <line x1="4.93" y1="4.93" x2="19.07" y2="19.07"></line>
+              </svg>
+            </span>
+            <span class="nav-card-meta">
+              <strong>Bans actifs</strong>
+              <span>IPs et sous-domaines bloqués</span>
+            </span>
+            <span class="nav-card-count" id="navCountBans">0</span>
+          </button>
+        </div>
+
+        <div class="ban-card">
+          <div class="ban-card-title">Blocage manuel</div>
+          <form id="manualBanForm">
+            <div class="segmented" role="tablist">
+              <button type="button" class="seg-btn active" data-bantype="ip">Adresse IP</button>
+              <button type="button" class="seg-btn" data-bantype="domain">Sous-domaine</button>
+            </div>
+            <input class="input-field mono" type="text" id="banValue" placeholder="ex. 1.2.3.4" required>
+            <input class="input-field" type="text" id="banReason" placeholder="Motif (optionnel)">
+            <button type="submit" class="btn-danger-full">Bannir</button>
+          </form>
+        </div>
       </div>
-    </div>
+    </aside>
 
-    <div class="kpis">
-      <div class="kpi"><span>Tunnels actifs</span><strong id="kTunnels">-</strong></div>
-      <div class="kpi"><span>Domaines enregistrés</span><strong id="kDomains">-</strong></div>
-      <div class="kpi"><span>IP suivies</span><strong id="kIps">-</strong></div>
-      <div class="kpi"><span>Bans actifs</span><strong id="kBans">-</strong></div>
-    </div>
-
-    <div class="card">
-      <div class="card-head"><h2>Blocage manuel</h2></div>
-      <form class="ban-form" id="manualBanForm">
-        <select id="banType">
-          <option value="ip">Adresse IP (transit bloqué)</option>
-          <option value="domain">Sous-domaine</option>
-        </select>
-        <input type="text" id="banValue" placeholder="ex. 1.2.3.4 ou mon-serveur" required />
-        <input type="text" id="banReason" placeholder="Motif (optionnel)" />
-        <button type="submit" class="btn-danger">Bannir</button>
-      </form>
-    </div>
-
-    <div class="tabs">
-      <button class="tab active" data-tab="ips">IPs et statistiques</button>
-      <button class="tab" data-tab="domains">Domaines</button>
-      <button class="tab" data-tab="bans">Bans actifs</button>
-    </div>
-
-    <div class="card" id="panel-ips">
-      <div class="card-head">
-        <h2>Statistiques par IP (4 données : connexions, trafic, blocages, dernière activité)</h2>
-        <input type="search" id="searchIps" placeholder="Filtrer IP..." />
+    <section class="main-panel">
+      <div class="panel-watermark" aria-hidden="true">
+        <img src="${ADMIN_ICON_DATA_URI}" alt="">
       </div>
-      <div class="table-wrap">
+
+      <div class="hud-bar">
+        <div class="hud-left">
+          <div class="view-pill">
+            <span class="live-dot" id="hudDot" style="background:var(--accent-indigo)"></span>
+            <span id="hudTitle">IPs et trafic</span>
+          </div>
+          <div class="filter-pills" id="filterPills"></div>
+        </div>
+        <div class="search-wrap" id="searchWrap">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <input class="search-input" type="search" id="searchBox" placeholder="Filtrer...">
+        </div>
+      </div>
+
+      <div class="table-viewport" id="panel-ips">
         <table>
-          <thead><tr><th>IP</th><th>Connexions</th><th>Trafic transféré</th><th>Blocages / 429</th><th>Dernière activité</th><th>Statut</th><th>Action</th></tr></thead>
+          <thead>
+            <tr>
+              <th>Adresse IP</th>
+              <th>Connexions</th>
+              <th>Trafic transféré</th>
+              <th>Blocages 429</th>
+              <th>Dernière activité</th>
+              <th>Statut</th>
+              <th class="col-right">Action</th>
+            </tr>
+          </thead>
           <tbody id="tbodyIps"></tbody>
         </table>
       </div>
-    </div>
 
-    <div class="card" id="panel-domains" style="display:none">
-      <div class="card-head">
-        <h2>Domaines *.cubirium.fr</h2>
-        <input type="search" id="searchDomains" placeholder="Filtrer domaine..." />
-      </div>
-      <div class="table-wrap">
+      <div class="table-viewport" id="panel-domains" style="display:none">
         <table>
-          <thead><tr><th>Sous-domaine</th><th>Statut</th><th>Dernière activité</th><th>Réservation</th><th>Action</th></tr></thead>
+          <thead>
+            <tr>
+              <th>Sous-domaine</th>
+              <th>Statut</th>
+              <th>Dernière activité</th>
+              <th>Réservation</th>
+              <th class="col-right">Action</th>
+            </tr>
+          </thead>
           <tbody id="tbodyDomains"></tbody>
         </table>
       </div>
-    </div>
 
-    <div class="card" id="panel-bans" style="display:none">
-      <div class="card-head"><h2>IPs et domaines bannis</h2></div>
-      <div class="table-wrap">
+      <div class="table-viewport" id="panel-bans" style="display:none">
         <table>
-          <thead><tr><th>Type</th><th>Cible</th><th>Motif</th><th>Date</th><th>Action</th></tr></thead>
+          <thead>
+            <tr>
+              <th>Type</th>
+              <th>Cible</th>
+              <th>Motif</th>
+              <th>Date</th>
+              <th class="col-right">Action</th>
+            </tr>
+          </thead>
           <tbody id="tbodyBans"></tbody>
         </table>
       </div>
-    </div>
-  </div>
+
+      <footer class="main-footer">
+        <span>Métriques conservées 30 jours</span>
+        <span id="lastUpdatedText" class="mono">-</span>
+      </footer>
+    </section>
+  </main>
 </div>
+
+<div class="toast-stack" id="toastStack"></div>
+
 <script>
 let stateData = null;
-function fmtBytes(n){n=Number(n)||0;if(n<1024)return n+' o';if(n<1048576)return(n/1024).toFixed(1)+' Ko';if(n<1073741824)return(n/1048576).toFixed(2)+' Mo';return(n/1073741824).toFixed(2)+' Go';}
-function fmtDate(iso){if(!iso)return'-';try{return new Date(iso).toLocaleString('fr-FR');}catch(e){return iso;}}
-function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
-async function api(url, opts){
-  const res = await fetch(url, Object.assign({headers:{'Content-Type':'application/json'}}, opts));
-  if(res.status===401){document.getElementById('loginView').style.display='block';document.getElementById('dashView').style.display='none';return null;}
-  return res.json();
+let activeTab = 'ips';
+let activeFilter = 'all';
+let banType = 'ip';
+let autoRefreshEnabled = true;
+let autoRefreshTimer = null;
+let pendingConfirmKey = null;
+let pendingConfirmTimer = null;
+
+const COPY_ICON = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>';
+
+const FILTER_DEFS = {
+  ips: [
+    { id: 'all', label: 'Toutes' },
+    { id: 'active', label: 'Actives' },
+    { id: 'warn', label: 'Alertes' },
+    { id: 'banned', label: 'Bannies' }
+  ],
+  domains: [
+    { id: 'all', label: 'Tous' },
+    { id: 'online', label: 'En ligne' },
+    { id: 'parked', label: 'Conservés' },
+    { id: 'banned', label: 'Bannis' }
+  ],
+  bans: [
+    { id: 'all', label: 'Tous' },
+    { id: 'ip', label: 'IPs' },
+    { id: 'domain', label: 'Domaines' }
+  ]
+};
+
+const VIEW_META = {
+  ips: { title: 'IPs et trafic', color: '#6366f1', placeholder: 'Filtrer une adresse IP...' },
+  domains: { title: 'Domaines', color: '#10b981', placeholder: 'Filtrer un sous-domaine...' },
+  bans: { title: 'Bans actifs', color: '#ef4444', placeholder: 'Filtrer une cible...' }
+};
+
+function fmtBytes(n) {
+  n = Number(n) || 0;
+  if (n < 1024) return n + ' o';
+  if (n < 1048576) return (n / 1024).toFixed(1) + ' Ko';
+  if (n < 1073741824) return (n / 1048576).toFixed(2) + ' Mo';
+  return (n / 1073741824).toFixed(2) + ' Go';
 }
-async function loadOverview(){
-  const data = await api('/api/admin/overview');
-  if(!data) return;
-  stateData = data;
-  document.getElementById('loginView').style.display='none';
-  document.getElementById('dashView').style.display='block';
-  document.getElementById('kTunnels').textContent = data.activeTunnelsCount;
-  document.getElementById('kDomains').textContent = data.domains.length;
-  document.getElementById('kIps').textContent = data.ips.length;
-  document.getElementById('kBans').textContent = data.bannedIps.length + data.bannedDomains.length;
+
+function fmtDate(iso) {
+  if (!iso) return '-';
+  try {
+    return new Date(iso).toLocaleString('fr-FR', {
+      day: '2-digit', month: '2-digit', year: 'numeric',
+      hour: '2-digit', minute: '2-digit'
+    });
+  } catch (e) { return iso; }
+}
+
+function esc(s) {
+  return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function toast(msg, kind) {
+  const stack = document.getElementById('toastStack');
+  if (!stack) return;
+  while (stack.children.length >= 3) stack.removeChild(stack.firstChild);
+  const el = document.createElement('div');
+  el.className = 'toast' + (kind === 'ok' ? ' toast--ok' : kind === 'err' ? ' toast--err' : '');
+  el.textContent = msg;
+  stack.appendChild(el);
+  setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 3100);
+}
+
+function showView(name) {
+  document.getElementById('bootView').style.display = name === 'boot' ? 'flex' : 'none';
+  document.getElementById('loginView').style.display = name === 'login' ? 'flex' : 'none';
+  document.getElementById('dashView').style.display = name === 'dash' ? 'flex' : 'none';
+}
+
+function renderFilterPills() {
+  const wrap = document.getElementById('filterPills');
+  const defs = FILTER_DEFS[activeTab] || [];
+  wrap.innerHTML = defs.map(f =>
+    '<button type="button" class="filter-pill' + (activeFilter === f.id ? ' active' : '') + '" data-filter="' + f.id + '">' + esc(f.label) + '</button>'
+  ).join('');
+  const meta = VIEW_META[activeTab];
+  document.getElementById('hudTitle').textContent = meta.title;
+  document.getElementById('hudDot').style.background = meta.color;
+  document.getElementById('searchBox').placeholder = meta.placeholder;
+}
+
+async function api(url, opts) {
+  const res = await fetch(url, Object.assign({ headers: { 'Content-Type': 'application/json' } }, opts));
+  if (res.status === 401) {
+    showView('login');
+    stopAutoRefresh();
+    return null;
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    toast(data.error || 'Erreur serveur', 'err');
+    return null;
+  }
+  return data;
+}
+
+async function loadOverview(silent) {
+  const btn = document.getElementById('btnRefresh');
+  if (!silent && btn) btn.classList.add('is-spinning');
+  try {
+    const data = await api('/api/admin/overview');
+    if (!data) return;
+    stateData = data;
+    showView('dash');
+    const bansCount = data.bannedIps.length + data.bannedDomains.length;
+    document.getElementById('kTunnels').textContent = data.activeTunnelsCount;
+    document.getElementById('kDomains').textContent = data.domains.length;
+    document.getElementById('kIps').textContent = data.ips.length;
+    document.getElementById('kBans').textContent = bansCount;
+    document.getElementById('navCountIps').textContent = data.ips.length;
+    document.getElementById('navCountDomains').textContent = data.domains.length;
+    const banBadge = document.getElementById('navCountBans');
+    banBadge.textContent = bansCount;
+    banBadge.classList.toggle('is-danger', bansCount > 0);
+    document.getElementById('sideTotalBadge').textContent = data.ips.length + data.domains.length;
+    document.getElementById('topStatusText').textContent = data.activeTunnelsCount > 0
+      ? data.activeTunnelsCount + (data.activeTunnelsCount > 1 ? ' tunnels actifs' : ' tunnel actif')
+      : 'En ligne';
+    document.getElementById('lastUpdatedText').textContent = 'Mis à jour ' + new Date().toLocaleTimeString('fr-FR');
+    renderFilterPills();
+    renderAll();
+    if (autoRefreshEnabled && !autoRefreshTimer) startAutoRefresh();
+  } catch (e) {
+    if (!silent) toast('Impossible de joindre le relais.', 'err');
+  } finally {
+    if (btn) setTimeout(() => btn.classList.remove('is-spinning'), 220);
+  }
+}
+
+function renderAll() {
+  if (!stateData) return;
+  const q = (document.getElementById('searchBox').value || '').trim().toLowerCase();
+
+  // IPs
+  const ips = stateData.ips.filter(r => {
+    if (q && !r.ip.toLowerCase().includes(q)) return false;
+    if (activeTab === 'ips') {
+      if (activeFilter === 'active' && !r.activeTunnel) return false;
+      if (activeFilter === 'warn' && !(r.rateLimitHits > 0)) return false;
+      if (activeFilter === 'banned' && !r.banned) return false;
+    }
+    return true;
+  });
+  document.getElementById('tbodyIps').innerHTML = ips.map(r => {
+    const badge = r.banned
+      ? '<span class="badge badge--ban"><span class="badge-dot"></span>Bannie</span>'
+      : (r.activeTunnel
+        ? '<span class="badge badge--on"><span class="badge-dot"></span>Tunnel actif</span>'
+        : '<span class="badge badge--off">Inactif</span>');
+    const actBtn = r.banned
+      ? '<button type="button" class="btn-act btn-act--ok" data-act="unban-ip" data-val="' + esc(r.ip) + '">Débannir</button>'
+      : '<button type="button" class="btn-act btn-act--danger" data-act="ban-ip" data-val="' + esc(r.ip) + '">Bannir</button>';
+    return '<tr>' +
+      '<td><span class="cell-copy"><span class="mono">' + esc(r.ip) + '</span><button type="button" class="copy-btn" data-copy="' + esc(r.ip) + '" title="Copier">' + COPY_ICON + '</button></span></td>' +
+      '<td class="mono">' + (r.connections || 0) + '</td>' +
+      '<td class="mono">' + fmtBytes(r.bytesTransferred) + '</td>' +
+      '<td class="mono' + (r.rateLimitHits > 0 ? ' hit-warn' : '') + '">' + (r.rateLimitHits || 0) + '</td>' +
+      '<td class="mono" style="color:var(--text-muted)">' + esc(fmtDate(r.lastSeenAt)) + '</td>' +
+      '<td>' + badge + '</td>' +
+      '<td class="col-right">' + actBtn + '</td>' +
+      '</tr>';
+  }).join('') || '<tr><td colspan="7" class="empty-state">Aucune adresse IP pour ce filtre.</td></tr>';
+
+  // Domains
+  const doms = stateData.domains.filter(d => {
+    const full = d.subdomain + '.cubirium.fr';
+    if (q && !full.toLowerCase().includes(q)) return false;
+    if (activeTab === 'domains') {
+      if (activeFilter === 'online' && !d.online) return false;
+      if (activeFilter === 'parked' && !d.parkedUntil) return false;
+      if (activeFilter === 'banned' && !d.banned) return false;
+    }
+    return true;
+  });
+  document.getElementById('tbodyDomains').innerHTML = doms.map(d => {
+    const full = d.subdomain + '.cubirium.fr';
+    const badge = d.banned
+      ? '<span class="badge badge--ban"><span class="badge-dot"></span>Banni</span>'
+      : (d.online
+        ? '<span class="badge badge--on"><span class="badge-dot"></span>En ligne</span>'
+        : (d.parkedUntil
+          ? '<span class="badge badge--park"><span class="badge-dot"></span>Conservé</span>'
+          : '<span class="badge badge--off">Hors ligne</span>'));
+    const confirmKey = 'del-dom:' + d.subdomain;
+    const isConfirming = pendingConfirmKey === confirmKey;
+    const banBtn = d.banned
+      ? '<button type="button" class="btn-act btn-act--ok" data-act="unban-dom" data-val="' + esc(d.subdomain) + '">Débannir</button>'
+      : '<button type="button" class="btn-act btn-act--danger" data-act="ban-dom" data-val="' + esc(d.subdomain) + '">Bannir</button>';
+    const relBtn = '<button type="button" class="btn-act' + (isConfirming ? ' btn-act--confirm' : '') + '" data-act="del-dom" data-val="' + esc(d.subdomain) + '">' + (isConfirming ? 'Confirmer ?' : 'Libérer') + '</button>';
+    return '<tr>' +
+      '<td><span class="cell-copy"><span class="mono">' + esc(full) + '</span><button type="button" class="copy-btn" data-copy="' + esc(full) + '" title="Copier">' + COPY_ICON + '</button></span></td>' +
+      '<td>' + badge + '</td>' +
+      '<td class="mono" style="color:var(--text-muted)">' + esc(fmtDate(d.lastSeenAt)) + '</td>' +
+      '<td style="color:var(--text-muted)">' + (d.parkedUntil ? 'Jusqu&#39;au ' + esc(fmtDate(d.parkedUntil)) : 'Active') + '</td>' +
+      '<td class="col-right"><span class="row-actions">' + banBtn + relBtn + '</span></td>' +
+      '</tr>';
+  }).join('') || '<tr><td colspan="5" class="empty-state">Aucun domaine pour ce filtre.</td></tr>';
+
+  // Bans
+  const banRows = stateData.bannedIps.map(b => ({ k: 'ip', t: 'IP', v: b.target, r: b.reason, d: b.createdAt, act: 'unban-ip' }))
+    .concat(stateData.bannedDomains.map(b => ({ k: 'domain', t: 'Domaine', v: b.target + '.cubirium.fr', raw: b.target, r: b.reason, d: b.createdAt, act: 'unban-dom' })))
+    .filter(b => {
+      if (q && !b.v.toLowerCase().includes(q) && !String(b.r || '').toLowerCase().includes(q)) return false;
+      if (activeTab === 'bans' && activeFilter !== 'all' && b.k !== activeFilter) return false;
+      return true;
+    });
+  document.getElementById('tbodyBans').innerHTML = banRows.map(b =>
+    '<tr>' +
+    '<td><span class="badge badge--ban">' + esc(b.t) + '</span></td>' +
+    '<td class="mono">' + esc(b.v) + '</td>' +
+    '<td style="color:var(--text-muted)">' + esc(b.r || '-') + '</td>' +
+    '<td class="mono" style="color:var(--text-muted)">' + esc(fmtDate(b.d)) + '</td>' +
+    '<td class="col-right"><button type="button" class="btn-act btn-act--ok" data-act="' + b.act + '" data-val="' + esc(b.raw || b.v) + '">Retirer</button></td>' +
+    '</tr>'
+  ).join('') || '<tr><td colspan="5" class="empty-state">Aucun ban actif.</td></tr>';
+}
+
+function switchTab(tab) {
+  activeTab = tab;
+  activeFilter = 'all';
+  document.getElementById('searchBox').value = '';
+  document.querySelectorAll('.nav-card').forEach(el => el.classList.toggle('active', el.dataset.tab === tab));
+  ['ips', 'domains', 'bans'].forEach(k => {
+    document.getElementById('panel-' + k).style.display = k === tab ? 'block' : 'none';
+  });
+  renderFilterPills();
   renderAll();
 }
-function renderAll(){
-  if(!stateData) return;
-  const qIp = (document.getElementById('searchIps').value||'').toLowerCase();
-  const tbodyIps = document.getElementById('tbodyIps');
-  const ips = stateData.ips.filter(r => r.ip.toLowerCase().includes(qIp));
-  tbodyIps.innerHTML = ips.map(r => '<tr>' +
-    '<td class="mono">'+esc(r.ip)+'</td>' +
-    '<td>'+r.connections+'</td>' +
-    '<td>'+fmtBytes(r.bytesTransferred)+'</td>' +
-    '<td>'+r.rateLimitHits+'</td>' +
-    '<td>'+esc(fmtDate(r.lastSeenAt))+'</td>' +
-    '<td>'+(r.banned?'<span class="badge ban">Bannie</span>':(r.activeTunnel?'<span class="badge on">Tunnel actif</span>':'<span class="badge off">Inactif</span>'))+'</td>' +
-    '<td>'+(r.banned?'<button class="btn-ok" data-act="unban-ip" data-val="'+esc(r.ip)+'">Débannir</button>':'<button class="btn-danger" data-act="ban-ip" data-val="'+esc(r.ip)+'">Bannir</button>')+'</td>' +
-    '</tr>').join('') || '<tr><td colspan="7" class="muted">Aucune IP enregistrée.</td></tr>';
 
-  const qDom = (document.getElementById('searchDomains').value||'').toLowerCase();
-  const tbodyDomains = document.getElementById('tbodyDomains');
-  const doms = stateData.domains.filter(d => d.subdomain.toLowerCase().includes(qDom));
-  tbodyDomains.innerHTML = doms.map(d => {
-    const st = d.banned?'<span class="badge ban">Banni</span>':(d.online?'<span class="badge on">En ligne</span>':(d.parkedUntil?'<span class="badge park">Conservé</span>':'<span class="badge off">Hors ligne</span>'));
-    return '<tr>' +
-      '<td class="mono">'+esc(d.subdomain)+'.cubirium.fr</td>' +
-      '<td>'+st+'</td>' +
-      '<td>'+esc(fmtDate(d.lastSeenAt))+'</td>' +
-      '<td>'+(d.parkedUntil?'Jusqu&#39;au '+esc(fmtDate(d.parkedUntil)):'Actif')+'</td>' +
-      '<td>'+(d.banned?'<button class="btn-ok" data-act="unban-dom" data-val="'+esc(d.subdomain)+'">Débannir</button>':'<button class="btn-danger" data-act="ban-dom" data-val="'+esc(d.subdomain)+'">Bannir</button>')+' <button data-act="del-dom" data-val="'+esc(d.subdomain)+'">Libérer</button></td>' +
-      '</tr>';
-  }).join('') || '<tr><td colspan="5" class="muted">Aucun domaine enregistré.</td></tr>';
-
-  const tbodyBans = document.getElementById('tbodyBans');
-  const rows = stateData.bannedIps.map(b => ({t:'IP',v:b.target,r:b.reason,d:b.createdAt,act:'unban-ip'}))
-    .concat(stateData.bannedDomains.map(b => ({t:'Domaine',v:b.target,r:b.reason,d:b.createdAt,act:'unban-dom'})));
-  tbodyBans.innerHTML = rows.map(b => '<tr>' +
-    '<td>'+esc(b.t)+'</td>' +
-    '<td class="mono">'+esc(b.v)+'</td>' +
-    '<td>'+esc(b.r||'-')+'</td>' +
-    '<td>'+esc(fmtDate(b.d))+'</td>' +
-    '<td><button class="btn-ok" data-act="'+b.act+'" data-val="'+esc(b.v)+'">Retirer</button></td>' +
-    '</tr>').join('') || '<tr><td colspan="5" class="muted">Aucun ban actif.</td></tr>';
+function startAutoRefresh() {
+  stopAutoRefresh();
+  autoRefreshTimer = setInterval(() => {
+    if (autoRefreshEnabled && document.getElementById('dashView').style.display !== 'none') {
+      loadOverview(true);
+    }
+  }, 15000);
 }
+
+function stopAutoRefresh() {
+  if (autoRefreshTimer) {
+    clearInterval(autoRefreshTimer);
+    autoRefreshTimer = null;
+  }
+}
+
 document.addEventListener('click', async (e) => {
-  const tab = e.target.closest('.tab');
-  if(tab){
-    document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
-    tab.classList.add('active');
-    const id = tab.dataset.tab;
-    ['ips','domains','bans'].forEach(k=>{document.getElementById('panel-'+k).style.display=(k===id?'block':'none');});
+  const nav = e.target.closest('.nav-card');
+  if (nav) { switchTab(nav.dataset.tab); return; }
+
+  const fp = e.target.closest('.filter-pill');
+  if (fp) {
+    activeFilter = fp.dataset.filter;
+    renderFilterPills();
+    renderAll();
     return;
   }
-  const btn = e.target.closest('button[data-act]');
-  if(!btn) return;
-  const act = btn.dataset.act, val = btn.dataset.val;
-  if(act==='ban-ip') await api('/api/admin/ban-ip',{method:'POST',body:JSON.stringify({ip:val,reason:'Blocage manuel'})});
-  if(act==='unban-ip') await api('/api/admin/unban-ip',{method:'POST',body:JSON.stringify({ip:val})});
-  if(act==='ban-dom') await api('/api/admin/ban-domain',{method:'POST',body:JSON.stringify({subdomain:val,reason:'Blocage manuel'})});
-  if(act==='unban-dom') await api('/api/admin/unban-domain',{method:'POST',body:JSON.stringify({subdomain:val})});
-  if(act==='del-dom' && confirm('Libérer définitivement '+val+'.cubirium.fr ?')) await api('/api/admin/release-domain',{method:'POST',body:JSON.stringify({subdomain:val})});
-  loadOverview();
+
+  const seg = e.target.closest('.seg-btn');
+  if (seg) {
+    banType = seg.dataset.bantype;
+    document.querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('active', b === seg));
+    document.getElementById('banValue').placeholder = banType === 'ip' ? 'ex. 1.2.3.4' : 'ex. mon-serveur';
+    return;
+  }
+
+  const copyBtn = e.target.closest('button[data-copy]');
+  if (copyBtn) {
+    try {
+      await navigator.clipboard.writeText(copyBtn.dataset.copy);
+      toast('Copié : ' + copyBtn.dataset.copy, 'ok');
+    } catch (_) {
+      toast('Copie impossible.', 'err');
+    }
+    return;
+  }
+
+  const actBtn = e.target.closest('button[data-act]');
+  if (!actBtn) return;
+  const act = actBtn.dataset.act;
+  const val = actBtn.dataset.val;
+
+  if (act === 'del-dom') {
+    const key = 'del-dom:' + val;
+    if (pendingConfirmKey !== key) {
+      pendingConfirmKey = key;
+      if (pendingConfirmTimer) clearTimeout(pendingConfirmTimer);
+      pendingConfirmTimer = setTimeout(() => { pendingConfirmKey = null; renderAll(); }, 4000);
+      renderAll();
+      return;
+    }
+    pendingConfirmKey = null;
+    if (pendingConfirmTimer) { clearTimeout(pendingConfirmTimer); pendingConfirmTimer = null; }
+    const res = await api('/api/admin/release-domain', { method: 'POST', body: JSON.stringify({ subdomain: val }) });
+    if (res) { toast(val + '.cubirium.fr libéré.', 'ok'); loadOverview(true); }
+    return;
+  }
+
+  if (act === 'ban-ip') {
+    const res = await api('/api/admin/ban-ip', { method: 'POST', body: JSON.stringify({ ip: val, reason: 'Blocage manuel' }) });
+    if (res) toast('IP bannie : ' + val, 'ok');
+  } else if (act === 'unban-ip') {
+    const res = await api('/api/admin/unban-ip', { method: 'POST', body: JSON.stringify({ ip: val }) });
+    if (res) toast('IP débannie : ' + val, 'ok');
+  } else if (act === 'ban-dom') {
+    const res = await api('/api/admin/ban-domain', { method: 'POST', body: JSON.stringify({ subdomain: val, reason: 'Blocage manuel' }) });
+    if (res) toast('Domaine banni : ' + val, 'ok');
+  } else if (act === 'unban-dom') {
+    const res = await api('/api/admin/unban-domain', { method: 'POST', body: JSON.stringify({ subdomain: val }) });
+    if (res) toast('Domaine débanni : ' + val, 'ok');
+  }
+  loadOverview(true);
 });
+
 document.getElementById('loginForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const tok = document.getElementById('tokenInput').value.trim();
-  const res = await fetch('/api/admin/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:tok})});
-  if(!res.ok){const d=await res.json().catch(()=>({}));document.getElementById('loginErr').textContent=d.error||'Jeton invalide';return;}
-  document.getElementById('loginErr').textContent='';
-  loadOverview();
+  const errEl = document.getElementById('loginErr');
+  const card = document.getElementById('loginCard');
+  const submit = document.getElementById('btnLoginSubmit');
+  submit.disabled = true;
+  try {
+    const res = await fetch('/api/admin/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: tok })
+    });
+    if (!res.ok) {
+      const d = await res.json().catch(() => ({}));
+      errEl.textContent = d.error || 'Jeton invalide.';
+      errEl.classList.add('visible');
+      card.classList.remove('is-shake');
+      void card.offsetWidth;
+      card.classList.add('is-shake');
+      return;
+    }
+    errEl.classList.remove('visible');
+    errEl.textContent = '';
+    document.getElementById('tokenInput').value = '';
+    loadOverview(false);
+  } finally {
+    submit.disabled = false;
+  }
 });
+
+document.getElementById('btnToggleToken').addEventListener('click', () => {
+  const inp = document.getElementById('tokenInput');
+  inp.type = inp.type === 'password' ? 'text' : 'password';
+});
+
 document.getElementById('manualBanForm').addEventListener('submit', async (e) => {
   e.preventDefault();
-  const t = document.getElementById('banType').value;
   const v = document.getElementById('banValue').value.trim();
   const r = document.getElementById('banReason').value.trim();
-  if(!v) return;
-  if(t==='ip') await api('/api/admin/ban-ip',{method:'POST',body:JSON.stringify({ip:v,reason:r||'Blocage manuel'})});
-  else await api('/api/admin/ban-domain',{method:'POST',body:JSON.stringify({subdomain:v,reason:r||'Blocage manuel'})});
-  document.getElementById('banValue').value='';
-  document.getElementById('banReason').value='';
-  loadOverview();
+  if (!v) return;
+  let res;
+  if (banType === 'ip') {
+    res = await api('/api/admin/ban-ip', { method: 'POST', body: JSON.stringify({ ip: v, reason: r || 'Blocage manuel' }) });
+    if (res) toast('IP bannie : ' + v, 'ok');
+  } else {
+    res = await api('/api/admin/ban-domain', { method: 'POST', body: JSON.stringify({ subdomain: v, reason: r || 'Blocage manuel' }) });
+    if (res) toast('Domaine banni : ' + v, 'ok');
+  }
+  if (res) {
+    document.getElementById('banValue').value = '';
+    document.getElementById('banReason').value = '';
+    loadOverview(true);
+  }
 });
-document.getElementById('searchIps').addEventListener('input', renderAll);
-document.getElementById('searchDomains').addEventListener('input', renderAll);
-document.getElementById('btnRefresh').addEventListener('click', loadOverview);
-document.getElementById('btnLogout').addEventListener('click', async () => { await fetch('/api/admin/logout',{method:'POST'}); loadOverview(); });
-loadOverview();
+
+document.getElementById('searchBox').addEventListener('input', renderAll);
+document.getElementById('btnRefresh').addEventListener('click', () => loadOverview(false));
+document.getElementById('btnAutoRefresh').addEventListener('click', () => {
+  autoRefreshEnabled = !autoRefreshEnabled;
+  const pill = document.getElementById('btnAutoRefresh');
+  pill.classList.toggle('active', autoRefreshEnabled);
+  if (autoRefreshEnabled) {
+    startAutoRefresh();
+    toast('Actualisation auto activée.', 'ok');
+  } else {
+    stopAutoRefresh();
+    toast('Actualisation auto en pause.');
+  }
+});
+document.getElementById('btnLogout').addEventListener('click', async () => {
+  stopAutoRefresh();
+  await fetch('/api/admin/logout', { method: 'POST' });
+  stateData = null;
+  showView('login');
+});
+
+loadOverview(false);
 </script>
 </body>
 </html>`;
@@ -1009,7 +2415,7 @@ const httpServer = http.createServer(async (req, res) => {
       200,
       buildAdminPanelHtml(),
       {},
-      "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+      "default-src 'self'; img-src 'self' data:; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
     );
   }
 
@@ -1028,7 +2434,7 @@ const httpServer = http.createServer(async (req, res) => {
       res,
       200,
       { success: true },
-      { "Set-Cookie": `${ADMIN_COOKIE_NAME}=${encodeURIComponent(sessTok)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${Math.floor(ADMIN_SESSION_TTL_MS / 1000)}` }
+      { "Set-Cookie": `${ADMIN_COOKIE_NAME}=${encodeURIComponent(sessTok)}; HttpOnly; SameSite=Strict;${req.headers["x-forwarded-proto"] === "https" ? " Secure;" : ""} Path=/; Max-Age=${Math.floor(ADMIN_SESSION_TTL_MS / 1000)}` }
     );
   }
 
@@ -1039,7 +2445,7 @@ const httpServer = http.createServer(async (req, res) => {
       res,
       200,
       { success: true },
-      { "Set-Cookie": `${ADMIN_COOKIE_NAME}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0` }
+      { "Set-Cookie": `${ADMIN_COOKIE_NAME}=; HttpOnly; SameSite=Strict;${req.headers["x-forwarded-proto"] === "https" ? " Secure;" : ""} Path=/; Max-Age=0` }
     );
   }
 

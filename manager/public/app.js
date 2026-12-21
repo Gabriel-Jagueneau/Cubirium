@@ -4486,7 +4486,7 @@ function updateProgressModal(progress, msg) {
     if (progressModalSpinner) progressModalSpinner.style.display = 'none';
     if (progressSuccessIcon) progressSuccessIcon.style.display = 'flex';
     setTimeout(async () => {
-      closeProgressModal();
+      closeProgressModal(true);
       await fetchWorlds();
       window.dispatchEvent(new CustomEvent('cubirium:world-creation-finished'));
     }, 1600);
@@ -4502,7 +4502,7 @@ function setProgressError(errorMsg) {
   if (progressModalFooter) progressModalFooter.style.display = 'block';
 }
 
-function closeProgressModal() {
+function closeProgressModal(skipClosedEvent = false) {
   if (createProgressModal) {
     createProgressModal.style.display = 'none';
   }
@@ -4511,7 +4511,9 @@ function closeProgressModal() {
     lastCreatedWorldIdToScroll = null;
     scrollWorldCardIntoView(targetId);
   }
-  window.dispatchEvent(new CustomEvent('cubirium:world-creation-closed'));
+  if (!skipClosedEvent) {
+    window.dispatchEvent(new CustomEvent('cubirium:world-creation-closed'));
+  }
 }
 
 if (btnCloseProgressModal) {
@@ -11072,20 +11074,73 @@ let currentWelcomePage = 1;
 function appleSwapText(el, nextText) {
   if (!el) return;
   const target = String(nextText ?? '');
-  if (el.textContent === target) return;
+  const currentPlanned = el.dataset.swapTarget !== undefined ? el.dataset.swapTarget : el.textContent;
+  if (currentPlanned === target) return;
+
+  el.dataset.swapTarget = target;
+  const token = (el._swapToken = (el._swapToken || 0) + 1);
+  if (el._swapTimer) {
+    clearTimeout(el._swapTimer);
+    el._swapTimer = null;
+  }
+
+  const hostBtn = el.closest ? el.closest('.welcome-persistent-footer button') : null;
+
   el.classList.remove('wt-roll-enter');
+  void el.offsetWidth;
   el.classList.add('wt-roll-exit');
-  setTimeout(() => {
-    el.textContent = target;
+
+  el._swapTimer = setTimeout(() => {
+    if (el._swapToken !== token) return;
+    el._swapTimer = null;
+
+    if (hostBtn && !hostBtn.classList.contains('is-hidden') && getComputedStyle(hostBtn).display !== 'none') {
+      const widthSeq = (hostBtn._wtWidthSeq = (hostBtn._wtWidthSeq || 0) + 1);
+      if (hostBtn._wtWidthTimer) {
+        clearTimeout(hostBtn._wtWidthTimer);
+        hostBtn._wtWidthTimer = null;
+      }
+
+      const fromW = hostBtn.getBoundingClientRect().width;
+      const prevTransition = hostBtn.style.transition;
+      hostBtn.style.transition = 'none';
+      hostBtn.style.width = 'auto';
+      el.textContent = target;
+      const toW = hostBtn.getBoundingClientRect().width;
+      hostBtn.style.width = `${fromW}px`;
+      void hostBtn.offsetWidth;
+      hostBtn.style.transition = prevTransition;
+
+      if (Math.abs(toW - fromW) > 0.5) {
+        hostBtn.style.width = `${toW}px`;
+        hostBtn._wtWidthTimer = setTimeout(() => {
+          if (hostBtn._wtWidthSeq !== widthSeq) return;
+          hostBtn._wtWidthTimer = null;
+          hostBtn.style.width = '';
+        }, 380);
+      } else {
+        hostBtn.style.width = '';
+      }
+    } else {
+      el.textContent = target;
+    }
+
     el.classList.remove('wt-roll-exit');
     void el.offsetWidth;
     el.classList.add('wt-roll-enter');
   }, 150);
 }
 
+function setWelcomeSecondaryButtonVisible(visible) {
+  const secBtn = document.getElementById('btnWelcomePersistentSecondary');
+  if (!secBtn) return;
+  secBtn.classList.toggle('is-hidden', !visible);
+  secBtn.setAttribute('aria-hidden', visible ? 'false' : 'true');
+  secBtn.tabIndex = visible ? 0 : -1;
+}
+
 function syncWelcomePersistentChrome(pageNumber) {
   const stepNumEl = document.getElementById('welcomeStepNumSlot');
-  const secBtn = document.getElementById('btnWelcomePersistentSecondary');
   const secSlot = document.getElementById('welcomeSecondaryLabelSlot');
   const priBtn = document.getElementById('btnWelcomePersistentPrimary');
   const priSlot = document.getElementById('welcomePrimaryLabelSlot');
@@ -11093,7 +11148,7 @@ function syncWelcomePersistentChrome(pageNumber) {
     appleSwapText(stepNumEl, String(pageNumber));
   }
   if (pageNumber === 5) {
-    if (secBtn) secBtn.style.display = 'inline-flex';
+    setWelcomeSecondaryButtonVisible(true);
     appleSwapText(secSlot, 'Ouvrir Cubirium');
     if (priBtn) {
       priBtn.disabled = false;
@@ -11102,7 +11157,7 @@ function syncWelcomePersistentChrome(pageNumber) {
     }
     appleSwapText(priSlot, 'Visite guidée');
   } else if (pageNumber === 4) {
-    if (secBtn) secBtn.style.display = 'none';
+    setWelcomeSecondaryButtonVisible(false);
     const hasAccount = Boolean(typeof getActiveLinkedMcAccount === 'function' && getActiveLinkedMcAccount());
     if (priBtn) {
       priBtn.disabled = false;
@@ -11111,7 +11166,7 @@ function syncWelcomePersistentChrome(pageNumber) {
     }
     appleSwapText(priSlot, hasAccount ? 'Continuer' : 'Passer cette étape');
   } else if (pageNumber === 3) {
-    if (secBtn) secBtn.style.display = 'none';
+    setWelcomeSecondaryButtonVisible(false);
     if (priBtn) {
       priBtn.disabled = !welcomeDomainReady;
       priBtn.classList.remove('btn-secondary');
@@ -11119,7 +11174,7 @@ function syncWelcomePersistentChrome(pageNumber) {
     }
     appleSwapText(priSlot, 'Suivant');
   } else if (pageNumber === 2) {
-    if (secBtn) secBtn.style.display = 'none';
+    setWelcomeSecondaryButtonVisible(false);
     if (priBtn) {
       priBtn.disabled = false;
       priBtn.classList.remove('btn-secondary');
@@ -11361,12 +11416,12 @@ window.onWelcomeDomainInput = onWelcomeDomainInput;
 async function confirmWelcomeDomainAndGoToAccount() {
   const input = document.getElementById('welcomeDomainInput');
   const statusEl = document.getElementById('welcomeDomainStatus');
-  const nextBtn = document.getElementById('btnWelcomeNextToAccount');
+  const priSlot = document.getElementById('welcomePrimaryLabelSlot');
   const sub = input ? input.value.trim().toLowerCase() : '';
   if (!sub || !welcomeDomainReady) return;
 
   setWelcomeConfirmButtonsDisabled(true);
-  if (nextBtn) nextBtn.querySelector('span').textContent = 'Validation...';
+  appleSwapText(priSlot, 'Validation...');
   try {
     if (welcomeAlreadyClaimedSubdomain && sub === welcomeAlreadyClaimedSubdomain) {
       goToWelcomePage(4);
@@ -11388,12 +11443,12 @@ async function confirmWelcomeDomainAndGoToAccount() {
       welcomeDomainReady = false;
       setDomainStatusEl(statusEl, 'error', data.error || 'Cette adresse vient d\'être prise. Choisissez-en une autre.');
       setWelcomeConfirmButtonsDisabled(true);
+      appleSwapText(priSlot, 'Suivant');
     }
   } catch (_) {
     setDomainStatusEl(statusEl, 'error', 'Erreur réseau lors de la réservation de votre adresse.');
     setWelcomeConfirmButtonsDisabled(false);
-  } finally {
-    if (nextBtn) nextBtn.querySelector('span').textContent = 'Suivant';
+    appleSwapText(priSlot, 'Suivant');
   }
 }
 window.confirmWelcomeDomainAndGoToAccount = confirmWelcomeDomainAndGoToAccount;
@@ -11401,6 +11456,45 @@ window.confirmWelcomeDomainAndGoToAccount = confirmWelcomeDomainAndGoToAccount;
 // ==========================================================================
 // Walkthrough interactif Spotlight de A à Z (création étape par étape & lancement)
 // ==========================================================================
+function isWtElementVisible(el) {
+  if (!el) return false;
+  const style = window.getComputedStyle(el);
+  if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') return false;
+  const r = el.getBoundingClientRect();
+  return r.width > 1 && r.height > 1;
+}
+
+function getWtFirstWorldCard(preferSelected = true) {
+  if (preferSelected) {
+    const sel = document.querySelector('#worldsList .world-card.selected');
+    if (isWtElementVisible(sel)) return sel;
+  }
+  const any = document.querySelector('#worldsList .world-card');
+  return isWtElementVisible(any) ? any : null;
+}
+
+function ensureWalkthroughWorldCardReady(expandIfCollapsed = false) {
+  const card = getWtFirstWorldCard(true);
+  if (!card) return null;
+  const worldId = card.dataset ? card.dataset.id : '';
+  if (expandIfCollapsed && card.classList.contains('collapsed') && !card.classList.contains('compacted') && !card.classList.contains('corrupted')) {
+    if (worldId && typeof toggleCollapseWorld === 'function') {
+      toggleCollapseWorld(worldId);
+    }
+  }
+  try {
+    card.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  } catch (_) { }
+  return card;
+}
+
+function getWtOverlayShortcutLabel() {
+  if (typeof mcAccountsState === 'object' && mcAccountsState && mcAccountsState.overlayShortcut) {
+    return mcAccountsState.overlayShortcut;
+  }
+  return 'Alt+J';
+}
+
 function ensureWalkthroughCreateModalOpen(ensureVanillaTab = false) {
   const m = document.getElementById('createModal');
   if (m && m.style.display === 'none' && typeof openCreateModal === 'function') {
@@ -11419,7 +11513,8 @@ function closeCreateModalIfLeavingModalSteps(nextIdx) {
   const nextStep = WALKTHROUGH_STEPS[nextIdx];
   if (!nextStep || !nextStep.inCreateModal) {
     if (!wtPausedForCreation && typeof closeCreateModal === 'function') {
-      closeCreateModal();
+      const m = document.getElementById('createModal');
+      if (m && m.style.display !== 'none') closeCreateModal();
     }
   }
 }
@@ -11429,11 +11524,11 @@ const WALKTHROUGH_STEPS = [
     selector: '#btnOpenCreateModal',
     placement: 'right',
     title: 'Créer votre premier monde',
-    desc: 'Commençons de A à Z : cliquez sur « + » pour ouvrir l\'assistant de création de serveur Minecraft.',
-    actionHint: 'Cliquez sur le bouton « + » pour ouvrir la création',
+    desc: 'Cliquez sur « Nouveau Monde » pour ouvrir l\'assistant de création d\'un serveur Minecraft.',
+    actionHint: 'Cliquez sur « Nouveau Monde »',
     interactEvent: 'click',
     interactSelector: '#btnOpenCreateModal',
-    autoAdvanceDelay: 300,
+    autoAdvanceDelay: 280,
     icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>'
   },
   {
@@ -11444,14 +11539,14 @@ const WALKTHROUGH_STEPS = [
     placement: 'bottom',
     pad: 6,
     title: 'Commencer en Vanilla',
-    desc: 'Pour démarrer simplement, sélectionnez le mode « Vanilla » (serveur Minecraft officiel Mojang).',
-    tip: 'Vous pourrez aussi créer plus tard des mondes Crossplay, Moddé ou importer une sauvegarde.',
-    actionHint: 'Cliquez sur « Vanilla » (ou sur Suivant)',
+    desc: 'Pour démarrer simplement, sélectionnez l\'onglet « Vanilla » (serveur officiel Mojang).',
+    tip: 'Vous pourrez créer des mondes Crossplay, Moddé ou importer une sauvegarde plus tard.',
+    actionHint: 'Cliquez sur « Vanilla » ou sur « Suivant »',
     interactEvent: 'click',
     interactSelector: '#createModal .tab-btn[data-tab="tab-vanilla"]',
-    autoAdvanceDelay: 220,
+    autoAdvanceDelay: 200,
     onEnter: () => ensureWalkthroughCreateModalOpen(true),
-    remeasureAfterMs: 260,
+    remeasureAfterMs: 220,
     icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>'
   },
   {
@@ -11462,16 +11557,20 @@ const WALKTHROUGH_STEPS = [
     placement: 'bottom',
     pad: 8,
     title: 'Nom du monde',
-    desc: 'Donnez un nom à votre serveur (ex. survie-amis). Si vous laissez ce champ vide, Cubirium propose automatiquement un nom libre.',
-    tip: 'Vous pourrez toujours renommer votre monde plus tard depuis ses paramètres.',
+    desc: 'Choisissez un nom pour votre serveur (ex. survie-amis). Laissez vide pour utiliser le nom proposé.',
+    tip: 'La graine (seed) optionnelle se trouve juste en dessous.',
     onEnter: () => {
       ensureWalkthroughCreateModalOpen(true);
       setTimeout(() => {
+        if (!wtActive || wtStepIndex !== 2) return;
         const inp = document.getElementById('vanillaName');
-        if (inp) inp.focus();
-      }, 120);
+        if (inp) {
+          try { inp.scrollIntoView({ block: 'nearest' }); } catch (_) { }
+          inp.focus();
+        }
+      }, 90);
     },
-    remeasureAfterMs: 180,
+    remeasureAfterMs: 160,
     icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>'
   },
   {
@@ -11481,10 +11580,14 @@ const WALKTHROUGH_STEPS = [
     inCreateModal: true,
     placement: 'top',
     pad: 8,
-    title: 'Version de Minecraft',
-    desc: 'Sélectionnez la version Minecraft de votre serveur (de la 1.2.5 à la dernière sortie). Cubirium télécharge le serveur officiel Mojang et prépare automatiquement la bonne version de Java.',
-    onEnter: () => ensureWalkthroughCreateModalOpen(true),
-    remeasureAfterMs: 120,
+    title: 'Version Minecraft',
+    desc: 'Choisissez la version de Minecraft (de la 1.2.5 à la dernière sortie). Cubirium télécharge le serveur officiel et installe la bonne version de Java dans un dossier isolé.',
+    onEnter: () => {
+      ensureWalkthroughCreateModalOpen(true);
+      const sel = document.getElementById('vanillaVersion');
+      if (sel) { try { sel.scrollIntoView({ block: 'nearest' }); } catch (_) { } }
+    },
+    remeasureAfterMs: 140,
     icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 2 7 12 12 22 7 12 2"></polygon><polyline points="2 17 12 22 22 17"></polyline><polyline points="2 12 12 17 22 12"></polyline></svg>'
   },
   {
@@ -11495,9 +11598,13 @@ const WALKTHROUGH_STEPS = [
     placement: 'top',
     pad: 8,
     title: 'Mode cracké',
-    desc: 'Désactivé par défaut pour sécuriser votre serveur (comptes officiels Mojang/Microsoft uniquement). Cochez cette case seulement si des amis jouent avec une version non officielle.',
-    onEnter: () => ensureWalkthroughCreateModalOpen(true),
-    remeasureAfterMs: 120,
+    desc: 'Désactivé par défaut pour n\'autoriser que les comptes officiels Mojang/Microsoft. Cochez « Cracké » seulement si des amis jouent sans compte officiel.',
+    onEnter: () => {
+      ensureWalkthroughCreateModalOpen(true);
+      const box = document.querySelector('#tab-vanilla .form-group-checkbox');
+      if (box) { try { box.scrollIntoView({ block: 'nearest' }); } catch (_) { } }
+    },
+    remeasureAfterMs: 140,
     icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>'
   },
   {
@@ -11508,11 +11615,11 @@ const WALKTHROUGH_STEPS = [
     placement: 'top',
     pad: 8,
     title: 'Créer le monde',
-    desc: 'Tout est prêt ! Cliquez sur « Créer le monde » pour lancer le téléchargement et la préparation automatique du serveur.',
-    actionHint: 'Cliquez sur « Créer le monde » (ou Suivant si vous avez déjà un monde)',
+    desc: 'Cliquez sur « Créer le monde » pour télécharger le serveur et le préparer automatiquement.',
+    actionHint: 'Cliquez sur « Créer le monde » (ou « Suivant » si vous avez déjà un monde)',
     waitForWorldCreation: true,
     onEnter: () => ensureWalkthroughCreateModalOpen(true),
-    remeasureAfterMs: 120,
+    remeasureAfterMs: 140,
     icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="20 6 9 17 4 12"></polyline></svg>'
   },
   {
@@ -11520,46 +11627,64 @@ const WALKTHROUGH_STEPS = [
     fallbackSelector: '#worldsList .world-card',
     secondFallbackSelector: '#worldsList',
     placement: 'right',
-    title: 'Votre carte monde',
-    desc: 'Votre serveur apparaît ici avec sa version complète, sa taille disque et son temps de jeu. Cliquez dessus pour afficher sa console.',
-    actionHint: 'Cliquez sur votre monde pour ouvrir son terminal',
+    title: 'Votre liste de mondes',
+    getDesc: () => getWtFirstWorldCard(false)
+      ? 'Votre serveur apparaît ici avec sa version, sa taille et son temps de jeu. Cliquez dessus pour afficher son terminal.'
+      : 'Vos serveurs créés ou importés apparaîtront dans ce panneau avec leur version, taille et temps de jeu.',
+    getActionHint: () => getWtFirstWorldCard(false) ? 'Cliquez sur un monde pour ouvrir son terminal' : '',
     interactEvent: 'click',
     interactSelector: '#worldsList .world-card',
-    autoAdvanceDelay: 240,
+    autoAdvanceDelay: 220,
+    onEnter: () => ensureWalkthroughWorldCardReady(false),
+    remeasureAfterMs: 160,
     icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path></svg>'
   },
   {
     selector: '#worldsList .world-card.selected .btn-launch',
     fallbackSelector: '#worldsList .world-card .btn-launch',
     secondFallbackSelector: '#worldsList .world-card',
+    thirdFallbackSelector: '#worldsList',
     avoidSelector: '#worldsList .world-card.selected',
     placement: 'right',
     pad: 8,
     title: 'Lancer le serveur',
-    desc: 'Cliquez sur « Lancer » pour démarrer votre serveur local. Cubirium lance Java avec la bonne configuration et ouvre automatiquement votre tunnel public.',
-    tip: 'Une fois en ligne, la carte passe en vert et le bouton devient « Arrêter ».',
-    actionHint: 'Cliquez sur le bouton « Lancer » pour démarrer le monde',
+    getDesc: () => {
+      if (typeof serverStatus !== 'undefined' && serverStatus !== 'STOPPED') {
+        return 'Votre serveur est déjà en cours d\'exécution. Une fois démarré, le bouton devient « Arrêter » et la carte passe en vert.';
+      }
+      if (document.querySelector('#worldsList .world-card .btn-launch')) {
+        return 'Cliquez sur « Lancer » pour démarrer votre serveur local avec la bonne version de Java et ouvrir votre adresse publique.';
+      }
+      return 'Créez un monde pour voir son bouton « Lancer » ici. Dès le démarrage, votre adresse publique s\'ouvre automatiquement.';
+    },
+    tip: 'La carte passe en vert quand le serveur est prêt à recevoir des joueurs.',
+    getActionHint: () => {
+      if (typeof serverStatus !== 'undefined' && serverStatus !== 'STOPPED') return '';
+      return document.querySelector('#worldsList .world-card .btn-launch') ? 'Cliquez sur « Lancer » pour démarrer' : '';
+    },
     interactEvent: 'click',
     interactSelector: '#worldsList .world-card .btn-launch',
-    autoAdvanceDelay: 420,
+    autoAdvanceDelay: 380,
+    onEnter: () => ensureWalkthroughWorldCardReady(true),
+    remeasureAfterMs: 180,
     icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>'
   },
   {
     selector: '#consoleBottomMorph',
     pad: 6,
     placement: 'top',
-    title: 'Terminal & lancement de Minecraft',
-    desc: 'Suivez le démarrage en direct et envoyez vos commandes avec auto-complétion. Si votre compte Minecraft est lié, cette barre propose de lancer Minecraft directement avec vos mods.',
-    tip: 'En jeu sur votre propre serveur, appuyez sur votre raccourci (Alt+J par défaut) pour ouvrir l\'overlay Joueurs sans quitter Minecraft.',
+    title: 'Terminal et lancement du jeu',
+    desc: 'Suivez le démarrage en direct et envoyez vos commandes (tapez / pour l\'autocomplétion, Tab pour compléter). Avec un compte Minecraft lié, cette barre propose aussi de lancer le jeu avec vos mods.',
+    getTip: () => `En jeu sur votre serveur, appuyez sur ${getWtOverlayShortcutLabel()} pour ouvrir l'overlay Joueurs.`,
     icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line></svg>'
   },
   {
     selector: '.console-hud-top .hud-right',
     anchor: 'console-top-right',
     placement: 'bottom',
-    title: 'Partager votre adresse publique',
-    desc: 'Dès que le serveur est en ligne, votre adresse .cubirium.fr s\'affiche ici. Un clic la copie pour l\'envoyer à vos amis.',
-    tip: 'Elle est aussi ajoutée automatiquement dans votre liste Multijoueur quand vous lancez Minecraft depuis Cubirium.',
+    title: 'Partager votre adresse',
+    desc: 'Quand le serveur est en ligne, votre adresse .cubirium.fr apparaît ici. Un clic la copie pour la partager avec vos amis.',
+    tip: 'Elle est aussi ajoutée dans votre liste Multijoueur quand vous lancez Minecraft depuis Cubirium.',
     icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>'
   },
   {
@@ -11567,12 +11692,15 @@ const WALKTHROUGH_STEPS = [
     fallbackSelector: '#worldsList .world-card',
     secondFallbackSelector: '#worldsList',
     placement: 'right',
-    title: 'Actions rapides par clic droit',
-    desc: 'Faites un clic droit sur un monde pour gérer les Joueurs, lancer le client Minecraft seul, ouvrir les Paramètres du monde, compacter la sauvegarde ou réinitialiser une dimension.',
-    actionHint: 'Faites un clic droit sur le monde pour voir ses options',
+    title: 'Menu clic droit',
+    getDesc: () => getWtFirstWorldCard(false)
+      ? 'Faites un clic droit sur un monde pour gérer les joueurs, lancer le client Minecraft seul, ouvrir les paramètres du monde ou le compacter.'
+      : 'Un clic droit sur une carte monde permet de gérer les joueurs, lancer le client seul, ouvrir les réglages ou compacter la sauvegarde.',
+    getActionHint: () => getWtFirstWorldCard(false) ? 'Faites un clic droit sur le monde pour ouvrir le menu' : '',
     interactEvent: 'contextmenu',
     interactSelector: '#worldsList .world-card',
     stayAfterInteract: true,
+    onEnter: () => ensureWalkthroughWorldCardReady(false),
     onLeave: () => {
       if (typeof closeWorldContextMenu === 'function') closeWorldContextMenu();
     },
@@ -11581,9 +11709,9 @@ const WALKTHROUGH_STEPS = [
   {
     selector: '#btnOpenAppSettings',
     placement: 'right',
-    title: 'Paramètres, RAM & Connexions',
-    desc: 'Réglez indépendamment la RAM serveur et client, liez votre compte Minecraft officiel, personnalisez le raccourci d\'overlay ou libérez de l\'espace disque.',
-    actionHint: 'Cliquez sur Paramètres pour explorer, ou sur Terminer',
+    title: 'Paramètres de l\'application',
+    desc: 'Réglez la RAM serveur et client, liez votre compte Minecraft, changez le raccourci d\'overlay et gérez le stockage ou la désinstallation.',
+    actionHint: 'Cliquez sur « Paramètres » ou sur « Terminer »',
     interactEvent: 'click',
     interactSelector: '#btnOpenAppSettings',
     autoAdvanceDelay: 180,
@@ -11595,6 +11723,11 @@ let wtActive = false;
 let wtStepIndex = 0;
 let wtCleanupInteract = null;
 let wtAdvanceTimer = null;
+let wtRemeasureTimer = null;
+let wtScrollRaf = null;
+let wtCutoutRaf = null;
+let wtCurrentCutout = null;
+let wtFirstRender = true;
 let wtPausedForCreation = false;
 
 function clearWalkthroughInteract() {
@@ -11606,6 +11739,62 @@ function clearWalkthroughInteract() {
     clearTimeout(wtAdvanceTimer);
     wtAdvanceTimer = null;
   }
+  if (wtRemeasureTimer) {
+    clearTimeout(wtRemeasureTimer);
+    wtRemeasureTimer = null;
+  }
+}
+
+function animateWalkthroughCutout(cutout, target, snap = false) {
+  if (!cutout) return;
+  if (wtCutoutRaf) {
+    cancelAnimationFrame(wtCutoutRaf);
+    wtCutoutRaf = null;
+  }
+  if (snap || !wtCurrentCutout) {
+    wtCurrentCutout = { ...target };
+    cutout.setAttribute('x', String(target.x));
+    cutout.setAttribute('y', String(target.y));
+    cutout.setAttribute('width', String(target.w));
+    cutout.setAttribute('height', String(target.h));
+    return;
+  }
+  const start = { ...wtCurrentCutout };
+  const t0 = performance.now();
+  const dur = 300;
+  const easeOut = (t) => 1 - Math.pow(1 - t, 3.2);
+  const tick = (now) => {
+    const p = Math.min(1, (now - t0) / dur);
+    const k = easeOut(p);
+    const cur = {
+      x: start.x + (target.x - start.x) * k,
+      y: start.y + (target.y - start.y) * k,
+      w: start.w + (target.w - start.w) * k,
+      h: start.h + (target.h - start.h) * k
+    };
+    wtCurrentCutout = cur;
+    cutout.setAttribute('x', String(cur.x));
+    cutout.setAttribute('y', String(cur.y));
+    cutout.setAttribute('width', String(Math.max(0, cur.w)));
+    cutout.setAttribute('height', String(Math.max(0, cur.h)));
+    if (p < 1) {
+      wtCutoutRaf = requestAnimationFrame(tick);
+    } else {
+      wtCutoutRaf = null;
+    }
+  };
+  wtCutoutRaf = requestAnimationFrame(tick);
+}
+
+function onWalkthroughViewportChange() {
+  if (!wtActive || wtPausedForCreation) return;
+  if (wtScrollRaf) return;
+  wtScrollRaf = requestAnimationFrame(() => {
+    wtScrollRaf = null;
+    if (wtActive && !wtPausedForCreation) {
+      positionWalkthroughOverlay(true);
+    }
+  });
 }
 
 function startInteractiveWalkthrough() {
@@ -11617,9 +11806,13 @@ function startInteractiveWalkthrough() {
   clearWalkthroughInteract();
   wtActive = true;
   wtStepIndex = 0;
+  wtFirstRender = true;
+  wtCurrentCutout = null;
+  wtPausedForCreation = false;
   overlay.style.display = 'block';
-  renderWalkthroughStep();
-  window.addEventListener('resize', renderWalkthroughStep);
+  renderWalkthroughStep(false);
+  window.addEventListener('resize', onWalkthroughViewportChange);
+  document.addEventListener('scroll', onWalkthroughViewportChange, true);
   document.addEventListener('keydown', onWalkthroughKeydown);
 }
 window.startInteractiveWalkthrough = startInteractiveWalkthrough;
@@ -11627,13 +11820,21 @@ window.startInteractiveWalkthrough = startInteractiveWalkthrough;
 function onWalkthroughKeydown(e) {
   if (!wtActive || wtPausedForCreation) return;
   const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
-  if (tag === 'input' || tag === 'textarea' || tag === 'select') {
-    if (e.key === 'Escape') endInteractiveWalkthrough(false);
+  if (e.key === 'Escape') {
+    endInteractiveWalkthrough(false);
     return;
   }
-  if (e.key === 'Escape') endInteractiveWalkthrough(false);
-  else if (e.key === 'ArrowRight' || e.key === 'Enter') nextWalkthroughStep();
-  else if (e.key === 'ArrowLeft') prevWalkthroughStep();
+  if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+  if (e.key === 'ArrowRight') {
+    e.preventDefault();
+    nextWalkthroughStep();
+  } else if (e.key === 'ArrowLeft') {
+    e.preventDefault();
+    prevWalkthroughStep();
+  } else if (e.key === 'Enter' && tag !== 'button' && tag !== 'a') {
+    e.preventDefault();
+    nextWalkthroughStep();
+  }
 }
 
 function nextWalkthroughStep() {
@@ -11647,7 +11848,7 @@ function nextWalkthroughStep() {
     endInteractiveWalkthrough(true);
   } else {
     wtStepIndex = nextIdx;
-    renderWalkthroughStep();
+    renderWalkthroughStep(false);
   }
 }
 window.nextWalkthroughStep = nextWalkthroughStep;
@@ -11660,22 +11861,34 @@ function prevWalkthroughStep() {
   if (curStep && typeof curStep.onLeave === 'function') curStep.onLeave();
   if (curStep && curStep.inCreateModal) closeCreateModalIfLeavingModalSteps(prevIdx);
   wtStepIndex = prevIdx;
-  renderWalkthroughStep();
+  renderWalkthroughStep(false);
 }
 window.prevWalkthroughStep = prevWalkthroughStep;
 
 function endInteractiveWalkthrough(completed) {
   clearWalkthroughInteract();
+  if (wtCutoutRaf) {
+    cancelAnimationFrame(wtCutoutRaf);
+    wtCutoutRaf = null;
+  }
+  if (wtScrollRaf) {
+    cancelAnimationFrame(wtScrollRaf);
+    wtScrollRaf = null;
+  }
   const curStep = WALKTHROUGH_STEPS[wtStepIndex];
   if (curStep && typeof curStep.onLeave === 'function') curStep.onLeave();
   if (curStep && curStep.inCreateModal && !wtPausedForCreation && typeof closeCreateModal === 'function') {
-    closeCreateModal();
+    const m = document.getElementById('createModal');
+    if (m && m.style.display !== 'none') closeCreateModal();
   }
   wtPausedForCreation = false;
   wtActive = false;
+  wtFirstRender = true;
+  wtCurrentCutout = null;
   const overlay = document.getElementById('cubiriumWalkthroughOverlay');
   if (overlay) overlay.style.display = 'none';
-  window.removeEventListener('resize', renderWalkthroughStep);
+  window.removeEventListener('resize', onWalkthroughViewportChange);
+  document.removeEventListener('scroll', onWalkthroughViewportChange, true);
   document.removeEventListener('keydown', onWalkthroughKeydown);
   if (completed && typeof showToast === 'function') {
     showToast('Visite guidée terminée.', 'success');
@@ -11683,137 +11896,47 @@ function endInteractiveWalkthrough(completed) {
 }
 window.endInteractiveWalkthrough = endInteractiveWalkthrough;
 
-function renderWalkthroughStep() {
-  if (!wtActive) return;
-  clearWalkthroughInteract();
-  const step = WALKTHROUGH_STEPS[wtStepIndex];
-  if (step && typeof step.onEnter === 'function') {
-    step.onEnter();
+function setWtActionHint(hintEl, hintTextEl, hintIconEl, text, isDone = false) {
+  if (!hintEl) return;
+  if (!text) {
+    hintEl.style.display = 'none';
+    hintEl.classList.remove('is-done');
+    return;
   }
+  if (hintTextEl) hintTextEl.textContent = text;
+  else hintEl.textContent = text;
+  if (hintIconEl) {
+    hintIconEl.innerHTML = isDone
+      ? '<polyline points="20 6 9 17 4 12"></polyline>'
+      : '<polyline points="9 18 15 12 9 6"></polyline>';
+  }
+  hintEl.classList.toggle('is-done', isDone);
+  hintEl.style.display = 'flex';
+}
+
+function resolveWalkthroughTarget(step) {
+  if (!step) return null;
+  const selectors = [
+    step.selector,
+    step.fallbackSelector,
+    step.secondFallbackSelector,
+    step.thirdFallbackSelector
+  ].filter(Boolean);
+  for (const sel of selectors) {
+    const el = document.querySelector(sel);
+    if (isWtElementVisible(el)) return el;
+  }
+  return null;
+}
+
+function positionWalkthroughOverlay(snap = false) {
+  const step = WALKTHROUGH_STEPS[wtStepIndex];
   const cutout = document.getElementById('wtCutoutRect');
   const ring = document.getElementById('wtSpotlightRing');
   const coach = document.getElementById('wtCoachmark');
   if (!step || !cutout || !ring || !coach) return;
 
-  const iconEl = document.getElementById('wtStepIcon');
-  const titleEl = document.getElementById('wtStepTitle');
-  const descEl = document.getElementById('wtStepDesc');
-  const tipEl = document.getElementById('wtStepTip');
-  const counterEl = document.getElementById('wtStepCounter');
-  const barEl = document.getElementById('wtProgressBar');
-  const prevBtn = document.getElementById('wtBtnPrev');
-  const nextBtn = document.getElementById('wtBtnNext');
-
-  if (iconEl) iconEl.innerHTML = step.icon;
-  if (titleEl) titleEl.textContent = step.title;
-  if (descEl) descEl.textContent = step.desc;
-  if (tipEl) {
-    if (step.tip) {
-      tipEl.textContent = step.tip;
-      tipEl.style.display = 'block';
-    } else {
-      tipEl.textContent = '';
-      tipEl.style.display = 'none';
-    }
-  }
-
-  let hintEl = document.getElementById('wtActionHint');
-  if (!hintEl && descEl && descEl.parentNode) {
-    hintEl = document.createElement('div');
-    hintEl.id = 'wtActionHint';
-    hintEl.className = 'wt-action-hint';
-    descEl.parentNode.insertBefore(hintEl, tipEl || descEl.nextSibling);
-  }
-
-  const target = document.querySelector(step.selector)
-    || (step.fallbackSelector ? document.querySelector(step.fallbackSelector) : null)
-    || (step.secondFallbackSelector ? document.querySelector(step.secondFallbackSelector) : null);
-
-  if (hintEl) {
-    if (step.waitForWorldCreation) {
-      hintEl.classList.remove('is-done');
-      hintEl.textContent = step.actionHint || 'Créez un monde pour passer à l\'étape suivante';
-      hintEl.style.display = 'inline-flex';
-      const onSubmitCreate = (e) => {
-        if (!wtActive) return;
-        const form = e.target && e.target.closest ? e.target.closest('#createModal form') : null;
-        if (!form) return;
-        wtPausedForCreation = true;
-        const ov = document.getElementById('cubiriumWalkthroughOverlay');
-        if (ov) ov.style.display = 'none';
-      };
-      const onCreationFinished = () => {
-        if (!wtActive || !wtPausedForCreation) return;
-        wtPausedForCreation = false;
-        const ov = document.getElementById('cubiriumWalkthroughOverlay');
-        if (ov) ov.style.display = 'block';
-        nextWalkthroughStep();
-      };
-      const onCreationClosed = () => {
-        if (!wtActive || !wtPausedForCreation) return;
-        setTimeout(() => {
-          if (!wtActive || !wtPausedForCreation) return;
-          wtPausedForCreation = false;
-          const ov = document.getElementById('cubiriumWalkthroughOverlay');
-          if (ov) ov.style.display = 'block';
-          renderWalkthroughStep();
-        }, 250);
-      };
-      document.addEventListener('submit', onSubmitCreate, true);
-      window.addEventListener('cubirium:world-creation-finished', onCreationFinished);
-      window.addEventListener('cubirium:world-creation-closed', onCreationClosed);
-      wtCleanupInteract = () => {
-        document.removeEventListener('submit', onSubmitCreate, true);
-        window.removeEventListener('cubirium:world-creation-finished', onCreationFinished);
-        window.removeEventListener('cubirium:world-creation-closed', onCreationClosed);
-      };
-    } else {
-      const interactTarget = step.interactSelector ? document.querySelector(step.interactSelector) : null;
-      if (step.actionHint && interactTarget) {
-        hintEl.classList.remove('is-done');
-        hintEl.textContent = step.actionHint;
-        hintEl.style.display = 'inline-flex';
-        const evName = step.interactEvent || 'click';
-        const onInteract = (e) => {
-          if (!wtActive) return;
-          const matched = e.target && e.target.closest ? e.target.closest(step.interactSelector) : null;
-          if (!matched) return;
-          if (hintEl) {
-            hintEl.classList.add('is-done');
-            hintEl.textContent = step.stayAfterInteract
-              ? 'Menu ouvert ! Cliquez sur Suivant quand vous êtes prêt.'
-              : 'Parfait !';
-          }
-          clearWalkthroughInteract();
-          if (!step.stayAfterInteract) {
-            wtAdvanceTimer = setTimeout(() => {
-              if (wtActive) nextWalkthroughStep();
-            }, step.autoAdvanceDelay || 220);
-          }
-        };
-        document.addEventListener(evName, onInteract, true);
-        wtCleanupInteract = () => document.removeEventListener(evName, onInteract, true);
-      } else {
-        hintEl.style.display = 'none';
-      }
-    }
-  }
-
-  if (step.remeasureAfterMs && !renderWalkthroughStep._remeasuring) {
-    setTimeout(() => {
-      if (wtActive && WALKTHROUGH_STEPS[wtStepIndex] === step) {
-        renderWalkthroughStep._remeasuring = true;
-        renderWalkthroughStep();
-        renderWalkthroughStep._remeasuring = false;
-      }
-    }, step.remeasureAfterMs);
-  }
-
-  if (counterEl) counterEl.textContent = `${wtStepIndex + 1} / ${WALKTHROUGH_STEPS.length}`;
-  if (barEl) barEl.style.width = `${Math.round(((wtStepIndex + 1) / WALKTHROUGH_STEPS.length) * 100)}%`;
-  if (prevBtn) prevBtn.style.display = wtStepIndex === 0 ? 'none' : 'inline-flex';
-  if (nextBtn) nextBtn.textContent = wtStepIndex + 1 === WALKTHROUGH_STEPS.length ? 'Terminer' : 'Suivant';
-
+  const target = resolveWalkthroughTarget(step);
   const vw = window.innerWidth;
   const vh = window.innerHeight;
   const titlebarEl = document.getElementById('appTitlebar');
@@ -11821,11 +11944,11 @@ function renderWalkthroughStep() {
   const minTop = titlebarH + 6;
   const pad = typeof step.pad === 'number' ? step.pad : 8;
 
-  let rect = { left: vw / 2 - 140, top: Math.max(minTop, vh / 2 - 60), width: 280, height: 120 };
+  let rect = { left: Math.round(vw / 2 - 140), top: Math.max(minTop, Math.round(vh / 2 - 60)), width: 280, height: 120 };
   if (step.anchor === 'console-top-right') {
     const consoleEl = document.querySelector('.console-panel');
     const targetRect = target ? target.getBoundingClientRect() : null;
-    if (targetRect && targetRect.width >= 120 && targetRect.height >= 24) {
+    if (targetRect && targetRect.width >= 100 && targetRect.height >= 24) {
       rect = {
         left: Math.max(8, targetRect.left - pad),
         top: Math.max(minTop, targetRect.top - pad),
@@ -11847,24 +11970,36 @@ function renderWalkthroughStep() {
     if (r.width > 0 && r.height > 0) {
       const left = Math.max(8, r.left - pad);
       const top = Math.max(minTop, r.top - pad);
+      const right = Math.min(vw - 8, r.right + pad);
+      const bottom = Math.min(vh - 8, r.bottom + pad);
       rect = {
         left,
         top,
-        width: Math.min(vw - left - 8, r.width + pad * 2),
-        height: Math.min(vh - top - 8, r.height + pad * 2)
+        width: Math.max(24, right - left),
+        height: Math.max(24, bottom - top)
       };
     }
   }
-
-  cutout.setAttribute('x', String(rect.left));
-  cutout.setAttribute('y', String(Math.max(4, rect.top - titlebarH)));
-  cutout.setAttribute('width', String(rect.width));
-  cutout.setAttribute('height', String(rect.height));
 
   const bTop = document.getElementById('wtBlurTop');
   const bBottom = document.getElementById('wtBlurBottom');
   const bLeft = document.getElementById('wtBlurLeft');
   const bRight = document.getElementById('wtBlurRight');
+
+  const prevRingTr = ring.style.transition;
+  const prevCoachTr = coach.style.transition;
+  if (snap) {
+    ring.style.transition = 'none';
+    coach.style.transition = 'none';
+    [bTop, bBottom, bLeft, bRight].forEach((p) => { if (p) p.style.transition = 'none'; });
+  }
+
+  animateWalkthroughCutout(
+    cutout,
+    { x: rect.left, y: Math.max(4, rect.top - titlebarH), w: rect.width, h: rect.height },
+    snap
+  );
+
   if (bTop && bBottom && bLeft && bRight) {
     bTop.style.left = '0px';
     bTop.style.top = `${titlebarH}px`;
@@ -11892,9 +12027,8 @@ function renderWalkthroughStep() {
   ring.style.width = `${rect.width}px`;
   ring.style.height = `${rect.height}px`;
 
-  // Positionnement intelligent du coachmark : zéro chevauchement garanti avec la cible mise en lumière
-  const cw = coach.offsetWidth || 350;
-  const ch = coach.offsetHeight || 210;
+  const cw = coach.offsetWidth || 392;
+  const ch = coach.offsetHeight || 220;
   const gap = 18;
   const margin = 16;
   const minCy = titlebarH + 14;
@@ -11902,11 +12036,18 @@ function renderWalkthroughStep() {
   let avoidRect = rect;
   if (step.avoidSelector) {
     const avoidEl = document.querySelector(step.avoidSelector);
-    if (avoidEl) {
+    if (isWtElementVisible(avoidEl)) {
       const ar = avoidEl.getBoundingClientRect();
-      if (ar.width > 0 && ar.height > 0) {
-        avoidRect = { left: ar.left, top: ar.top, width: ar.width, height: ar.height };
-      }
+      avoidRect = { left: ar.left, top: ar.top, width: ar.width, height: ar.height };
+    }
+  }
+
+  const ctxMenu = document.getElementById('worldContextMenu');
+  let ctxRect = null;
+  if (step.stayAfterInteract && ctxMenu && ctxMenu.classList.contains('visible')) {
+    const cr = ctxMenu.getBoundingClientRect();
+    if (cr.width > 0 && cr.height > 0) {
+      ctxRect = { left: cr.left, top: cr.top, width: cr.width, height: cr.height };
     }
   }
 
@@ -11928,12 +12069,13 @@ function renderWalkthroughStep() {
     y >= minCy &&
     y + ch <= vh - margin &&
     !overlapsBox(x, y, box, 6) &&
-    !overlapsBox(x, y, rect, 6)
+    !overlapsBox(x, y, rect, 6) &&
+    (!ctxRect || !overlapsBox(x, y, ctxRect, 8))
   );
 
   const candidateFor = (side, box) => {
-    const targetCenterX = rect.left + rect.width / 2;
-    const targetCenterY = rect.top + rect.height / 2;
+    const targetCenterX = box.left + box.width / 2;
+    const targetCenterY = box.top + box.height / 2;
     if (side === 'right') {
       return {
         x: box.left + box.width + gap,
@@ -11965,28 +12107,37 @@ function renderWalkthroughStep() {
 
   let chosen = null;
 
-  // 1) D'abord essayer à l'extérieur du conteneur avoidRect (ex. à côté du modal entier si l'écran est assez large)
-  for (const side of ['right', 'left']) {
-    const cand = candidateFor(side, avoidRect);
-    if (fitsCleanly(cand.x, cand.y, avoidRect)) {
-      chosen = cand;
-      break;
+  if (ctxRect) {
+    for (const side of ['right', 'left', 'bottom', 'top']) {
+      const cand = candidateFor(side, ctxRect);
+      if (fitsCleanly(cand.x, cand.y, rect)) {
+        chosen = cand;
+        break;
+      }
     }
   }
 
-  // 2) Sinon placer directement autour de l'élément mis en lumière `rect` en garantissant zéro chevauchement avec `rect`
+  if (!chosen) {
+    for (const side of ['right', 'left']) {
+      const cand = candidateFor(side, avoidRect);
+      if (fitsCleanly(cand.x, cand.y, avoidRect)) {
+        chosen = cand;
+        break;
+      }
+    }
+  }
+
   if (!chosen) {
     for (const side of order) {
       const cand = candidateFor(side, rect);
       const clamped = clampPos(cand.x, cand.y);
-      if (!overlapsBox(clamped.x, clamped.y, rect, 6)) {
+      if (!overlapsBox(clamped.x, clamped.y, rect, 6) && (!ctxRect || !overlapsBox(clamped.x, clamped.y, ctxRect, 8))) {
         chosen = clamped;
         break;
       }
     }
   }
 
-  // 3) Repli ultime : côté avec le plus d'espace autour de rect
   if (!chosen) {
     const spaces = [
       { side: 'top', space: rect.top - minCy },
@@ -12000,6 +12151,154 @@ function renderWalkthroughStep() {
   const finalPos = clampPos(chosen.x, chosen.y);
   coach.style.left = `${Math.round(finalPos.x)}px`;
   coach.style.top = `${Math.round(finalPos.y)}px`;
+
+  if (snap) {
+    void coach.offsetWidth;
+    ring.style.transition = prevRingTr;
+    coach.style.transition = prevCoachTr;
+    [bTop, bBottom, bLeft, bRight].forEach((p) => { if (p) p.style.transition = ''; });
+  }
+}
+
+function renderWalkthroughStep(isRemeasure = false) {
+  if (!wtActive) return;
+  const step = WALKTHROUGH_STEPS[wtStepIndex];
+  if (!step) return;
+
+  if (isRemeasure) {
+    positionWalkthroughOverlay(false);
+    return;
+  }
+
+  clearWalkthroughInteract();
+  if (typeof step.onEnter === 'function') {
+    step.onEnter();
+  }
+
+  const iconEl = document.getElementById('wtStepIcon');
+  const titleEl = document.getElementById('wtStepTitle');
+  const descEl = document.getElementById('wtStepDesc');
+  const tipEl = document.getElementById('wtStepTip');
+  const hintEl = document.getElementById('wtActionHint');
+  const hintTextEl = document.getElementById('wtActionHintText');
+  const hintIconEl = document.getElementById('wtActionHintIcon');
+  const counterEl = document.getElementById('wtStepCounter');
+  const barEl = document.getElementById('wtProgressBar');
+  const prevBtn = document.getElementById('wtBtnPrev');
+  const nextBtn = document.getElementById('wtBtnNext');
+
+  const descText = typeof step.getDesc === 'function' ? step.getDesc() : step.desc;
+  const tipText = typeof step.getTip === 'function' ? step.getTip() : (step.tip || '');
+  const actionHintText = typeof step.getActionHint === 'function' ? step.getActionHint() : (step.actionHint || '');
+
+  if (iconEl) iconEl.innerHTML = step.icon;
+  if (titleEl) titleEl.textContent = step.title;
+  if (descEl) {
+    descEl.textContent = descText;
+    descEl.classList.remove('wt-coach-body-swap');
+    void descEl.offsetWidth;
+    descEl.classList.add('wt-coach-body-swap');
+  }
+  if (tipEl) {
+    if (tipText) {
+      tipEl.textContent = tipText;
+      tipEl.style.display = 'block';
+    } else {
+      tipEl.textContent = '';
+      tipEl.style.display = 'none';
+    }
+  }
+
+  if (step.waitForWorldCreation) {
+    setWtActionHint(hintEl, hintTextEl, hintIconEl, actionHintText || 'Créez un monde pour passer à la suite', false);
+    const onSubmitCreate = (e) => {
+      if (!wtActive) return;
+      const form = e.target && e.target.closest ? e.target.closest('#createModal form') : null;
+      if (!form) return;
+      wtPausedForCreation = true;
+      const ov = document.getElementById('cubiriumWalkthroughOverlay');
+      if (ov) ov.style.display = 'none';
+    };
+    const onCreationFinished = () => {
+      if (!wtActive || !wtPausedForCreation) return;
+      wtPausedForCreation = false;
+      const ov = document.getElementById('cubiriumWalkthroughOverlay');
+      if (ov) ov.style.display = 'block';
+      wtFirstRender = true;
+      nextWalkthroughStep();
+    };
+    const onCreationClosed = () => {
+      if (!wtActive || !wtPausedForCreation) return;
+      setTimeout(() => {
+        if (!wtActive || !wtPausedForCreation) return;
+        wtPausedForCreation = false;
+        const ov = document.getElementById('cubiriumWalkthroughOverlay');
+        if (ov) ov.style.display = 'block';
+        wtFirstRender = true;
+        renderWalkthroughStep(false);
+      }, 220);
+    };
+    document.addEventListener('submit', onSubmitCreate, true);
+    window.addEventListener('cubirium:world-creation-finished', onCreationFinished);
+    window.addEventListener('cubirium:world-creation-closed', onCreationClosed);
+    wtCleanupInteract = () => {
+      document.removeEventListener('submit', onSubmitCreate, true);
+      window.removeEventListener('cubirium:world-creation-finished', onCreationFinished);
+      window.removeEventListener('cubirium:world-creation-closed', onCreationClosed);
+    };
+  } else {
+    const interactTarget = step.interactSelector ? document.querySelector(step.interactSelector) : null;
+    if (actionHintText && interactTarget && isWtElementVisible(interactTarget)) {
+      setWtActionHint(hintEl, hintTextEl, hintIconEl, actionHintText, false);
+      const evName = step.interactEvent || 'click';
+      const onInteract = (e) => {
+        if (!wtActive) return;
+        const matched = e.target && e.target.closest ? e.target.closest(step.interactSelector) : null;
+        if (!matched) return;
+        setWtActionHint(
+          hintEl,
+          hintTextEl,
+          hintIconEl,
+          step.stayAfterInteract ? 'Menu ouvert. Cliquez sur « Suivant » pour continuer.' : 'Action effectuée.',
+          true
+        );
+        clearWalkthroughInteract();
+        if (step.stayAfterInteract) {
+          setTimeout(() => {
+            if (wtActive && WALKTHROUGH_STEPS[wtStepIndex] === step) {
+              positionWalkthroughOverlay(false);
+            }
+          }, 90);
+        } else {
+          wtAdvanceTimer = setTimeout(() => {
+            if (wtActive) nextWalkthroughStep();
+          }, step.autoAdvanceDelay || 220);
+        }
+      };
+      document.addEventListener(evName, onInteract, true);
+      wtCleanupInteract = () => document.removeEventListener(evName, onInteract, true);
+    } else {
+      setWtActionHint(hintEl, hintTextEl, hintIconEl, '', false);
+    }
+  }
+
+  if (counterEl) counterEl.textContent = `${wtStepIndex + 1} / ${WALKTHROUGH_STEPS.length}`;
+  if (barEl) barEl.style.width = `${Math.round(((wtStepIndex + 1) / WALKTHROUGH_STEPS.length) * 100)}%`;
+  if (prevBtn) prevBtn.style.display = wtStepIndex === 0 ? 'none' : 'inline-flex';
+  if (nextBtn) nextBtn.textContent = wtStepIndex + 1 === WALKTHROUGH_STEPS.length ? 'Terminer' : 'Suivant';
+
+  const shouldSnap = wtFirstRender;
+  wtFirstRender = false;
+  positionWalkthroughOverlay(shouldSnap);
+
+  if (step.remeasureAfterMs) {
+    wtRemeasureTimer = setTimeout(() => {
+      wtRemeasureTimer = null;
+      if (wtActive && !wtPausedForCreation && WALKTHROUGH_STEPS[wtStepIndex] === step) {
+        positionWalkthroughOverlay(false);
+      }
+    }, step.remeasureAfterMs);
+  }
 }
 
 function renderBenchmarkCards(prefix, data) {

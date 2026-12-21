@@ -3275,7 +3275,7 @@
             </button>
 
             <div class="welcome-final-actions" id="welcomePersistentRightGroup">
-              <button type="button" class="btn-secondary" id="btnWelcomePersistentSecondary" onclick="closeWelcomeModal(false)" style="display: none;">
+              <button type="button" class="btn-secondary is-hidden" id="btnWelcomePersistentSecondary" onclick="closeWelcomeModal(false)" aria-hidden="true" tabindex="-1">
                 <span class="wt-roll-slot" id="welcomeSecondaryLabelSlot">Ouvrir Cubirium</span>
               </button>
               <button type="button" class="btn-primary" id="btnWelcomePersistentPrimary" onclick="onWelcomePersistentPrimary()">
@@ -3354,10 +3354,17 @@
           <div class="wt-coach-meta">
             <h4 class="wt-coach-title" id="wtStepTitle">Titre</h4>
           </div>
-          <span class="wt-coach-counter" id="wtStepCounter">1 / 5</span>
+          <span class="wt-coach-counter" id="wtStepCounter">1 / 12</span>
         </div>
 
         <p class="wt-coach-desc" id="wtStepDesc"></p>
+
+        <div class="wt-action-hint" id="wtActionHint" style="display: none;">
+          <svg class="wt-action-hint-icon" id="wtActionHintIcon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="9 18 15 12 9 6"></polyline>
+          </svg>
+          <span id="wtActionHintText"></span>
+        </div>
 
         <p class="wt-coach-note" id="wtStepTip" style="display: none;"></p>
 
