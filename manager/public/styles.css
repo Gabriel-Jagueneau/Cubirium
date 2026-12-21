@@ -6565,11 +6565,16 @@ select option {
 }
 
 .form-row-checkboxes {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
   align-items: center;
-  gap: 22px;
-  flex-wrap: wrap;
   margin: 4px 0 14px;
+}
+
+.form-row-checkboxes .checkbox-label {
+  width: 100%;
+  min-width: 0;
 }
 
 .form-group-checkbox {
