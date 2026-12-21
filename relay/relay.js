@@ -1156,7 +1156,7 @@ function buildAdminPanelHtml() {
 
     <div class="table-wrap" id="panel-domains" style="display:none">
       <table>
-        <thead><tr><th>Domaine</th><th>Statut</th><th>Activité</th><th class="r">Action</th></tr></thead>
+        <thead><tr><th>Domaine</th><th>Statut</th><th>Activité</th><th>Expiration</th><th class="r">Action</th></tr></thead>
         <tbody id="tbodyDomains"></tbody>
       </table>
     </div>
@@ -1199,6 +1199,11 @@ function fmtBytes(n) {
 function fmtDate(iso) {
   if (!iso) return '-';
   try { return new Date(iso).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); }
+  catch (_) { return iso; }
+}
+function fmtDateDay(iso) {
+  if (!iso) return '-';
+  try { return new Date(iso).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' }); }
   catch (_) { return iso; }
 }
 function esc(s) {
@@ -1287,9 +1292,10 @@ function render() {
       '<td><span class="target-cell mono" data-copy="' + esc(full) + '" title="Copier">' + esc(full) + '</span></td>' +
       '<td>' + st + '</td>' +
       '<td class="mono dim">' + esc(fmtDate(d.lastSeenAt)) + '</td>' +
+      '<td class="mono dim">' + (d.parkedUntil ? esc(fmtDateDay(d.parkedUntil)) : '-') + '</td>' +
       '<td class="r"><span class="actions-inline">' + banBtn + relBtn + '</span></td>' +
       '</tr>';
-  }).join('') || '<tr><td colspan="4" class="empty">Aucun domaine</td></tr>';
+  }).join('') || '<tr><td colspan="5" class="empty">Aucun domaine</td></tr>';
 
   const bans = stateData.bannedIps.map(b => ({ t: 'IP', v: b.target, raw: b.target, r: b.reason, d: b.createdAt, act: 'unban-ip' }))
     .concat(stateData.bannedDomains.map(b => ({ t: 'Domaine', v: b.target + '.cubirium.fr', raw: b.target, r: b.reason, d: b.createdAt, act: 'unban-dom' })))

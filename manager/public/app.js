@@ -11318,6 +11318,14 @@ async function initWelcomeDomainStep() {
       welcomeDomainReady = true;
       setDomainStatusEl(statusEl, 'ok', `${statusData.fullDomain} est déjà réservée pour votre PC`);
       setWelcomeConfirmButtonsDisabled(false);
+      // Si le domaine était encore marqué "conservé" après une réinstallation, le repasser immédiatement en actif
+      if (statusData.savedDomain && statusData.savedDomain.parked) {
+        fetch('/api/domain/claim', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ subdomain: statusData.subdomain.toLowerCase() })
+        }).catch(() => { });
+      }
       return;
     }
     if (statusData && statusData.savedDomain && statusData.savedDomain.subdomain) {
@@ -11417,10 +11425,6 @@ async function confirmWelcomeDomainAndGoToAccount() {
   setWelcomeConfirmButtonsDisabled(true);
   appleSwapText(priSlot, 'Validation...');
   try {
-    if (welcomeAlreadyClaimedSubdomain && sub === welcomeAlreadyClaimedSubdomain) {
-      goToWelcomePage(4);
-      return;
-    }
     const res = await fetch('/api/domain/claim', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
