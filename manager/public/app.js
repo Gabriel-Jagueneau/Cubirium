@@ -12442,8 +12442,21 @@ function onSettingsMaxRamInput(val) {
   if (badge) {
     badge.textContent = n <= 0 ? 'Automatique' : `${n} Go`;
   }
+  const defBtn = document.getElementById('btnServerRamDefault');
+  if (defBtn) {
+    defBtn.disabled = n <= 0;
+  }
 }
 window.onSettingsMaxRamInput = onSettingsMaxRamInput;
+
+function resetSettingsServerRamToAuto() {
+  const slider = document.getElementById('settingsMaxRamGb');
+  if (slider) {
+    slider.value = '0';
+  }
+  onSettingsMaxRamInput(0);
+}
+window.resetSettingsServerRamToAuto = resetSettingsServerRamToAuto;
 
 function onSettingsClientMaxRamInput(val) {
   const n = parseInt(val, 10) || 0;
@@ -13632,6 +13645,7 @@ window.unlinkMinecraftAccount = unlinkMinecraftAccount;
 
 // --- Paramètres Overlay : Activation & Enregistrement du raccourci clavier ---
 let _isRecordingOverlayShortcut = false;
+let _cancelOverlayShortcutRecording = null;
 
 async function onToggleOverlayEnabled(enabled) {
   try {
@@ -13683,37 +13697,73 @@ function startRecordingOverlayShortcut() {
   const btn = document.getElementById('btnRecordOverlayShortcut');
   const disp = document.getElementById('settingsOverlayShortcutDisplay');
   if (!btn || !disp) return;
-  if (_isRecordingOverlayShortcut) return;
+
+  // Un second clic sur le bouton annule proprement l'enregistrement
+  if (_isRecordingOverlayShortcut) {
+    if (typeof _cancelOverlayShortcutRecording === 'function') _cancelOverlayShortcutRecording();
+    return;
+  }
 
   _isRecordingOverlayShortcut = true;
   btn.classList.add('is-recording');
   disp.textContent = 'Appuyez...';
 
+  // Désactiver temporairement le raccourci global OS pour que même l'ancien raccourci puisse être ressaisi
+  fetch('/api/overlay/shortcut', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ recording: true })
+  }).catch(() => { });
+
+  const restoreGlobalShortcut = () => {
+    fetch('/api/overlay/shortcut', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ recording: false })
+    }).catch(() => { });
+  };
+
   const cleanup = () => {
     _isRecordingOverlayShortcut = false;
+    _cancelOverlayShortcutRecording = null;
     btn.classList.remove('is-recording');
     window.removeEventListener('keydown', onKey, true);
     window.removeEventListener('mousedown', onOutside, true);
+    window.removeEventListener('blur', onBlur);
   };
+
+  const cancel = () => {
+    disp.textContent = mcAccountsState.overlayShortcut || 'Alt+J';
+    cleanup();
+    restoreGlobalShortcut();
+  };
+  _cancelOverlayShortcutRecording = cancel;
 
   const onOutside = (ev) => {
     if (!btn.contains(ev.target)) {
-      disp.textContent = mcAccountsState.overlayShortcut || 'Alt+J';
-      cleanup();
+      cancel();
     }
   };
+
+  const onBlur = () => cancel();
 
   const onKey = async (ev) => {
     ev.preventDefault();
     ev.stopPropagation();
     if (ev.key === 'Escape') {
-      disp.textContent = mcAccountsState.overlayShortcut || 'Alt+J';
-      cleanup();
+      cancel();
       return;
     }
     const combo = keyEventToTauriShortcut(ev);
     if (!combo) return;
+    const current = mcAccountsState.overlayShortcut || 'Alt+J';
     cleanup();
+    if (combo === current) {
+      disp.textContent = current;
+      restoreGlobalShortcut();
+      showToast(`Raccourci conservé : ${current}`, 'info');
+      return;
+    }
     disp.textContent = combo;
     try {
       const res = await fetch('/api/overlay/shortcut', {
@@ -13727,13 +13777,15 @@ function startRecordingOverlayShortcut() {
       disp.textContent = data.overlayShortcut;
       showToast(`Raccourci overlay enregistré : ${data.overlayShortcut}`, 'success');
     } catch (err) {
-      disp.textContent = mcAccountsState.overlayShortcut || 'Alt+J';
+      disp.textContent = current;
+      restoreGlobalShortcut();
       showToast(err.message, 'error');
     }
   };
 
   window.addEventListener('keydown', onKey, true);
   window.addEventListener('mousedown', onOutside, true);
+  window.addEventListener('blur', onBlur);
 }
 window.startRecordingOverlayShortcut = startRecordingOverlayShortcut;
 
@@ -14143,7 +14195,7 @@ if (new URLSearchParams(window.location.search).get('view') === 'uninstall') {
 
   function renderUninstallStepIcon(st) {
     if (st === 'active') {
-      return '<span class="uninstall-step-spinner"></span>';
+      return '<svg class="uninstall-step-spinner" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"></circle></svg>';
     }
     if (st === 'done') {
       return '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>';

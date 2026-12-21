@@ -1452,6 +1452,27 @@ async fn post_overlay_shortcut(
     Json(body): Json<Value>,
 ) -> impl IntoResponse {
     let mut cfg = config::get_settings();
+    if let Some(is_recording) = body["recording"].as_bool() {
+        if let Some(ref handle) = state.app_handle {
+            if is_recording {
+                let _ = crate::native_commands::register_overlay_shortcut(handle, "", false);
+            } else {
+                let _ = crate::native_commands::register_overlay_shortcut(
+                    handle,
+                    &cfg.overlay_shortcut,
+                    cfg.overlay_enabled,
+                );
+            }
+        }
+        return (
+            StatusCode::OK,
+            Json(json!({
+                "success": true,
+                "overlayShortcut": cfg.overlay_shortcut,
+                "overlayEnabled": cfg.overlay_enabled,
+            })),
+        );
+    }
     let shortcut = body["shortcut"]
         .as_str()
         .map(|s| s.trim().to_string())

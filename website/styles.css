@@ -3860,6 +3860,15 @@ code {
   mask-image: none;
 }
 
+.page-404 {
+  overflow-x: clip;
+}
+
+.page-404 .ambient-glow {
+  position: fixed;
+  pointer-events: none;
+}
+
 .not-found__container {
   position: relative;
   z-index: 2;

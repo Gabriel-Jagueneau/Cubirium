@@ -2124,8 +2124,7 @@
               </svg>
               <h4>Performances &amp; Diagnostic Matériel</h4>
             </div>
-            <p class="settings-section-desc">Évaluez la capacité de votre machine (RAM, processeur, réseau) et obtenez
-              des recommandations d'hébergement.</p>
+            <p class="settings-section-desc">Diagnostic matériel (RAM, processeur, réseau).</p>
 
             <div class="settings-update-content" style="margin-bottom: 0;">
               <div class="settings-update-info">
@@ -2271,7 +2270,7 @@
               </svg>
               <h4>Mémoire RAM du serveur</h4>
             </div>
-            <p class="settings-section-desc">Quantité maximale de RAM allouée à la JVM (<code>-Xmx</code>) au lancement d'un monde hébergé.</p>
+            <p class="settings-section-desc">RAM maximale allouée au serveur (<code>-Xmx</code>).</p>
 
             <div class="settings-prop-card" style="margin-top: 14px;">
               <div class="settings-prop-top">
@@ -2279,7 +2278,11 @@
                   <label for="settingsMaxRamGb" class="settings-prop-name">RAM maximale dédiée</label>
                   <span class="settings-code-tag" id="settingsSystemRamHint">Auto : 4 à 6 Go</span>
                 </div>
-                <span class="range-val-badge" id="settingsMaxRamGbVal">Automatique</span>
+                <div class="ram-badge-actions">
+                  <button type="button" class="btn-ram-default" id="btnServerRamDefault"
+                    onclick="resetSettingsServerRamToAuto()" title="Revenir en mode Automatique">Par défaut</button>
+                  <span class="range-val-badge" id="settingsMaxRamGbVal">Automatique</span>
+                </div>
               </div>
               <div class="settings-slider-wrap">
                 <input type="range" id="settingsMaxRamGb" min="0" max="16" step="1" value="0"
@@ -2289,7 +2292,7 @@
                 <div class="slider-default-tick" id="settingsRamMaxTick" style="left: calc(9px + (100% - 18px) * 8 / 16);"
                   title="Borne sup. recommandée : 8 Go"></div>
               </div>
-              <div class="settings-prop-desc">Laissez sur Automatique ou choisissez une limite entre les repères recommandés (4 à 8 Go selon votre PC).</div>
+              <div class="settings-prop-desc">Laissez sur Automatique ou choisissez une limite (4 à 8 Go recommandés).</div>
             </div>
           </div>
 
@@ -2303,7 +2306,7 @@
               </svg>
               <h4>Mémoire RAM du client Minecraft</h4>
             </div>
-            <p class="settings-section-desc">Quantité maximale de RAM allouée à votre jeu Minecraft (<code>-Xmx</code>) lors du lancement via Cubirium.</p>
+            <p class="settings-section-desc">RAM maximale allouée au jeu Minecraft (<code>-Xmx</code>) au lancement via Cubirium.</p>
 
             <div class="settings-prop-card" id="settingsClientRamCard" style="margin-top: 14px;">
               <div class="settings-prop-top">
@@ -2321,7 +2324,7 @@
                 <div class="slider-default-tick" id="settingsClientRamMaxTick" style="left: calc(9px + (100% - 18px) * 8 / 16);"
                   title="Borne sup. recommandée : 8 Go"></div>
               </div>
-              <div class="settings-prop-desc" id="settingsClientRamDesc">Allouée à votre jeu Minecraft (<code>-Xmx</code>) au lancement via Cubirium (évite la limite par défaut de 2 Go en moddé).</div>
+              <div class="settings-prop-desc" id="settingsClientRamDesc">RAM allouée à Minecraft au lancement depuis Cubirium.</div>
             </div>
           </div>
 
@@ -2337,9 +2340,7 @@
               </svg>
               <h4>Valeurs server.properties par défaut</h4>
             </div>
-            <p class="settings-section-desc">Ces réglages seront automatiquement appliqués dans le fichier
-              <code>server.properties</code> de chaque nouveau monde créé.
-            </p>
+            <p class="settings-section-desc">Réglages appliqués à <code>server.properties</code> pour chaque nouveau monde.</p>
 
             <div class="settings-controls-grid" style="margin-top: 16px;">
               <!-- Distance d'affichage -->
@@ -2548,7 +2549,7 @@
               </svg>
               <h4>Sauvegardes internes des mondes</h4>
             </div>
-            <p class="settings-section-desc">Gérez les sauvegardes créées automatiquement (avant migration ou réparation) pour libérer de l'espace disque.</p>
+            <p class="settings-section-desc">Gestion des sauvegardes créées avant migration ou réparation.</p>
 
             <div class="storage-summary-bar" style="margin-top: 14px;">
               <div class="storage-summary-info">
@@ -2576,7 +2577,7 @@
               </svg>
               <h4>Fichiers temporaires</h4>
             </div>
-            <p class="settings-section-desc">Caches internes, anciens logs compressés (.log.gz), rapports de crash et fichiers temporaires d'import/export. Vos mondes ne sont pas touchés.</p>
+            <p class="settings-section-desc">Caches internes, anciens logs (.log.gz), rapports de crash et fichiers temporaires. Vos mondes ne sont pas touchés.</p>
 
             <div class="storage-summary-bar" style="margin-top: 14px;">
               <div class="storage-summary-info">
@@ -2601,7 +2602,7 @@
                 </svg>
                 <h4>Comptes Minecraft</h4>
               </div>
-              <p class="settings-section-desc">Associez les comptes connectés dans votre Launcher Minecraft pour lancer vos mondes et activer l'overlay en jeu.</p>
+              <p class="settings-section-desc">Associez les comptes de votre Launcher Minecraft pour lancer vos mondes et l'overlay.</p>
 
               <div class="storage-backups-list" id="settingsLinkedAccountsList" style="margin-top: 14px;">
                 <div class="storage-empty-row">Chargement des comptes...</div>
@@ -2610,7 +2611,7 @@
               <div id="settingsDetectedAccountsBox" class="mc-detected-list" style="display: none;"></div>
 
               <div class="mc-launcher-refresh-row" style="margin-top: 10px;">
-                <span id="settingsMcLauncherHint" class="mc-launcher-hint">Détection automatique depuis le Launcher Minecraft officiel.</span>
+                <span id="settingsMcLauncherHint" class="mc-launcher-hint">Comptes lus depuis le Launcher Minecraft officiel.</span>
                 <button type="button" class="btn-secondary" id="btnSettingsRefreshMcLauncher"
                   onclick="refreshMinecraftAccountsUI('settings', true)">
                   Actualiser
@@ -2628,12 +2629,12 @@
                 </svg>
                 <h4>Overlay en jeu</h4>
               </div>
-              <p class="settings-section-desc">Ouvre un panneau compact en haut à gauche de Minecraft pour gérer les joueurs connectés. Actif uniquement dans le monde que vous hébergez (fermé automatiquement dès que vous quittez).</p>
+              <p class="settings-section-desc">Panneau Joueurs en jeu, disponible sur votre monde hébergé.</p>
 
               <div class="overlay-setting-row" style="margin-top: 14px;">
                 <div class="overlay-setting-info">
                   <strong>Activer l'overlay en jeu</strong>
-                  <span>Utilise 0 % de CPU hors jeu et ne s'ouvre pas sur d'autres serveurs.</span>
+                  <span>Désactivé hors jeu et sur les autres serveurs.</span>
                 </div>
                 <label class="toggle-switch">
                   <input type="checkbox" id="settingsOverlayEnabled" checked onchange="onToggleOverlayEnabled(this.checked)" />
