@@ -25,6 +25,8 @@ Ce document recense les règles d'architecture technique, d'ergonomie et de conc
   * Vérifier systématiquement les deux plateformes : branches Rust `#[cfg(target_os = "macos")]` / `#[cfg(target_os = "windows")]`, `std::path::Path` (pas de `/` codé en dur ni de shell Unix-only sans équivalent Windows), compatibilité WebView **WKWebView (macOS)** et **WebView2/Chromium (Windows)**, et libellés de raccourcis adaptés (`Cmd`/`Option` vs `Ctrl`/`Alt`).
 * **Synchronisation et redémarrage automatique de l'app locale** :
   * Après chaque modification de l'application Cubirium (Rust `src-tauri/` ou frontend `manager/public/`), recompiler si nécessaire (`cargo build --release`), synchroniser dans `/Applications/Cubirium.app` (`npm run sync:app`), puis quitter et relancer `/Applications/Cubirium.app` (sauf si un serveur Minecraft est actuellement en cours d'exécution) afin que l'utilisateur voie immédiatement les changements.
+* **Release uniquement sur demande explicite** :
+  * Ne jamais incrémenter le numéro de version, créer un tag Git, publier une GitHub Release ni regénérer `dist/` (macOS + Windows) tant que l'utilisateur ne demande pas explicitement de faire une release.
 * **Validation et tests systématiques (Windows & macOS)** :
   * Tester systématiquement chaque modification avant de conclure (vérification syntaxique, tests fonctionnels/unitaires et validation de l'interface).
   * Vérifier explicitement la compatibilité Windows et macOS pour tout code ajouté ou modifié (API Rust/Tauri multiplateformes, `creation_flags(0x08000000)` sous Windows, `path.join` et `CRLF`/`LF` côté JS/relais, comportement WKWebView macOS et WebView2/Chromium Windows).
