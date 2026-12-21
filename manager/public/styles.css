@@ -63,7 +63,7 @@ body.platform-macos *::-webkit-scrollbar {
   border-radius: 9999px;
   background: rgba(255, 255, 255, 0.28);
   pointer-events: none;
-  z-index: 99999;
+  z-index: 90;
   opacity: 0;
   transition: opacity 0.22s ease;
   will-change: transform, height, opacity;

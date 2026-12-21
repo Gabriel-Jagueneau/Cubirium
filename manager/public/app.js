@@ -14387,9 +14387,10 @@ if (new URLSearchParams(window.location.search).get('view') === 'uninstall') {
     let topZ = -Infinity;
     for (let i = 0; i < backdrops.length; i++) {
       const el = backdrops[i];
+      if (el.style.display === 'none') continue;
       const cs = getComputedStyle(el);
-      if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) <= 0) continue;
-      const z = parseInt(cs.zIndex, 10) || 0;
+      if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+      const z = parseInt(cs.zIndex, 10) || 100;
       if (z >= topZ) {
         topZ = z;
         top = el;
@@ -14459,6 +14460,8 @@ if (new URLSearchParams(window.location.search).get('view') === 'uninstall') {
       hideThumb();
       return;
     }
+    const modalZ = topModal ? (parseInt(getComputedStyle(topModal).zIndex, 10) || 100) : 0;
+    thumb.style.zIndex = topModal ? String(modalZ + 2) : '90';
     const bounds = getClippedBounds(el);
     const visW = bounds.right - bounds.left;
     const visH = bounds.bottom - bounds.top;
