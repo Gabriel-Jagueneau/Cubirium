@@ -2988,64 +2988,58 @@ select option {
   flex-shrink: 0;
 }
 
-/* Bannière d'information Crossplay alignée sur le style global */
+/* En-tête épuré de compatibilité Crossplay (sans boîtes imbriquées) */
 .crossplay-info-banner {
-  background: var(--bg-card);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
-  padding: 13px 15px;
+  padding: 2px 2px 14px;
   margin-bottom: 18px;
+  border-bottom: 1px solid var(--border-color);
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .crossplay-platforms-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 12px;
   flex-wrap: wrap;
 }
 
 .platform-chip {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  height: 30px;
-  padding: 0 11px 0 8px;
-  border-radius: var(--radius-sm);
-  background: rgba(255, 255, 255, 0.035);
-  border: 1px solid var(--border-color);
+  gap: 9px;
   color: var(--text-main);
-  font-size: 0.76rem;
+  font-size: 0.78rem;
   font-weight: 600;
 }
 
 .platform-chip-label {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 7px;
-  border-radius: 6px;
-  font-size: 0.7rem;
+  font-size: 0.72rem;
   font-weight: 700;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
 .chip-java .platform-chip-label {
-  background: rgba(99, 102, 241, 0.16);
   color: #a5b4fc;
 }
 
 .chip-bedrock .platform-chip-label {
-  background: rgba(16, 185, 129, 0.16);
   color: #6ee7b7;
 }
 
-.platform-chip svg {
+.platform-icons {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #cbd5e1;
+}
+
+.platform-icons svg {
   display: block;
   flex-shrink: 0;
-  color: #cbd5e1;
-  opacity: 0.92;
+  opacity: 0.9;
 }
 
 .crossplay-arrow {
@@ -3065,13 +3059,13 @@ select option {
 }
 
 .crossplay-banner-desc code {
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid var(--border-color);
-  border-radius: 5px;
-  padding: 1px 6px;
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.73rem;
+  font-size: 0.75rem;
+  font-weight: 500;
   color: var(--text-main);
+  background: transparent;
+  border: none;
+  padding: 0;
 }
 
 /* Bouton pour ouvrir le guide de connexion détaillé */
