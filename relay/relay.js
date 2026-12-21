@@ -890,7 +890,7 @@ function renderAll(){
       '<td class="mono">'+esc(d.subdomain)+'.cubirium.fr</td>' +
       '<td>'+st+'</td>' +
       '<td>'+esc(fmtDate(d.lastSeenAt))+'</td>' +
-      '<td>'+(d.parkedUntil?'Jusqu\'au '+esc(fmtDate(d.parkedUntil)):'Actif')+'</td>' +
+      '<td>'+(d.parkedUntil?'Jusqu&#39;au '+esc(fmtDate(d.parkedUntil)):'Actif')+'</td>' +
       '<td>'+(d.banned?'<button class="btn-ok" data-act="unban-dom" data-val="'+esc(d.subdomain)+'">Débannir</button>':'<button class="btn-danger" data-act="ban-dom" data-val="'+esc(d.subdomain)+'">Bannir</button>')+' <button data-act="del-dom" data-val="'+esc(d.subdomain)+'">Libérer</button></td>' +
       '</tr>';
   }).join('') || '<tr><td colspan="5" class="muted">Aucun domaine enregistré.</td></tr>';
