@@ -2007,6 +2007,13 @@ body.welcome-standalone-window .app-titlebar {
   scrollbar-gutter: auto;
 }
 
+.modal-content.update-modal-content > #updateOfferNormalView,
+.modal-content.update-modal-content > .update-notes-box {
+  flex: 1 1 auto;
+  flex-shrink: 1;
+  min-height: 0;
+}
+
 #updateOfferNormalView {
   display: flex;
   flex-direction: column;
