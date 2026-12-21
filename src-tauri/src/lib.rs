@@ -362,6 +362,10 @@ pub fn run() {
                                 },
                             )
                             .await;
+                            let _ = tokio::task::spawn_blocking(
+                                services::minecraft_client::cleanup_temporary_launcher_profiles,
+                            )
+                            .await;
                             handle.exit(0);
                         });
                     }

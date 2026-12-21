@@ -125,7 +125,7 @@ pub struct InstallerService {
 impl InstallerService {
     pub fn new() -> Self {
         let http = reqwest::Client::builder()
-            .user_agent("Cubirium/1.7")
+            .user_agent(concat!("Cubirium/", env!("CARGO_PKG_VERSION")))
             .timeout(Duration::from_secs(60))
             .build()
             .unwrap_or_default();
@@ -162,18 +162,26 @@ impl InstallerService {
             return Err(format!("HTTP {} pour {}", resp.status(), url));
         }
         let total = resp.content_length().unwrap_or(0);
-        let mut file = tokio::fs::File::create(dest)
+        let tmp_dest = dest.with_extension("part");
+        let mut file = tokio::fs::File::create(&tmp_dest)
             .await
-            .map_err(|e| format!("Erreur création {}: {}", dest.display(), e))?;
+            .map_err(|e| format!("Erreur création {}: {}", tmp_dest.display(), e))?;
         let mut downloaded: u64 = 0;
         let mut stream = resp.bytes_stream();
         let mut last_pct = 999u32;
 
         while let Some(chunk) = stream.next().await {
-            let data = chunk.map_err(|e| format!("Erreur flux réseau: {}", e))?;
-            file.write_all(&data)
-                .await
-                .map_err(|e| format!("Erreur écriture disque: {}", e))?;
+            let data = match chunk {
+                Ok(d) => d,
+                Err(e) => {
+                    let _ = tokio::fs::remove_file(&tmp_dest).await;
+                    return Err(format!("Erreur flux réseau: {}", e));
+                }
+            };
+            if let Err(e) = file.write_all(&data).await {
+                let _ = tokio::fs::remove_file(&tmp_dest).await;
+                return Err(format!("Erreur écriture disque: {}", e));
+            }
             downloaded += data.len() as u64;
             if total > 0 {
                 let pct = ((downloaded * 100) / total).min(100) as u32;
@@ -185,7 +193,15 @@ impl InstallerService {
                 }
             }
         }
-        file.flush().await.map_err(|e| e.to_string())?;
+        file.flush().await.map_err(|e| {
+            let _ = std::fs::remove_file(&tmp_dest);
+            e.to_string()
+        })?;
+        drop(file);
+        tokio::fs::rename(&tmp_dest, dest).await.map_err(|e| {
+            let _ = std::fs::remove_file(&tmp_dest);
+            format!("Erreur finalisation {}: {}", dest.display(), e)
+        })?;
         Ok(downloaded)
     }
 
@@ -329,24 +345,33 @@ impl InstallerService {
         if !preserve_existing_props || !props_path.exists() {
             let cfg = config::get_settings();
             let online_mode = if options.offline { "false" } else { "true" };
-            let eff_difficulty = options
-                .difficulty
-                .as_deref()
-                .map(str::trim)
-                .filter(|s| matches!(*s, "peaceful" | "easy" | "normal" | "hard"))
-                .unwrap_or(&cfg.default_difficulty);
-            let eff_gamemode = options
-                .gamemode
-                .as_deref()
-                .map(str::trim)
-                .filter(|s| matches!(*s, "survival" | "creative" | "adventure" | "spectator"))
-                .unwrap_or(&cfg.default_gamemode);
+            let sanitize_prop = |s: &str| -> String {
+                s.replace(['\r', '\n', '\0'], " ").trim().to_string()
+            };
+            let eff_difficulty = sanitize_prop(
+                options
+                    .difficulty
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| matches!(*s, "peaceful" | "easy" | "normal" | "hard"))
+                    .unwrap_or(&cfg.default_difficulty),
+            );
+            let eff_gamemode = sanitize_prop(
+                options
+                    .gamemode
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| matches!(*s, "survival" | "creative" | "adventure" | "spectator"))
+                    .unwrap_or(&cfg.default_gamemode),
+            );
+            let safe_seed = sanitize_prop(&options.seed);
             let gen_structures = if options.generate_structures { "true" } else { "false" };
-            let motd_line = if motd_prefix.contains(version) {
+            let motd_raw = if motd_prefix.contains(version) {
                 motd_prefix.to_string()
             } else {
                 format!("{} {}", motd_prefix, version)
             };
+            let motd_line = sanitize_prop(&motd_raw);
             let props = format!(
                 "server-port=25565\n\
                  motd={}\n\
@@ -367,7 +392,7 @@ impl InstallerService {
                  broadcast-console-to-ops=false\n",
                 motd_line,
                 online_mode,
-                options.seed.trim(),
+                safe_seed,
                 gen_structures,
                 eff_difficulty,
                 eff_gamemode,
@@ -997,7 +1022,7 @@ impl InstallerService {
         timeout_secs: u64,
     ) -> Result<(), String> {
         let mut cmd = tokio::process::Command::new(java_exec);
-        cmd.args(args).current_dir(cwd);
+        cmd.args(args).current_dir(cwd).kill_on_drop(true);
         #[cfg(target_os = "windows")]
         {
             cmd.creation_flags(0x08000000);

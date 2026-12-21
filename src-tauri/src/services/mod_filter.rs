@@ -221,7 +221,7 @@ pub fn inspect_jar(jar_path: &Path, is_server_pack: bool) -> AnalyzedMod {
         .unwrap_or_else(|| "unknown.jar".to_string());
     let size = fs::metadata(jar_path).map(|m| m.len()).unwrap_or(0);
 
-    let mut mod_id = filename.trim_end_matches(".jar").to_string();
+    let mut mod_id = filename.strip_suffix(".jar").unwrap_or(&filename).to_string();
     let mut mod_name = mod_id.clone();
     let mut has_manifest = false;
     let mut supported_loaders: Vec<String> = Vec::new();

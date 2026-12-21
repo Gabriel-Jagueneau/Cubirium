@@ -365,49 +365,65 @@ pub fn get_settings() -> AppSettings {
     }
 
     if path.exists() {
-        if let Ok(raw) = fs::read_to_string(&path) {
-            if let Ok(mut cfg) = serde_json::from_str::<AppSettings>(&raw) {
-                let mut needs_save = false;
-
-                if cfg.download_path.trim().is_empty() || !Path::new(&cfg.download_path).exists() {
-                    cfg.download_path = default_download_path();
-                    needs_save = true;
-                }
-
-                if cfg.tunnel_provider.trim().is_empty()
-                    || cfg.tunnel_provider == "bore"
-                    || cfg.tunnel_relay_host == "bore.pub"
-                {
-                    cfg.tunnel_provider = "cubirium".to_string();
-                    cfg.tunnel_relay_host = DEFAULT_CUBIRIUM_HOST.to_string();
-                    cfg.tunnel_relay_port = DEFAULT_CUBIRIUM_PORT;
-                    needs_save = true;
-                }
-
-                if cfg.custom_domain_prefix == "lesMondesAvecMesPotes" {
-                    cfg.custom_domain_prefix.clear();
-                    cfg.domain_claimed = false;
-                    needs_save = true;
-                }
-
-                let clamped_logs = cfg.max_log_lines.clamp(100, 10000);
-                if clamped_logs != cfg.max_log_lines {
-                    cfg.max_log_lines = clamped_logs;
-                    needs_save = true;
-                }
-
-                if ensure_client_identity(&mut cfg) {
-                    needs_save = true;
-                }
-
-                if needs_save {
-                    let _ = write_settings_file(&path, &cfg);
-                } else if let Ok(mut guard) = settings_cache().write() {
-                    *guard = Some((mtime, flen, cfg.clone()));
-                }
-                return cfg;
+        let raw = match fs::read_to_string(&path) {
+            Ok(s) => s,
+            Err(_) => {
+                // Ne pas écraser la config existante (et le ownerToken) en cas d'erreur de lecture transitoire
+                return settings_cache()
+                    .read()
+                    .ok()
+                    .and_then(|g| g.as_ref().map(|(_, _, c)| c.clone()))
+                    .unwrap_or_default();
             }
+        };
+        if let Ok(mut cfg) = serde_json::from_str::<AppSettings>(&raw) {
+            let mut needs_save = false;
+
+            if cfg.download_path.trim().is_empty() || !Path::new(&cfg.download_path).exists() {
+                cfg.download_path = default_download_path();
+                needs_save = true;
+            }
+
+            if cfg.tunnel_provider.trim().is_empty()
+                || cfg.tunnel_provider == "bore"
+                || cfg.tunnel_relay_host == "bore.pub"
+            {
+                cfg.tunnel_provider = "cubirium".to_string();
+                cfg.tunnel_relay_host = DEFAULT_CUBIRIUM_HOST.to_string();
+                cfg.tunnel_relay_port = DEFAULT_CUBIRIUM_PORT;
+                needs_save = true;
+            }
+
+            if cfg.custom_domain_prefix == "lesMondesAvecMesPotes" {
+                cfg.custom_domain_prefix.clear();
+                cfg.domain_claimed = false;
+                needs_save = true;
+            }
+
+            let clamped_logs = cfg.max_log_lines.clamp(100, 10000);
+            if clamped_logs != cfg.max_log_lines {
+                cfg.max_log_lines = clamped_logs;
+                needs_save = true;
+            }
+
+            if ensure_client_identity(&mut cfg) {
+                needs_save = true;
+            }
+
+            if needs_save {
+                let _ = write_settings_file(&path, &cfg);
+            } else if let Ok(mut guard) = settings_cache().write() {
+                *guard = Some((mtime, flen, cfg.clone()));
+            }
+            return cfg;
         }
+        // JSON corrompu : conserver une copie .corrupt au lieu d'écraser silencieusement
+        let _ = fs::copy(&path, path.with_extension("json.corrupt"));
+        return settings_cache()
+            .read()
+            .ok()
+            .and_then(|g| g.as_ref().map(|(_, _, c)| c.clone()))
+            .unwrap_or_default();
     }
 
     let initial = AppSettings::default();
@@ -421,7 +437,12 @@ fn write_settings_file(path: &Path, cfg: &AppSettings) -> Result<(), String> {
     }
     let json = serde_json::to_string_pretty(cfg)
         .map_err(|e| format!("Erreur sérialisation config: {}", e))?;
-    fs::write(path, json).map_err(|e| format!("Erreur écriture config: {}", e))?;
+    let tmp_path = path.with_extension("json.tmp");
+    fs::write(&tmp_path, json).map_err(|e| format!("Erreur écriture config: {}", e))?;
+    fs::rename(&tmp_path, path).map_err(|e| {
+        let _ = fs::remove_file(&tmp_path);
+        format!("Erreur remplacement config: {}", e)
+    })?;
     if let Ok(meta) = fs::metadata(path) {
         if let Ok(mut guard) = settings_cache().write() {
             *guard = Some((meta.modified().ok(), meta.len(), cfg.clone()));
@@ -470,7 +491,14 @@ pub fn save_settings_patch(patch: &Value) -> Result<AppSettings, String> {
         }
         if let Some(v) = obj.get("tunnelRelayHost").and_then(|v| v.as_str()) {
             let t = v.trim();
-            if !t.is_empty() {
+            if !t.is_empty()
+                && !t.contains('\r')
+                && !t.contains('\n')
+                && !t.contains('/')
+                && !t.contains(' ')
+                && !t.contains('@')
+                && t.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ':' | '[' | ']'))
+            {
                 cfg.tunnel_relay_host = t.to_string();
             }
         }

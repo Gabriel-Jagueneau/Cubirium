@@ -866,6 +866,7 @@ impl TunnelService {
 
             loop {
                 // Process any complete \0-delimited frames already buffered
+                let mut reconnect_now = false;
                 while let Some(nul_pos) = frame_buf.iter().position(|&b| b == 0) {
                     let raw_frame: Vec<u8> = frame_buf.drain(..=nul_pos).collect();
                     let text = String::from_utf8_lossy(&raw_frame[..raw_frame.len() - 1]);
@@ -892,9 +893,13 @@ impl TunnelService {
                         .await;
                         if should_break {
                             frame_buf.clear();
+                            reconnect_now = true;
                             break;
                         }
                     }
+                }
+                if reconnect_now {
+                    break;
                 }
 
                 tokio::select! {
@@ -930,6 +935,11 @@ impl TunnelService {
                             }
                             Ok(n) => {
                                 last_activity = Instant::now();
+                                if frame_buf.len() + n > 128 * 1024 {
+                                    let mut g = inner.write().await;
+                                    Self::append_log_inner(&mut g, "Trame relais trop volumineuse, reconnexion...");
+                                    break;
+                                }
                                 frame_buf.extend_from_slice(&read_chunk[..n]);
                             }
                             Err(e) => {

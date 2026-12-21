@@ -20,7 +20,7 @@ pub struct ModTextureService {
 impl ModTextureService {
     pub fn new(public_dir: PathBuf) -> Self {
         let http = reqwest::Client::builder()
-            .user_agent("Cubirium/1.7")
+            .user_agent(concat!("Cubirium/", env!("CARGO_PKG_VERSION")))
             .timeout(Duration::from_secs(6))
             .build()
             .unwrap_or_default();
@@ -527,8 +527,15 @@ impl ModTextureService {
                                     .unwrap_or(false)
                                 {
                                     if let Some(u) = entry["uuid"].as_str() {
-                                        clean_uuid = u.to_string();
-                                        break 'outer;
+                                        let sanitized: String = u
+                                            .trim()
+                                            .chars()
+                                            .filter(|c| c.is_ascii_hexdigit() || *c == '-')
+                                            .collect();
+                                        if !sanitized.is_empty() {
+                                            clean_uuid = sanitized;
+                                            break 'outer;
+                                        }
                                     }
                                 }
                             }
@@ -552,7 +559,7 @@ impl ModTextureService {
             }
         }
 
-        let disk_dir = self.public_dir.join("cache").join("skins");
+        let disk_dir = crate::services::config::app_support_dir().join("cache").join("skins");
         let disk_path = disk_dir.join(format!("{}.png", cache_key));
         if let Ok(bytes) = fs::read(&disk_path) {
             if bytes.len() > 500 {

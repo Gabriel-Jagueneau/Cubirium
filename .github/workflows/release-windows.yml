@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag (ex: v2.0.0)'
+        description: 'Release tag (ex: v2.0.1)'
         required: true
         type: string
 
@@ -34,12 +34,23 @@ jobs:
         with:
           node-version: 20
 
+      - name: Verify tag matches Cargo.toml version
+        shell: pwsh
+        run: |
+          $cargoVersion = (Select-String -Path "src-tauri\Cargo.toml" -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1).Matches.Groups[1].Value
+          $tagVersion = "${{ inputs.tag }}".TrimStart('v')
+          if ($cargoVersion -ne $tagVersion) {
+            Write-Error "Mismatch: tag=${{ inputs.tag }} vs Cargo.toml=$cargoVersion"
+            exit 1
+          }
+          Write-Host "Version verified: $cargoVersion"
+
       - name: Run Rust tests on Windows
         working-directory: src-tauri
         run: cargo test
 
       - name: Build Tauri NSIS installer
-        run: npx --yes @tauri-apps/cli@2 build --bundles nsis
+        run: npx --yes @tauri-apps/cli@2.5.0 build --bundles nsis
 
       - name: Prepare win-Cubirium.exe
         shell: pwsh

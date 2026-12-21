@@ -27,17 +27,67 @@ const MAX_DATA_STREAMS_PER_TUNNEL = 100;
 const MAX_UDP_PEERS = 256;
 const UDP_PEER_TTL_MS = 60000;
 const MAX_TRACKED_IPS = 5000;
+const MAX_DAILY_CLAIMS_MAP = 10000;
+const MAX_RATE_BUCKETS = 20000;
 const STATS_RETENTION_MS = 30 * 86400000;
 const DOMAIN_KEEP_DAYS = 30;
 const ADMIN_COOKIE_NAME = "cubirium_admin";
 const ADMIN_SESSION_TTL_MS = 2 * 60 * 60 * 1000;
 const ADMIN_TAB_LEAVE_GRACE_MS = 10000;
+const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
+function toNullObj(src) {
+  const out = Object.create(null);
+  if (src && typeof src === "object" && !Array.isArray(src)) {
+    for (const [k, v] of Object.entries(src)) {
+      if (!FORBIDDEN_KEYS.has(k)) out[k] = v;
+    }
+  }
+  return out;
+}
+
+function isPrivateOrLoopbackIp(ip) {
+  if (!ip) return true;
+  if (ip === "127.0.0.1" || ip === "::1" || ip === "0.0.0.0" || ip === "::") return true;
+  if (/^(10\.|127\.|169\.254\.|192\.168\.)/.test(ip)) return true;
+  const m172 = /^172\.(\d{1,3})\./.exec(ip);
+  if (m172 && Number(m172[1]) >= 16 && Number(m172[1]) <= 31) return true;
+  if (/^(fc|fd|fe80)/i.test(ip)) return true;
+  return false;
+}
+
+function isSafeBannableIp(raw) {
+  const ip = normalizeIp(raw);
+  if (!ip || FORBIDDEN_KEYS.has(ip) || net.isIP(ip) === 0) return false;
+  return !isPrivateOrLoopbackIp(ip);
+}
+
+function safeParseUrl(rawUrl) {
+  try {
+    return new URL(String(rawUrl || "/"), "http://127.0.0.1");
+  } catch (_) {
+    return null;
+  }
+}
+
+process.on("uncaughtException", (err) => {
+  console.error("[Relay] Uncaught exception:", err && err.stack ? err.stack : err);
+});
+process.on("unhandledRejection", (reason) => {
+  console.error("[Relay] Unhandled rejection:", reason);
+});
 
 let activeUpgradeSockets = 0;
 const recentUdpPeers = new Map();
 const dailyNewClaimsByIp = new Map();
+const udpRateBuckets = new Map();
 let saveRegistryTimer = null;
+let saveRegistryInFlight = false;
+let saveRegistryDirty = false;
 let saveAdminTimer = null;
+let saveAdminInFlight = false;
+let saveAdminDirty = false;
+let lastSweepMs = 0;
 
 // ============================================================================
 // Admin Secret (generated once, mode 0600)
@@ -92,7 +142,7 @@ function timingSafeEqualStr(a, b) {
 }
 
 function parseCookies(req) {
-  const out = {};
+  const out = Object.create(null);
   const raw = String(req.headers.cookie || "");
   if (!raw) return out;
   for (const part of raw.split(";")) {
@@ -100,9 +150,39 @@ function parseCookies(req) {
     if (idx === -1) continue;
     const k = part.slice(0, idx).trim();
     const v = part.slice(idx + 1).trim();
-    if (k) out[k] = decodeURIComponent(v);
+    if (!k || FORBIDDEN_KEYS.has(k)) continue;
+    try {
+      out[k] = decodeURIComponent(v);
+    } catch (_) {
+      out[k] = v;
+    }
   }
   return out;
+}
+
+function isAllowedAdminOrigin(req) {
+  const secFetch = String(req.headers["sec-fetch-site"] || "").toLowerCase();
+  if (secFetch && secFetch !== "same-origin" && secFetch !== "none") {
+    return false;
+  }
+  const origin = String(req.headers.origin || "").trim();
+  if (!origin) return true;
+  try {
+    const u = new URL(origin);
+    const reqHost = String(req.headers.host || "").split(":")[0].trim().toLowerCase();
+    const originHost = u.hostname.toLowerCase();
+    return originHost === reqHost && (u.protocol === "https:" || originHost === "127.0.0.1" || originHost === "localhost");
+  } catch (_) {
+    return false;
+  }
+}
+
+function isHttpsRequest(req) {
+  const host = String(req.headers.host || "").split(":")[0].trim().toLowerCase();
+  if (host === "127.0.0.1" || host === "localhost") {
+    return req.headers["x-forwarded-proto"] === "https";
+  }
+  return true;
 }
 
 function isAdminAuthorized(req) {
@@ -135,19 +215,21 @@ function createAdminSession() {
 // Persistent Admin State (Bans + 4 minimal metrics per IP)
 // ============================================================================
 const adminState = {
-  bannedIps: {},     // ip -> { reason, createdAt }
-  bannedDomains: {}, // sub -> { reason, createdAt }
-  ipStats: {}        // ip -> { connections, bytesTransferred, rateLimitHits, lastSeenAt }
+  bannedIps: Object.create(null),     // ip -> { reason, createdAt }
+  bannedDomains: Object.create(null), // sub -> { reason, createdAt }
+  ipStats: Object.create(null)        // ip -> { connections, bytesTransferred, rateLimitHits, lastSeenAt }
 };
+let ipStatsCount = 0;
 
 function loadAdminState() {
   try {
     if (fs.existsSync(ADMIN_STATE_PATH)) {
       const parsed = JSON.parse(fs.readFileSync(ADMIN_STATE_PATH, "utf8"));
       if (parsed && typeof parsed === "object") {
-        adminState.bannedIps = (parsed.bannedIps && typeof parsed.bannedIps === "object") ? parsed.bannedIps : {};
-        adminState.bannedDomains = (parsed.bannedDomains && typeof parsed.bannedDomains === "object") ? parsed.bannedDomains : {};
-        adminState.ipStats = (parsed.ipStats && typeof parsed.ipStats === "object") ? parsed.ipStats : {};
+        adminState.bannedIps = toNullObj(parsed.bannedIps);
+        adminState.bannedDomains = toNullObj(parsed.bannedDomains);
+        adminState.ipStats = toNullObj(parsed.ipStats);
+        ipStatsCount = Object.keys(adminState.ipStats).length;
       }
     }
   } catch (err) {
@@ -162,7 +244,7 @@ function flushAdminStateSync() {
   }
   try {
     const tmpPath = ADMIN_STATE_PATH + ".tmp";
-    const payload = JSON.stringify(adminState, null, 2);
+    const payload = JSON.stringify(adminState);
     fs.writeFileSync(tmpPath, payload, { encoding: "utf8", mode: 0o600 });
     fs.renameSync(tmpPath, ADMIN_STATE_PATH);
   } catch (err) {
@@ -170,12 +252,33 @@ function flushAdminStateSync() {
   }
 }
 
+async function flushAdminStateAsync() {
+  if (saveAdminInFlight) {
+    saveAdminDirty = true;
+    return;
+  }
+  saveAdminInFlight = true;
+  saveAdminDirty = false;
+  try {
+    const tmpPath = ADMIN_STATE_PATH + ".tmp";
+    const payload = JSON.stringify(adminState);
+    await fs.promises.writeFile(tmpPath, payload, { encoding: "utf8", mode: 0o600 });
+    await fs.promises.rename(tmpPath, ADMIN_STATE_PATH);
+  } catch (err) {
+    console.error("[AdminState] Async flush error:", err.message);
+  } finally {
+    saveAdminInFlight = false;
+    if (saveAdminDirty) saveAdminState();
+  }
+}
+
 function saveAdminState() {
   if (saveAdminTimer) return;
   saveAdminTimer = setTimeout(() => {
     saveAdminTimer = null;
-    flushAdminStateSync();
-  }, 1500);
+    flushAdminStateAsync();
+  }, 3000);
+  if (typeof saveAdminTimer.unref === "function") saveAdminTimer.unref();
 }
 
 function normalizeIp(raw) {
@@ -186,39 +289,52 @@ function normalizeIp(raw) {
 
 function ensureIpStat(rawIp) {
   const ip = normalizeIp(rawIp);
-  if (!ip || ip === "unknown" || ip === "127.0.0.1" || ip === "::1") return null;
+  if (!ip || FORBIDDEN_KEYS.has(ip) || ip === "unknown" || ip === "127.0.0.1" || ip === "::1") return null;
   let rec = adminState.ipStats[ip];
   if (!rec) {
-    const keys = Object.keys(adminState.ipStats);
-    if (keys.length >= MAX_TRACKED_IPS) {
-      // Drop oldest entry
-      let oldestKey = keys[0];
-      let oldestTs = Date.parse(adminState.ipStats[oldestKey].lastSeenAt || 0) || 0;
-      for (const k of keys) {
-        const ts = Date.parse(adminState.ipStats[k].lastSeenAt || 0) || 0;
+    if (ipStatsCount >= MAX_TRACKED_IPS) {
+      let oldestKey = null;
+      let oldestTs = Infinity;
+      for (const k of Object.keys(adminState.ipStats)) {
+        const entry = adminState.ipStats[k];
+        const ts = entry && entry.lastSeenMs ? entry.lastSeenMs : (Date.parse(entry && entry.lastSeenAt || 0) || 0);
         if (ts < oldestTs) {
           oldestTs = ts;
           oldestKey = k;
         }
       }
-      delete adminState.ipStats[oldestKey];
+      if (oldestKey) {
+        delete adminState.ipStats[oldestKey];
+        ipStatsCount = Math.max(0, ipStatsCount - 1);
+      }
     }
+    const now = Date.now();
     rec = {
       connections: 0,
       bytesTransferred: 0,
       rateLimitHits: 0,
-      lastSeenAt: new Date().toISOString()
+      lastSeenAt: new Date(now).toISOString(),
+      lastSeenMs: now
     };
     adminState.ipStats[ip] = rec;
+    ipStatsCount++;
   }
   return rec;
+}
+
+function touchIpStat(rec) {
+  const now = Date.now();
+  if (!rec.lastSeenMs || now - rec.lastSeenMs >= 1000) {
+    rec.lastSeenMs = now;
+    rec.lastSeenAt = new Date(now).toISOString();
+  }
 }
 
 function recordIpConnection(ip) {
   const rec = ensureIpStat(ip);
   if (!rec) return;
   rec.connections = (rec.connections || 0) + 1;
-  rec.lastSeenAt = new Date().toISOString();
+  touchIpStat(rec);
   saveAdminState();
 }
 
@@ -228,7 +344,7 @@ function recordIpBytes(ip, bytes) {
   const rec = ensureIpStat(ip);
   if (!rec) return;
   rec.bytesTransferred = (rec.bytesTransferred || 0) + n;
-  rec.lastSeenAt = new Date().toISOString();
+  touchIpStat(rec);
   saveAdminState();
 }
 
@@ -236,17 +352,19 @@ function recordIpRateLimit(ip) {
   const rec = ensureIpStat(ip);
   if (!rec) return;
   rec.rateLimitHits = (rec.rateLimitHits || 0) + 1;
-  rec.lastSeenAt = new Date().toISOString();
+  touchIpStat(rec);
   saveAdminState();
 }
 
 function isIpBanned(rawIp) {
   const ip = normalizeIp(rawIp);
+  if (!ip || FORBIDDEN_KEYS.has(ip)) return false;
   return Boolean(adminState.bannedIps[ip]);
 }
 
 function isDomainBanned(rawSub) {
   const sub = normalizeSubdomain(rawSub);
+  if (!sub || FORBIDDEN_KEYS.has(sub)) return false;
   return Boolean(adminState.bannedDomains[sub]);
 }
 
@@ -254,9 +372,10 @@ function pruneOldIpStats() {
   const now = Date.now();
   let changed = false;
   for (const [ip, rec] of Object.entries(adminState.ipStats)) {
-    const ts = Date.parse(rec && rec.lastSeenAt || 0) || 0;
+    const ts = rec && rec.lastSeenMs ? rec.lastSeenMs : (Date.parse(rec && rec.lastSeenAt || 0) || 0);
     if (now - ts > STATS_RETENTION_MS) {
       delete adminState.ipStats[ip];
+      ipStatsCount = Math.max(0, ipStatsCount - 1);
       changed = true;
     }
   }
@@ -266,7 +385,7 @@ function pruneOldIpStats() {
 // ============================================================================
 // Persistent Subdomain Registry (Atomic JSON with SHA-256 ownerToken hashes)
 // ============================================================================
-let registry = { bySubdomain: {}, byClientId: {} };
+let registry = { bySubdomain: Object.create(null), byClientId: Object.create(null) };
 
 function flushRegistrySync() {
   if (saveRegistryTimer) {
@@ -275,7 +394,7 @@ function flushRegistrySync() {
   }
   try {
     const tmpPath = REGISTRY_PATH + ".tmp";
-    const payload = JSON.stringify({ bySubdomain: registry.bySubdomain }, null, 2);
+    const payload = JSON.stringify({ bySubdomain: registry.bySubdomain });
     fs.writeFileSync(tmpPath, payload, { encoding: "utf8", mode: 0o600 });
     fs.renameSync(tmpPath, REGISTRY_PATH);
   } catch (err) {
@@ -283,8 +402,30 @@ function flushRegistrySync() {
   }
 }
 
-function sweepExpiredParkedDomains() {
+async function flushRegistryAsync() {
+  if (saveRegistryInFlight) {
+    saveRegistryDirty = true;
+    return;
+  }
+  saveRegistryInFlight = true;
+  saveRegistryDirty = false;
+  try {
+    const tmpPath = REGISTRY_PATH + ".tmp";
+    const payload = JSON.stringify({ bySubdomain: registry.bySubdomain });
+    await fs.promises.writeFile(tmpPath, payload, { encoding: "utf8", mode: 0o600 });
+    await fs.promises.rename(tmpPath, REGISTRY_PATH);
+  } catch (err) {
+    console.error("[Registry] Async flush error:", err.message);
+  } finally {
+    saveRegistryInFlight = false;
+    if (saveRegistryDirty) saveRegistry();
+  }
+}
+
+function sweepExpiredParkedDomains(force = false) {
   const now = Date.now();
+  if (!force && now - lastSweepMs < 15000) return;
+  lastSweepMs = now;
   let removed = 0;
   for (const [sub, entry] of Object.entries(registry.bySubdomain)) {
     if (!entry || !entry.parkedUntil) continue;
@@ -305,6 +446,10 @@ function checkDailyClaimQuota(ip) {
   const now = Date.now();
   let rec = dailyNewClaimsByIp.get(ip);
   if (!rec || now - rec.start > 86400000) {
+    if (!rec && dailyNewClaimsByIp.size >= MAX_DAILY_CLAIMS_MAP) {
+      const firstKey = dailyNewClaimsByIp.keys().next().value;
+      if (firstKey !== undefined) dailyNewClaimsByIp.delete(firstKey);
+    }
     rec = { start: now, count: 0 };
     dailyNewClaimsByIp.set(ip, rec);
   }
@@ -320,6 +465,9 @@ setInterval(() => {
   }
   for (const [k, rec] of dailyNewClaimsByIp.entries()) {
     if (now - rec.start > 86400000) dailyNewClaimsByIp.delete(k);
+  }
+  for (const [k, b] of udpRateBuckets.entries()) {
+    if (now - b.start > 5000) udpRateBuckets.delete(k);
   }
   for (const [tok, exp] of ADMIN_SESSIONS.entries()) {
     if (exp <= now) deleteAdminSession(tok);
@@ -358,16 +506,16 @@ function loadRegistry() {
     if (fs.existsSync(REGISTRY_PATH)) {
       const parsed = JSON.parse(fs.readFileSync(REGISTRY_PATH, "utf8"));
       if (parsed && typeof parsed.bySubdomain === "object") {
-        registry.bySubdomain = parsed.bySubdomain || {};
-        registry.byClientId = {};
+        registry.bySubdomain = toNullObj(parsed.bySubdomain);
+        registry.byClientId = Object.create(null);
         for (const [sub, entry] of Object.entries(registry.bySubdomain)) {
-          if (entry && entry.clientId) {
+          if (entry && entry.clientId && !FORBIDDEN_KEYS.has(entry.clientId)) {
             registry.byClientId[entry.clientId] = sub;
           }
         }
       }
     }
-    sweepExpiredParkedDomains();
+    sweepExpiredParkedDomains(true);
   } catch (err) {
     console.error("[Registry] Load error:", err.message);
   }
@@ -377,8 +525,9 @@ function saveRegistry() {
   if (saveRegistryTimer) return;
   saveRegistryTimer = setTimeout(() => {
     saveRegistryTimer = null;
-    flushRegistrySync();
-  }, 500);
+    flushRegistryAsync();
+  }, 1500);
+  if (typeof saveRegistryTimer.unref === "function") saveRegistryTimer.unref();
 }
 
 function hashToken(token) {
@@ -442,6 +591,10 @@ function checkRateLimit(ip, bucketName, maxPerMin) {
   const now = Date.now();
   let bucket = rateBuckets.get(key);
   if (!bucket || now - bucket.start > 60000) {
+    if (!bucket && rateBuckets.size >= MAX_RATE_BUCKETS) {
+      const firstKey = rateBuckets.keys().next().value;
+      if (firstKey !== undefined) rateBuckets.delete(firstKey);
+    }
     bucket = { start: now, count: 0 };
     rateBuckets.set(key, bucket);
   }
@@ -1436,6 +1589,8 @@ function sendJson(res, status, data, extraHeaders = {}) {
   res.writeHead(status, {
     "Content-Type": "application/json; charset=utf-8",
     "Content-Length": Buffer.byteLength(body),
+    "X-Content-Type-Options": "nosniff",
+    "Cache-Control": "no-store",
     ...extraHeaders
   });
   res.end(body);
@@ -1474,7 +1629,11 @@ function getClientIp(req) {
 // HTTP Server
 // ============================================================================
 const httpServer = http.createServer(async (req, res) => {
-  const url = new URL(req.url, "http://127.0.0.1");
+  try {
+  const url = safeParseUrl(req.url);
+  if (!url) {
+    return sendJson(res, 400, { error: "URL invalide." });
+  }
   const pathname = url.pathname;
   const ip = getClientIp(req);
 
@@ -1490,6 +1649,9 @@ const httpServer = http.createServer(async (req, res) => {
   }
 
   if (pathname === "/api/admin/login" && req.method === "POST") {
+    if (!isAllowedAdminOrigin(req)) {
+      return sendJson(res, 403, { error: "Origine non autorisée." });
+    }
     if (!checkRateLimit(ip, "admin_login", 5)) {
       return sendJson(res, 429, { error: "Trop de tentatives. Patientez une minute." });
     }
@@ -1504,11 +1666,14 @@ const httpServer = http.createServer(async (req, res) => {
       res,
       200,
       { success: true },
-      { "Set-Cookie": `${ADMIN_COOKIE_NAME}=${encodeURIComponent(sessTok)}; HttpOnly; SameSite=Strict;${req.headers["x-forwarded-proto"] === "https" ? " Secure;" : ""} Path=/` }
+      { "Set-Cookie": `${ADMIN_COOKIE_NAME}=${encodeURIComponent(sessTok)}; HttpOnly; SameSite=Strict;${isHttpsRequest(req) ? " Secure;" : ""} Path=/` }
     );
   }
 
   if (pathname === "/api/admin/tab-leave" && req.method === "POST") {
+    if (!isAllowedAdminOrigin(req)) {
+      return sendJson(res, 403, { error: "Origine non autorisée." });
+    }
     const cookies = parseCookies(req);
     const sess = cookies[ADMIN_COOKIE_NAME];
     if (sess && ADMIN_SESSIONS.has(sess)) {
@@ -1524,22 +1689,28 @@ const httpServer = http.createServer(async (req, res) => {
   }
 
   if (pathname === "/api/admin/logout" && req.method === "POST") {
+    if (!isAllowedAdminOrigin(req)) {
+      return sendJson(res, 403, { error: "Origine non autorisée." });
+    }
     const cookies = parseCookies(req);
     if (cookies[ADMIN_COOKIE_NAME]) deleteAdminSession(cookies[ADMIN_COOKIE_NAME]);
     return sendJson(
       res,
       200,
       { success: true },
-      { "Set-Cookie": `${ADMIN_COOKIE_NAME}=; HttpOnly; SameSite=Strict;${req.headers["x-forwarded-proto"] === "https" ? " Secure;" : ""} Path=/; Max-Age=0` }
+      { "Set-Cookie": `${ADMIN_COOKIE_NAME}=; HttpOnly; SameSite=Strict;${isHttpsRequest(req) ? " Secure;" : ""} Path=/; Max-Age=0` }
     );
   }
 
   if (pathname.startsWith("/api/admin/")) {
+    if (req.method !== "GET" && req.method !== "HEAD" && !isAllowedAdminOrigin(req)) {
+      return sendJson(res, 403, { error: "Origine non autorisée." });
+    }
     if (!isAdminAuthorized(req)) {
       return sendJson(res, 401, { error: "Non autorisé." });
     }
     if (pathname === "/api/admin/overview" && req.method === "GET") {
-      sweepExpiredParkedDomains();
+      sweepExpiredParkedDomains(true);
       const activeIps = new Set();
       for (const t of activeTunnels.values()) activeIps.add(normalizeIp(t.ip));
       const ips = Object.entries(adminState.ipStats)
@@ -1578,8 +1749,8 @@ const httpServer = http.createServer(async (req, res) => {
 
     if (pathname === "/api/admin/ban-ip" && req.method === "POST") {
       const targetIp = normalizeIp(body.ip);
-      if (!targetIp || targetIp === "unknown" || targetIp === "127.0.0.1") {
-        return sendJson(res, 400, { error: "IP invalide." });
+      if (!isSafeBannableIp(targetIp)) {
+        return sendJson(res, 400, { error: "IP invalide ou protégée." });
       }
       adminState.bannedIps[targetIp] = {
         reason: String(body.reason || "Blocage administrateur").slice(0, 140),
@@ -1591,6 +1762,9 @@ const httpServer = http.createServer(async (req, res) => {
     }
     if (pathname === "/api/admin/unban-ip" && req.method === "POST") {
       const targetIp = normalizeIp(body.ip);
+      if (!isSafeBannableIp(targetIp)) {
+        return sendJson(res, 400, { error: "IP invalide." });
+      }
       delete adminState.bannedIps[targetIp];
       saveAdminState();
       return sendJson(res, 200, { success: true });
@@ -1637,7 +1811,10 @@ const httpServer = http.createServer(async (req, res) => {
   }
 
   if (pathname === "/api/cubirium/health" && req.method === "GET") {
-    sweepExpiredParkedDomains();
+    if (!checkRateLimit(ip, "health", 60)) {
+      return sendJson(res, 429, { error: "Trop de requêtes." });
+    }
+    sweepExpiredParkedDomains(false);
     return sendJson(res, 200, {
       ok: true,
       domain: DOMAIN,
@@ -1833,8 +2010,10 @@ const httpServer = http.createServer(async (req, res) => {
       }
     }
 
-    const prevPublicInfo = currentSub && registry.bySubdomain[currentSub] ? registry.bySubdomain[currentSub].publicInfo : undefined;
-    if (currentSub && registry.bySubdomain[currentSub]) {
+    const prevEntry = currentSub ? registry.bySubdomain[currentSub] : null;
+    const prevPublicInfo = prevEntry ? prevEntry.publicInfo : undefined;
+    const prevCreatedAt = prevEntry ? prevEntry.createdAt : nowIso;
+    if (currentSub && prevEntry) {
       const oldTunnel = activeTunnels.get(currentSub);
       if (oldTunnel) closeTunnel(oldTunnel, "subdomain renamed");
       delete registry.bySubdomain[currentSub];
@@ -1842,7 +2021,7 @@ const httpServer = http.createServer(async (req, res) => {
     registry.bySubdomain[targetSub] = {
       clientId,
       ownerTokenHash: hashToken(ownerToken),
-      createdAt: currentSub ? (existingTarget ? existingTarget.createdAt : nowIso) : nowIso,
+      createdAt: currentSub ? (existingTarget ? existingTarget.createdAt : prevCreatedAt) : nowIso,
       updatedAt: nowIso,
       lastSeenAt: nowIso,
       ...(prevPublicInfo ? { publicInfo: prevPublicInfo } : {})
@@ -1880,12 +2059,12 @@ const httpServer = http.createServer(async (req, res) => {
     const rawHost = String(req.headers.host || "").split(":")[0].trim().toLowerCase();
     const sub = extractSubdomainFromHost(rawHost);
     if (sub !== null) {
-      if (isDomainBanned(sub)) {
-        return sendHtml(res, 403, buildSuspendedPage(sub));
-      }
       if (!SUBDOMAIN_RE.test(sub) || RESERVED_SUBDOMAINS.has(sub)) {
         if (!checkRateLimit(ip, "web404", 8)) return sendHtml(res, 429, buildRateLimitPage());
         return sendHtml(res, 404, buildNotFoundPage(sub));
+      }
+      if (isDomainBanned(sub)) {
+        return sendHtml(res, 403, buildSuspendedPage(sub));
       }
       const entry = registry.bySubdomain[sub];
       if (!entry) {
@@ -1898,6 +2077,14 @@ const httpServer = http.createServer(async (req, res) => {
   }
 
   return sendJson(res, 404, { error: "Not found" });
+  } catch (err) {
+    console.error("[HTTP] Handler error:", err && err.message ? err.message : err);
+    if (!res.headersSent) {
+      try { sendJson(res, 500, { error: "Erreur interne." }); } catch (_) {}
+    } else {
+      try { res.destroy(); } catch (_) {}
+    }
+  }
 });
 
 httpServer.on("upgrade", (req, socket, head) => {
@@ -1910,7 +2097,12 @@ httpServer.on("upgrade", (req, socket, head) => {
     return;
   }
 
-  const url = new URL(req.url, "http://127.0.0.1");
+  const url = safeParseUrl(req.url);
+  if (!url) {
+    socket.write("HTTP/1.1 400 Bad Request\r\n\r\n");
+    socket.destroy();
+    return;
+  }
   const up = String(req.headers.upgrade || "").toLowerCase();
   if (url.pathname !== "/_cubirium_tunnel" || up !== "cubirium-tunnel") {
     socket.write("HTTP/1.1 400 Bad Request\r\n\r\n");
@@ -2013,6 +2205,7 @@ httpServer.on("upgrade", (req, socket, head) => {
           if (rxBuf.length > 0) {
             playerSocket.write(rxBuf);
             recordIpBytes(hostIp, rxBuf.length);
+            recordIpBytes(playerIp, rxBuf.length);
             rxBuf = Buffer.alloc(0);
           }
           playerSocket.on("data", (d) => {
@@ -2025,8 +2218,14 @@ httpServer.on("upgrade", (req, socket, head) => {
           playerSocket.pipe(socket);
           socket.pipe(playerSocket);
           playerSocket.resume();
-          playerSocket.on("error", () => { try { socket.destroy(); } catch (_) {} });
-          socket.on("error", () => { try { playerSocket.destroy(); } catch (_) {} });
+          const closeBoth = () => {
+            try { if (!socket.destroyed) socket.destroy(); } catch (_) {}
+            try { if (!playerSocket.destroyed) playerSocket.destroy(); } catch (_) {}
+          };
+          playerSocket.on("error", closeBoth);
+          playerSocket.on("close", closeBoth);
+          socket.on("error", closeBoth);
+          socket.on("close", closeBoth);
           return;
         }
 
@@ -2035,6 +2234,11 @@ httpServer.on("upgrade", (req, socket, head) => {
           const sub = normalizeSubdomain(msg.subdomain);
           const clientId = String(msg.clientId || "").trim();
           const ownerToken = String(msg.ownerToken || "").trim();
+          if (!SUBDOMAIN_RE.test(sub) || RESERVED_SUBDOMAINS.has(sub)) {
+            sendFrame(socket, { Error: "Sous-domaine invalide." });
+            socket.end();
+            return;
+          }
           if (isDomainBanned(sub)) {
             sendFrame(socket, { Error: "Cette adresse a été suspendue par l'administrateur." });
             socket.end();
@@ -2167,11 +2371,11 @@ const mcTcpServer = net.createServer((playerSocket) => {
     try { playerSocket.destroy(); } catch (_) {}
     return;
   }
-  recordIpConnection(playerIp);
   if (!checkRateLimit(playerIp, "mc_tcp", 60) || pendingConns.size >= MAX_PENDING_CONNS) {
     try { playerSocket.destroy(); } catch (_) {}
     return;
   }
+  recordIpConnection(playerIp);
   playerSocket.setNoDelay(true);
   let chunks = [];
   let total = 0;
@@ -2205,6 +2409,10 @@ const mcTcpServer = net.createServer((playerSocket) => {
     }
 
     const sub = extractSubdomainFromHost(parsed.host);
+    if (sub && (!SUBDOMAIN_RE.test(sub) || RESERVED_SUBDOMAINS.has(sub))) {
+      playerSocket.destroy();
+      return;
+    }
     if (sub && isDomainBanned(sub)) {
       try {
         const kickJson = JSON.stringify({ text: "Cette adresse Cubirium est suspendue." });
@@ -2283,22 +2491,44 @@ const mcTcpServer = net.createServer((playerSocket) => {
 // ============================================================================
 // Public Minecraft Bedrock UDP Relay (0.0.0.0:25565)
 // ============================================================================
+let globalUdpWindowStart = 0;
+let globalUdpCount = 0;
 const udpServer = dgram.createSocket("udp4");
 udpServer.on("message", (msg, rinfo) => {
   if (!activeBedrockTunnel || activeBedrockTunnel.socket.destroyed) return;
+  const now = Date.now();
+  if (now - globalUdpWindowStart > 1000) {
+    globalUdpWindowStart = now;
+    globalUdpCount = 0;
+  }
+  if (++globalUdpCount > 4000) return;
+
   const senderIp = normalizeIp(rinfo.address);
   if (isIpBanned(senderIp)) {
     recordIpRateLimit(senderIp);
     return;
   }
+  let ub = udpRateBuckets.get(senderIp);
+  if (!ub || now - ub.start > 1000) {
+    if (!ub && udpRateBuckets.size >= 10000) {
+      const firstKey = udpRateBuckets.keys().next().value;
+      if (firstKey !== undefined) udpRateBuckets.delete(firstKey);
+    }
+    ub = { start: now, count: 0 };
+    udpRateBuckets.set(senderIp, ub);
+  }
+  if (++ub.count > 600) {
+    if (ub.count === 601) recordIpRateLimit(senderIp);
+    return;
+  }
   if (msg.length > 2048) return;
   const peerKey = `${rinfo.address}:${rinfo.port}`;
   if (!recentUdpPeers.has(peerKey) && recentUdpPeers.size >= MAX_UDP_PEERS) return;
-  recentUdpPeers.set(peerKey, Date.now());
+  recentUdpPeers.set(peerKey, now);
   recordIpBytes(senderIp, msg.length);
   sendFrame(activeBedrockTunnel.socket, {
     UdpIn: {
-      peer: `${rinfo.address}:${rinfo.port}`,
+      peer: peerKey,
       data: msg.toString("base64")
     }
   });
@@ -2312,6 +2542,12 @@ udpServer.on("error", (err) => {
 // ============================================================================
 loadRegistry();
 loadAdminState();
+httpServer.on("error", (err) => {
+  console.error("[HTTP] Server error:", err.message);
+});
+mcTcpServer.on("error", (err) => {
+  console.error("[TCP] Server error:", err.message);
+});
 httpServer.listen(HTTP_PORT, "127.0.0.1", () => {
   console.log(`[Relay] HTTP/Upgrade API listening on 127.0.0.1:${HTTP_PORT}`);
 });

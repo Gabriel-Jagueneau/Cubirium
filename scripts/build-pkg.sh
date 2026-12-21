@@ -45,7 +45,10 @@ PLIST_FILE="$PROJECT_ROOT/Cubirium.app/Contents/Info.plist"
 if [ -f "$PROJECT_ROOT/src-tauri/Info.plist" ]; then
   cp "$PROJECT_ROOT/src-tauri/Info.plist" "$PLIST_FILE"
 fi
-if [ -f "$PLIST_FILE" ]; then
+if [ -f "$PLIST_FILE" ] && [ -x /usr/libexec/PlistBuddy ]; then
+  /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $APP_VERSION" "$PLIST_FILE" 2>/dev/null || true
+  /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $APP_VERSION" "$PLIST_FILE" 2>/dev/null || true
+elif [ -f "$PLIST_FILE" ]; then
   sed -i '' "s/<string>[0-9]*\.[0-9]*\.[0-9]*<\/string>/<string>$APP_VERSION<\/string>/g" "$PLIST_FILE" 2>/dev/null || true
 fi
 
@@ -80,21 +83,27 @@ APP_TARGET="/Applications/Cubirium.app"
 xattr -cr "$APP_TARGET" 2>/dev/null || true
 
 if [ -n "$LOGGED_USER" ] && [ "$LOGGED_USER" != "root" ]; then
-  USER_HOME=$(eval echo "~$LOGGED_USER")
+  USER_HOME=$(dscl . -read "/Users/$LOGGED_USER" NFSHomeDirectory 2>/dev/null | awk '{print $2}')
+  if [ -z "$USER_HOME" ] || [ ! -d "$USER_HOME" ]; then
+    USER_HOME="/Users/$LOGGED_USER"
+  fi
   USER_UID=$(id -u "$LOGGED_USER" 2>/dev/null || echo "501")
 
-  # Donner la pleine propriété à l'utilisateur connecté pour permettre la suppression
+  # Donner la propriété à l'utilisateur connecté sans rendre le bundle modifiable par tout le groupe staff
   chown -R "$LOGGED_USER:staff" "$APP_TARGET" 2>/dev/null || true
-  chmod -R 775 "$APP_TARGET" 2>/dev/null || true
+  chmod -R u+rwX,go+rX,go-w "$APP_TARGET" 2>/dev/null || true
 
-  # Nettoyer les anciens résidus WebKit pour réafficher le welcome à la réinstallation
-  rm -rf "$USER_HOME/Library/WebKit/com.gabriel.cubirium" 2>/dev/null || true
-  rm -rf "$USER_HOME/Library/WebKit/fr.gabriel.cubirium" 2>/dev/null || true
-  rm -rf "$USER_HOME/Library/WebKit/Cubirium" 2>/dev/null || true
-  rm -rf "$USER_HOME/Library/Caches/com.gabriel.cubirium" 2>/dev/null || true
-  rm -rf "$USER_HOME/Library/Caches/fr.gabriel.cubirium" 2>/dev/null || true
-  rm -rf "$USER_HOME/Library/Saved Application State/com.gabriel.cubirium.savedState" 2>/dev/null || true
-  rm -rf "$USER_HOME/Library/Saved Application State/fr.gabriel.cubirium.savedState" 2>/dev/null || true
+  # Nettoyer les anciens résidus WebKit uniquement sur une réinstallation propre (évite de casser l'état lors d'une mise à jour)
+  SUPPORT_DIR="$USER_HOME/Library/Application Support/Cubirium"
+  if [ ! -f "$SUPPORT_DIR/.welcome-v2-completed" ]; then
+    rm -rf "$USER_HOME/Library/WebKit/com.gabriel.cubirium" 2>/dev/null || true
+    rm -rf "$USER_HOME/Library/WebKit/fr.gabriel.cubirium" 2>/dev/null || true
+    rm -rf "$USER_HOME/Library/WebKit/Cubirium" 2>/dev/null || true
+    rm -rf "$USER_HOME/Library/Caches/com.gabriel.cubirium" 2>/dev/null || true
+    rm -rf "$USER_HOME/Library/Caches/fr.gabriel.cubirium" 2>/dev/null || true
+    rm -rf "$USER_HOME/Library/Saved Application State/com.gabriel.cubirium.savedState" 2>/dev/null || true
+    rm -rf "$USER_HOME/Library/Saved Application State/fr.gabriel.cubirium.savedState" 2>/dev/null || true
+  fi
   rm -rf "$USER_HOME/Library/WebKit/com.gabriel.minecraftservermanager" 2>/dev/null || true
   rm -rf "$USER_HOME/Library/WebKit/fr.gabriel.minecraftservermanager" 2>/dev/null || true
   rm -rf "$USER_HOME/Library/WebKit/Minecraft Server Manager" 2>/dev/null || true
@@ -121,7 +130,6 @@ if [ -n "$LOGGED_USER" ] && [ "$LOGGED_USER" != "root" ]; then
   if [ -e "$DESKTOP_SHORTCUT" ]; then
     touch -h "$DESKTOP_SHORTCUT" 2>/dev/null || true
   fi
-  killall Finder 2>/dev/null || true
 
   # Vérification et installation automatique du tout dernier runtime Java (Java 25) à l'installation de l'application
   TARGET_RUNTIME="$USER_HOME/Library/Application Support/Cubirium/runtime/java-25"
@@ -140,11 +148,14 @@ if [ -n "$LOGGED_USER" ] && [ "$LOGGED_USER" != "root" ]; then
     if [ "$ARCH_NAME" = "arm64" ]; then
       ADOPT_ARCH="aarch64"
     fi
-    TMP_PKG_JAVA="/tmp/cubirium_temurin25.tar.gz"
-    TMP_EXTRACT="/tmp/cubirium_temurin25_extract"
-    rm -rf "$TMP_EXTRACT" && mkdir -p "$TMP_EXTRACT"
-    curl -L -s --max-time 120 -o "$TMP_PKG_JAVA" "https://api.adoptium.net/v3/binary/latest/25/ga/mac/${ADOPT_ARCH}/jre/hotspot/normal/eclipse" 2>/dev/null || true
-    if [ -s "$TMP_PKG_JAVA" ]; then
+    TMP_PKG_JAVA=$(mktemp /tmp/cubirium_temurin25.XXXXXX.tar.gz)
+    TMP_EXTRACT=$(mktemp -d /tmp/cubirium_temurin25_extract.XXXXXX)
+    cleanup_java_tmp() {
+      rm -f "$TMP_PKG_JAVA"
+      rm -rf "$TMP_EXTRACT"
+    }
+    trap cleanup_java_tmp EXIT
+    if curl -fsSL --max-time 120 -o "$TMP_PKG_JAVA" "https://api.adoptium.net/v3/binary/latest/25/ga/mac/${ADOPT_ARCH}/jre/hotspot/normal/eclipse" && [ -s "$TMP_PKG_JAVA" ]; then
       tar -xzf "$TMP_PKG_JAVA" -C "$TMP_EXTRACT" 2>/dev/null || true
       FOUND_HOME=$(find "$TMP_EXTRACT" -name "Home" -type d | head -n 1)
       if [ -n "$FOUND_HOME" ] && [ -x "$FOUND_HOME/bin/java" ]; then
@@ -153,8 +164,8 @@ if [ -n "$LOGGED_USER" ] && [ "$LOGGED_USER" != "root" ]; then
         cp -R "$PARENT_DIR" "$TARGET_RUNTIME" 2>/dev/null || cp -R "$FOUND_HOME" "$TARGET_RUNTIME" 2>/dev/null || true
       fi
     fi
-    rm -f "$TMP_PKG_JAVA"
-    rm -rf "$TMP_EXTRACT"
+    cleanup_java_tmp
+    trap - EXIT
     chown -R "$LOGGED_USER:staff" "$USER_HOME/Library/Application Support/Cubirium" 2>/dev/null || true
   fi
 

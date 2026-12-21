@@ -692,8 +692,13 @@ pub async fn terminate_app(app: AppHandle, state: State<'_, AppState>) -> Result
 }
 
 pub fn clean_uninstall_data_dirs(support: &Path, legacy: &Path, opts: &UninstallOptions) {
-    // Sauvegarder temporairement .saved-domain.json pour le préserver après suppression du dossier si demandé
-    let saved_domain_bytes = if opts.keep_domain || !opts.delete_settings {
+    // Sauvegarder temporairement .saved-domain.json uniquement si l'utilisateur conserve son domaine
+    // (ou lors d'une suppression partielle sans delete_all ni delete_settings).
+    let delete_all = opts.delete_all
+        || opts.delete_data
+        || (opts.delete_worlds && opts.delete_backups && opts.delete_settings && opts.delete_caches);
+
+    let saved_domain_bytes = if opts.keep_domain || (!delete_all && !opts.delete_settings) {
         fs::read(support.join(".saved-domain.json")).ok()
     } else {
         None
@@ -704,10 +709,6 @@ pub fn clean_uninstall_data_dirs(support: &Path, legacy: &Path, opts: &Uninstall
     let _ = fs::remove_file(support.join(".welcome-v2-completed"));
     let _ = fs::remove_file(legacy.join(".welcome-completed"));
     let _ = fs::remove_file(legacy.join(".welcome-v2-completed"));
-
-    let delete_all = opts.delete_all
-        || opts.delete_data
-        || (opts.delete_worlds && opts.delete_backups && opts.delete_settings && opts.delete_caches);
 
     if delete_all {
         let _ = fs::remove_dir_all(support);
@@ -731,6 +732,7 @@ pub fn clean_uninstall_data_dirs(support: &Path, legacy: &Path, opts: &Uninstall
             let _ = fs::remove_dir_all(support.join("cache"));
             let _ = fs::remove_dir_all(support.join("logs"));
             let _ = fs::remove_dir_all(support.join("runtime"));
+            let _ = fs::remove_dir_all(support.join("client-instances"));
             let _ = fs::remove_dir_all(support.join("mc-instances"));
             let _ = fs::remove_dir_all(legacy.join("cache"));
             let _ = fs::remove_dir_all(legacy.join("logs"));
@@ -915,8 +917,7 @@ pub async fn start_uninstall_pipeline(state: AppState, opts: UninstallOptions) -
 
         let clean_caches = opts.delete_all
             || opts.delete_data
-            || opts.delete_caches
-            || (opts.delete_worlds && opts.delete_backups && opts.delete_settings);
+            || opts.delete_caches;
 
         let _ = tokio::task::spawn_blocking(move || {
             #[cfg(target_os = "macos")]
@@ -1061,10 +1062,15 @@ fn spawn_macos_post_exit_removal() {
         pid
     );
     for bundle in &bundles {
-        let escaped = bundle.replace('\'', "'\\''");
+        let sh_escaped = bundle.replace('\'', "'\\''");
+        let as_escaped = bundle
+            .replace('\\', "\\\\")
+            .replace('"', "\\\"")
+            .replace('\'', "'\\''");
         script.push_str(&format!(
-            "if [ -e '{b}' ]; then\n  '{ls}' -u '{b}' 2>/dev/null || true\n  rm -rf '{b}' 2>/dev/null || osascript -e 'tell application \"Finder\" to delete POSIX file \"{b}\"' 2>/dev/null || true\nfi\n",
-            b = escaped,
+            "if [ -e '{b}' ]; then\n  '{ls}' -u '{b}' 2>/dev/null || true\n  rm -rf '{b}' 2>/dev/null || osascript -e 'tell application \"Finder\" to delete POSIX file \"{a}\"' 2>/dev/null || true\nfi\n",
+            b = sh_escaped,
+            a = as_escaped,
             ls = lsregister
         ));
     }

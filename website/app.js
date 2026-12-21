@@ -279,7 +279,7 @@ function renderError(container, message, isRateLimit = false) {
  */
 function updateHeaderVersions(latestRelease) {
   if (!latestRelease) return;
-  const version = latestRelease.tag_name || "v1.3.0";
+  const version = latestRelease.tag_name || "v2.0.1";
 
   const navBadge = document.getElementById("nav-version-badge");
   const heroBadge = document.getElementById("hero-badge-text");
@@ -295,18 +295,19 @@ function updateHeaderVersions(latestRelease) {
   const headerBtn = document.getElementById("header-download-btn");
 
   if (latestRelease.assets && latestRelease.assets.length > 0) {
-    const macAsset = latestRelease.assets.find(a => a.name.endsWith(".pkg") || a.name.includes("mac"));
-    const winAsset = latestRelease.assets.find(a => a.name.endsWith(".exe") || a.name.includes("win"));
+    const macAsset = latestRelease.assets.find(a => /\.pkg$/i.test(a.name) || /mac.*\.dmg$/i.test(a.name));
+    const winAsset = latestRelease.assets.find(a => /\.exe$/i.test(a.name) || /\.msi$/i.test(a.name));
 
     window.latestReleaseAssets = { mac: macAsset, win: winAsset };
 
-    if (macAsset && btnMac) btnMac.href = macAsset.browser_download_url;
-    if (winAsset && btnWin) btnWin.href = winAsset.browser_download_url;
+    const safeHref = (u) => (typeof u === "string" && /^https:\/\//i.test(u)) ? u : "";
+    if (macAsset && btnMac && safeHref(macAsset.browser_download_url)) btnMac.href = safeHref(macAsset.browser_download_url);
+    if (winAsset && btnWin && safeHref(winAsset.browser_download_url)) btnWin.href = safeHref(winAsset.browser_download_url);
 
     if (headerBtn) {
       const isWindows = /Win/i.test(navigator.platform || navigator.userAgent || "");
-      if (isWindows && winAsset) headerBtn.href = winAsset.browser_download_url;
-      if (!isWindows && macAsset) headerBtn.href = macAsset.browser_download_url;
+      if (isWindows && winAsset && safeHref(winAsset.browser_download_url)) headerBtn.href = safeHref(winAsset.browser_download_url);
+      if (!isWindows && macAsset && safeHref(macAsset.browser_download_url)) headerBtn.href = safeHref(macAsset.browser_download_url);
     }
   }
 }
@@ -333,7 +334,7 @@ function createReleaseCard(rel, isLatest) {
         <span class="release-tag">${escapeHtml(tagName)}</span>
         ${isLatest ? '<span class="release-badge-latest">Dernière version</span>' : ""}
       </div>
-      <time class="release-date" datetime="${rel.published_at}">${dateStr}</time>
+      <time class="release-date" datetime="${escapeHtml(String(rel.published_at || ""))}">${escapeHtml(String(dateStr || ""))}</time>
     </div>
 
     <div class="release-card__body">
@@ -427,8 +428,10 @@ function renderReleases(releases, container) {
   olderScope.appendChild(toggleWrap);
   container.appendChild(olderScope);
 
-  // Clic sur le raccourci du footer "Toutes les versions" : déroule automatiquement
+  // Clic sur le raccourci du footer "Toutes les versions" : déroule automatiquement (attaché une seule fois)
   document.querySelectorAll('a[href="#changelog"]').forEach((link) => {
+    if (link.dataset.changelogExpandBound) return;
+    link.dataset.changelogExpandBound = "1";
     link.addEventListener("click", () => {
       if (!isExpanded) {
         toggleOlderVersions(true);
@@ -443,47 +446,50 @@ function renderReleases(releases, container) {
 function renderReleaseDownloads(rel) {
   const assets = rel.assets || [];
   let html = "";
+  const safeUrl = (u) => (typeof u === "string" && /^https:\/\//i.test(u)) ? escapeHtml(u) : "";
 
-  const macAsset = assets.find(a => a.name.endsWith(".pkg") || a.name.includes("mac"));
-  const winAsset = assets.find(a => a.name.endsWith(".exe") || a.name.includes("win"));
+  const macAsset = assets.find(a => /\.pkg$/i.test(a.name) || /mac.*\.dmg$/i.test(a.name));
+  const winAsset = assets.find(a => /\.exe$/i.test(a.name) || /\.msi$/i.test(a.name));
 
-  if (macAsset) {
+  if (macAsset && safeUrl(macAsset.browser_download_url)) {
     html += `
-      <a href="${macAsset.browser_download_url}" class="release-download-link" title="Télécharger pour macOS">
+      <a href="${safeUrl(macAsset.browser_download_url)}" class="release-download-link" title="Télécharger pour macOS">
         <svg viewBox="0 0 20 20" width="16" height="16" fill="currentColor">
           <path fill-rule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z" clip-rule="evenodd"/>
         </svg>
-        <span>macOS (${formatBytes(macAsset.size)})</span>
+        <span>macOS (${escapeHtml(formatBytes(macAsset.size))})</span>
       </a>
     `;
   }
 
-  if (winAsset) {
+  if (winAsset && safeUrl(winAsset.browser_download_url)) {
     html += `
-      <a href="${winAsset.browser_download_url}" class="release-download-link" title="Télécharger pour Windows">
+      <a href="${safeUrl(winAsset.browser_download_url)}" class="release-download-link" title="Télécharger pour Windows">
         <svg viewBox="0 0 20 20" width="16" height="16" fill="currentColor">
           <path fill-rule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z" clip-rule="evenodd"/>
         </svg>
-        <span>Windows (${formatBytes(winAsset.size)})</span>
+        <span>Windows (${escapeHtml(formatBytes(winAsset.size))})</span>
       </a>
     `;
   }
 
   // Code source
-  const zipUrl = rel.zipball_url || `https://github.com/Gabriel-Jagueneau/Cubirium/archive/refs/tags/${rel.tag_name}.zip`;
-  html += `
-    <a href="${zipUrl}" class="release-download-link" title="Code source ZIP">
-      <svg viewBox="0 0 20 20" width="15" height="15" fill="currentColor">
-        <path fill-rule="evenodd" d="M4 4a2 2 0 012-2h4.586A2 2 0 0112 2.586L15.414 6A2 2 0 0116 7.414V16a2 2 0 01-2 2H6a2 2 0 01-2-2V4z" clip-rule="evenodd"/>
-      </svg>
-      <span>Code source (.zip)</span>
-    </a>
-  `;
+  const zipUrl = safeUrl(rel.zipball_url || `https://github.com/Gabriel-Jagueneau/Cubirium/archive/refs/tags/${encodeURIComponent(rel.tag_name || "")}.zip`);
+  if (zipUrl) {
+    html += `
+      <a href="${zipUrl}" class="release-download-link" title="Code source ZIP">
+        <svg viewBox="0 0 20 20" width="15" height="15" fill="currentColor">
+          <path fill-rule="evenodd" d="M4 4a2 2 0 012-2h4.586A2 2 0 0112 2.586L15.414 6A2 2 0 0116 7.414V16a2 2 0 01-2 2H6a2 2 0 01-2-2V4z" clip-rule="evenodd"/>
+        </svg>
+        <span>Code source (.zip)</span>
+      </a>
+    `;
+  }
 
   // Lien vers la page GitHub
-  if (rel.html_url) {
+  if (rel.html_url && safeUrl(rel.html_url)) {
     html += `
-      <a href="${rel.html_url}" target="_blank" rel="noopener noreferrer" class="release-download-link" title="Voir sur GitHub">
+      <a href="${safeUrl(rel.html_url)}" target="_blank" rel="noopener noreferrer" class="release-download-link" title="Voir sur GitHub">
         <span>Voir sur GitHub →</span>
       </a>
     `;

@@ -947,8 +947,20 @@ pub async fn delete_player_data(
             .await;
     }
 
-    let uuid = find_player_uuid(&world_path, target_name);
-    let mut stems: Vec<String> = vec![target_name.to_string()];
+    let is_safe_stem = |s: &str| -> bool {
+        !s.is_empty()
+            && s != "."
+            && s != ".."
+            && !s.contains('/')
+            && !s.contains('\\')
+            && !s.contains('\0')
+            && !s.contains("..")
+    };
+    let uuid = find_player_uuid(&world_path, target_name).filter(|u| is_safe_stem(u));
+    let mut stems: Vec<String> = Vec::new();
+    if is_safe_stem(target_name) {
+        stems.push(target_name.to_string());
+    }
     if let Some(ref u) = uuid {
         stems.push(u.clone());
     }

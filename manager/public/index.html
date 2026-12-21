@@ -298,7 +298,8 @@
         <div class="console-hud-top">
           <div class="hud-left"></div>
           <div class="hud-right">
-            <div class="tunnel-share-pill" id="tunnelSharePill" style="display: none;" onclick="copyTunnelShareIp()"
+            <div class="tunnel-share-pill" id="tunnelSharePill" style="display: none;" role="button" tabindex="0" onclick="copyTunnelShareIp()"
+              onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();copyTunnelShareIp();}"
               title="Copier l'adresse IP">
               <span class="tunnel-share-ip" id="tunnelShareIp" title="Adresse de connexion">...</span>
               <button type="button" class="btn-copy-tunnel" id="btnCopyTunnel"
@@ -2847,7 +2848,7 @@
 
         <div class="about-modal-scroll">
           <div class="about-hero-bg" aria-hidden="true">
-            <img src="/assets/about-hero-bg.jpg" alt="" class="about-hero-bg-img" />
+            <img src="/assets/about-hero-bg.jpg" alt="" class="about-hero-bg-img" loading="lazy" decoding="async" />
             <div class="about-hero-bg-overlay"></div>
             <div class="about-hero-bg-glow"></div>
           </div>
@@ -3554,7 +3555,7 @@
   <!-- Fenêtre autonome de progression de désinstallation (?view=uninstall) -->
   <div id="uninstallStandaloneRoot" class="uninstall-standalone-shell" style="display: none;">
     <div class="uninstall-hero-bg" aria-hidden="true">
-      <img src="/assets/uninstall-nether-bg.jpg" alt="" class="uninstall-hero-bg-img" />
+      <img src="/assets/uninstall-nether-bg.jpg" alt="" class="uninstall-hero-bg-img" loading="lazy" decoding="async" />
       <div class="uninstall-hero-bg-overlay"></div>
     </div>
 
@@ -3589,7 +3590,7 @@
   <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
   <script src="native-bridge.js"></script>
-  <script src="libs/skinview3d.bundle.js"></script>
+  <script src="libs/skinview3d.bundle.js" defer></script>
   <script src="app.js"></script>
 </body>
 

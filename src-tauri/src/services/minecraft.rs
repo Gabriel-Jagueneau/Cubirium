@@ -2086,6 +2086,9 @@ impl MinecraftService {
         command: &str,
         target_world_id: Option<&str>,
     ) -> Result<Value, String> {
+        if command.contains('\r') || command.contains('\n') || command.contains('\0') {
+            return Err("Caractères de contrôle interdits dans la commande.".to_string());
+        }
         let clean_cmd = command.trim().trim_start_matches('/').to_string();
         if clean_cmd.is_empty() {
             return Err("Commande vide.".to_string());
@@ -2254,7 +2257,19 @@ impl MinecraftService {
             return Err("Arrêtez le serveur avant de réinitialiser une dimension.".to_string());
         }
         let props = self.read_world_properties_map(&wp);
-        let level_name = props.get("level-name").cloned().unwrap_or_else(|| "world".into());
+        let raw_level_name = props.get("level-name").cloned().unwrap_or_else(|| "world".into());
+        let level_name = if raw_level_name.is_empty()
+            || raw_level_name == "."
+            || raw_level_name == ".."
+            || raw_level_name.contains('/')
+            || raw_level_name.contains('\\')
+            || raw_level_name.contains("..")
+            || raw_level_name.contains('\0')
+        {
+            return Err("Nom de niveau (level-name) invalide dans server.properties.".to_string());
+        } else {
+            raw_level_name
+        };
         let data_dir = wp.join(&level_name);
         let modern_base = data_dir.join("dimensions").join("minecraft");
 
@@ -2903,12 +2918,21 @@ impl MinecraftService {
         }
         let root = self.internal_backups_dir.join(world_id);
         let chosen_id = match backup_id.filter(|s| !s.trim().is_empty()) {
-            Some(id) => id.to_string(),
+            Some(id) => id.trim().to_string(),
             None => self
                 .get_latest_internal_backup(world_id)
                 .and_then(|v| v["backupId"].as_str().map(|s| s.to_string()))
                 .ok_or_else(|| "Aucune sauvegarde interne trouvée.".to_string())?,
         };
+        if chosen_id == "."
+            || chosen_id == ".."
+            || chosen_id.contains('/')
+            || chosen_id.contains('\\')
+            || chosen_id.contains("..")
+            || chosen_id.contains('\0')
+        {
+            return Err("Identifiant de sauvegarde invalide.".to_string());
+        }
         let src = root.join(&chosen_id);
         if !src.exists() {
             return Err("Sauvegarde introuvable.".to_string());
@@ -2973,7 +2997,19 @@ impl MinecraftService {
 
         // 3. Recover level.dat from level.dat_old if broken
         let props = self.read_world_properties_map(&wp);
-        let level_name = props.get("level-name").cloned().unwrap_or_else(|| "world".into());
+        let raw_level_name = props.get("level-name").cloned().unwrap_or_else(|| "world".into());
+        let level_name = if raw_level_name.is_empty()
+            || raw_level_name == "."
+            || raw_level_name == ".."
+            || raw_level_name.contains('/')
+            || raw_level_name.contains('\\')
+            || raw_level_name.contains("..")
+            || raw_level_name.contains('\0')
+        {
+            return Err("Nom de niveau (level-name) invalide dans server.properties.".to_string());
+        } else {
+            raw_level_name
+        };
         let data_dir = wp.join(&level_name);
         let level_dat = data_dir.join("level.dat");
         let level_old = data_dir.join("level.dat_old");
@@ -3522,12 +3558,15 @@ impl MinecraftService {
                 .map_err(|e| format!("Erreur finalisation Zstandard: {}", e))?;
             let _ = out_f.sync_all();
 
-            // Nettoyage des fichiers décompressés maintenant que l'archive est intègre
+            // Finaliser le renommage atomique de l'archive AVANT de supprimer les fichiers décompressés
+            fs::rename(&tmp_archive, &final_archive)
+                .map_err(|e| format!("Erreur renommage archive: {}", e))?;
+
             if let Ok(entries) = fs::read_dir(&wp) {
                 for entry in entries.flatten() {
                     let p = entry.path();
                     let fname = entry.file_name().to_string_lossy().to_string();
-                    if fname == ".cubirium-archive.tar.zst.tmp" {
+                    if fname == ".cubirium-archive.tar.zst" {
                         continue;
                     }
                     if p.is_dir() {
@@ -3537,9 +3576,6 @@ impl MinecraftService {
                     }
                 }
             }
-
-            fs::rename(&tmp_archive, &final_archive)
-                .map_err(|e| format!("Erreur renommage archive: {}", e))?;
             let _ = sse.send(json!({
                 "type": "compact_progress",
                 "data": {

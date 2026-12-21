@@ -967,6 +967,7 @@ async function startInteractiveWorldRepair() {
       btnDismiss.textContent = 'Fermer';
     }
   } finally {
+    clearInterval(repairEtaTimer);
     _isRepairInProgress = false;
   }
 }
@@ -1025,10 +1026,13 @@ function getSuggestedWorldName() {
   return `monde-${nextNum}`;
 }
 
-// Ticker de Runtime haute précision (200ms) pour basculer exactement à chaque seconde sans jamais geler 2-3s
+// Ticker de Runtime haute précision (200ms) mis en pause quand la fenêtre est masquée
 setInterval(() => {
+  if (document.hidden) return;
+  const nodes = document.querySelectorAll('.runtime-val');
+  if (nodes.length === 0) return;
   const now = Date.now();
-  document.querySelectorAll('.runtime-val').forEach(el => {
+  nodes.forEach(el => {
     const wid = el.getAttribute('data-world-id');
     const isThisRunning = ((serverStatus === 'RUNNING' || serverStatus === 'STARTING' || serverStatus === 'STOPPING') && wid === activeWorld);
     const baseRuntime = parseInt(el.getAttribute('data-base-runtime') || '0', 10);
@@ -1046,16 +1050,16 @@ setInterval(() => {
         const total = Math.max(prevCurrent, baseRuntime + elapsed);
         const formatted = formatSeconds(total);
         if (el.textContent !== formatted) el.textContent = formatted;
-        el.setAttribute('data-current-runtime', String(total));
+        if (total !== prevCurrent) el.setAttribute('data-current-runtime', String(total));
         return;
       }
     }
 
-    // Si le monde est arrêté : afficher son runtime cumulé persistant sans jamais reculer
-    const curr = Math.max(prevCurrent, parseInt(el.getAttribute('data-base-runtime') || '0', 10));
+    // Si le monde est arrêté : afficher son runtime cumulé persistant sans réécrire le DOM inutilement
+    const curr = Math.max(prevCurrent, baseRuntime);
     const formatted = formatSeconds(curr);
     if (el.textContent !== formatted) el.textContent = formatted;
-    el.setAttribute('data-current-runtime', String(curr));
+    if (curr !== prevCurrent) el.setAttribute('data-current-runtime', String(curr));
   });
 }, 200);
 
@@ -2250,7 +2254,7 @@ function buildWorldCardHtml(w, opts) {
           <div class="world-title-row">
             <span class="world-name">${escapeHtml(w.name)}</span>
           </div>
-          <span class="world-type-badge ${typeClass}">${w.type} ${w.modsCount > 0 ? `(${w.modsCount} mods)` : ''}</span>
+          <span class="world-type-badge ${typeClass}">${escapeHtml(w.type)} ${w.modsCount > 0 ? `(${w.modsCount} mods)` : ''}</span>
         </div>
 
         <div class="world-header-actions" onclick="event.stopPropagation()">
@@ -2284,7 +2288,7 @@ function buildWorldCardHtml(w, opts) {
         </div>
         <div class="meta-item">
           <span>Taille:</span>
-          <strong>${w.worldSize || '0 Mo'}</strong>
+          <strong>${escapeHtml(w.worldSize || '0 Mo')}</strong>
         </div>
       </div>
 
@@ -3492,7 +3496,7 @@ function appendTerminalLog(data) {
     terminalBuffers[targetWorld].shift();
   }
 
-  if (targetWorld === selectedTerminalWorldId) {
+  if (targetWorld === selectedTerminalWorldId && terminalOutput) {
     const el = createTerminalLineElement(logText);
     terminalOutput.appendChild(el);
     while (terminalOutput.children.length > maxTerminalLogLines) {
@@ -3507,18 +3511,28 @@ function appendTerminalLog(data) {
 }
 
 // Détection scroll manuel dans le terminal
-terminalOutput.addEventListener('scroll', () => {
-  const isAtBottom = terminalOutput.scrollHeight - terminalOutput.scrollTop <= terminalOutput.clientHeight + 50;
-  autoScroll = isAtBottom;
-});
+if (terminalOutput) {
+  terminalOutput.addEventListener('scroll', () => {
+    const isAtBottom = terminalOutput.scrollHeight - terminalOutput.scrollTop <= terminalOutput.clientHeight + 50;
+    autoScroll = isAtBottom;
+  });
+}
 
 // ----------------------------------------------------
 // EventSource (SSE) pour Temps Réel
 // ----------------------------------------------------
 let isSseActive = false;
+let activeEventSource = null;
 
 function initSSE() {
+  if (activeEventSource) {
+    try { activeEventSource.close(); } catch (_) { }
+  }
   const evtSource = new EventSource('/api/events');
+  activeEventSource = evtSource;
+  window.addEventListener('beforeunload', () => {
+    try { evtSource.close(); } catch (_) { }
+  }, { once: true });
 
   evtSource.onopen = () => {
     isSseActive = true;
@@ -7079,7 +7093,7 @@ function renderPlayersList() {
   // Rendu de chaque ligne avec bouton Gérer sur TOUS les onglets
   playersListContainer.innerHTML = items.map(item => {
     const name = item.name || item;
-    const safeNameJs = escapeHtml(name).replace(/'/g, "\\'");
+    const safeNameJs = escapeHtml(String(name).replace(/\\/g, '\\\\')).replace(/&#39;/g, "\\'");
     const uuid = item.uuid || '';
     const avatarUrl = `https://minotar.net/avatar/${encodeURIComponent(name)}/36`;
 
@@ -7171,7 +7185,7 @@ function renderPlayersList() {
       return `
         <div class="player-row">
           <div class="player-main" onclick="openPlayerDetail('${safeNameJs}')" style="cursor: pointer;" title="Cliquer pour gérer le joueur">
-            <img class="player-avatar" src="${avatarUrl}" alt="${escapeHtml(name)}" onerror="this.src='data:image/svg+xml;utf8,<svg xmlns=\\'http://www.w3.org/2000/svg\\' width=\\'36\\' height=\\'36\\'/></svg>'"/>
+            <img class="player-avatar" src="${avatarUrl}" alt="${escapeHtml(name)}" onerror="this.onerror=null;this.src='data:image/svg+xml;utf8,<svg xmlns=\\'http://www.w3.org/2000/svg\\' width=\\'36\\' height=\\'36\\'><rect width=\\'36\\' height=\\'36\\' fill=\\'%23334155\\'/></svg>'"/>
             <div class="player-info">
               <div class="player-name-wrap">
                 <span class="player-name">${escapeHtml(name)}</span>
@@ -7205,7 +7219,7 @@ function renderPlayersList() {
       return `
         <div class="player-row">
           <div class="player-main" onclick="openPlayerDetail('${safeNameJs}')" style="cursor: pointer;" title="Cliquer pour gérer le joueur">
-            <img class="player-avatar" src="${avatarUrl}" alt="${escapeHtml(name)}" onerror="this.src='data:image/svg+xml;utf8,<svg xmlns=\\'http://www.w3.org/2000/svg\\' width=\\'36\\' height=\\'36\\'/></svg>'"/>
+            <img class="player-avatar" src="${avatarUrl}" alt="${escapeHtml(name)}" onerror="this.onerror=null;this.src='data:image/svg+xml;utf8,<svg xmlns=\\'http://www.w3.org/2000/svg\\' width=\\'36\\' height=\\'36\\'><rect width=\\'36\\' height=\\'36\\' fill=\\'%23334155\\'/></svg>'"/>
             <div class="player-info">
               <div class="player-name-wrap">
                 <span class="player-name">${escapeHtml(name)}</span>
@@ -8807,7 +8821,7 @@ async function _apply3DArmor(viewer, inventoryOrSlots, selectedSlot = 0) {
 
     // Blocs tenus en main : mini-cube 3D authentique (comme en jeu)
     if (isHeldBlockItem(itemIdLower)) {
-      const baseItemUrl = `/api/item-texture?worldId=${worldParam}&item=${encodeURIComponent(item.id)}&v=6`;
+      const baseItemUrl = `/api/item-texture?worldId=${worldParam}&item=${encodeURIComponent(item.id)}`;
       const [frontTex, sideTex, topTex, bottomTex] = await Promise.all([
         loadPixelCanvasTexture(`${baseItemUrl}&face=front`),
         loadPixelCanvasTexture(`${baseItemUrl}&face=side`),
@@ -8837,7 +8851,7 @@ async function _apply3DArmor(viewer, inventoryOrSlots, selectedSlot = 0) {
     }
 
     const colorParam = (item.dyedColor !== null && item.dyedColor !== undefined) ? `&color=${encodeURIComponent(item.dyedColor)}` : '';
-    const itemUrl = `/api/item-texture?worldId=${worldParam}&item=${encodeURIComponent(item.id)}${colorParam}&v=6`;
+    const itemUrl = `/api/item-texture?worldId=${worldParam}&item=${encodeURIComponent(item.id)}${colorParam}`;
     const tex = await loadPixelCanvasTexture(itemUrl);
     if (isStale() || !tex) return;
 
@@ -8999,7 +9013,7 @@ function renderPlayerInventory(items, targetWorldId = null, selectedSlot = null)
     const colorParam = (it.dyedColor !== null && it.dyedColor !== undefined) ? `&color=${encodeURIComponent(it.dyedColor)}` : '';
 
     // Toutes les textures (mods et vanilla) sont extraites à la volée en mémoire depuis les JARs du monde
-    const itemUrl = `/api/item-texture?worldId=${worldParam}&item=${encodeURIComponent(rawId)}${colorParam}&v=6`;
+    const itemUrl = `/api/item-texture?worldId=${worldParam}&item=${encodeURIComponent(rawId)}${colorParam}`;
     const fallbackSvg = `/assets/minecraft/gui/unknown.svg`;
 
     const isEnch = !!it.isEnchanted;
@@ -9025,7 +9039,7 @@ function renderPlayerInventory(items, targetWorldId = null, selectedSlot = null)
              src="${itemUrl}" 
              alt="${escapeHtml(displayName)}" 
              loading="lazy"
-             onerror="if(this.src !== '${fallbackSvg}'){ this.src='${fallbackSvg}'; const g=this.parentElement&&this.parentElement.querySelector('.slot-enchant-glint'); if(g) g.style.display='none'; }" />
+             onerror="this.onerror=null; this.src='${fallbackSvg}'; const g=this.parentElement&&this.parentElement.querySelector('.slot-enchant-glint'); if(g) g.style.display='none';" />
         ${enchantGlintLayer}
       </span>
       ${countBadge}
@@ -10572,9 +10586,10 @@ window.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey) {
     if (e.key.toLowerCase() === 'c') {
       const active = document.activeElement;
-      const isInput = active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA');
+      const isInput = active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.isContentEditable);
       if (!isInput) {
-        const sel = window.getSelection().toString();
+        const selObj = window.getSelection();
+        const sel = selObj ? selObj.toString() : '';
         if (sel && sel.length > 0) {
           if (navigator.clipboard && navigator.clipboard.writeText) {
             navigator.clipboard.writeText(sel).catch(() => { });
@@ -10681,8 +10696,13 @@ window.openGlobalSettings = openAppSettingsModal;
 
 // Helper Escape HTML
 function escapeHtml(str) {
-  if (!str) return '';
-  return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  if (str === null || str === undefined) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 // ==========================================================================
@@ -10878,7 +10898,7 @@ async function exportAllWorldsFromUninstall() {
       statusEl.className = 'uninstall-backup-status success';
       statusEl.innerHTML = `
         <strong>Sauvegarde réussie</strong><br>
-        ${data.count} monde(s) archivé(s) (${data.size}) avec succès.<br>
+        ${escapeHtml(data.count)} monde(s) archivé(s) (${escapeHtml(data.size)}) avec succès.<br>
         Fichier : <code>${escapeHtml(data.fileName)}</code><br>
         Emplacement : <code>${escapeHtml(data.destDir)}</code>
       `;
@@ -10893,7 +10913,10 @@ async function exportAllWorldsFromUninstall() {
     }
 
     if (data.needsBrowserDownload && data.downloadUrl) {
-      window.location.href = data.downloadUrl;
+      const dlUrl = String(data.downloadUrl);
+      if (dlUrl.startsWith('/api/') || dlUrl.startsWith('https://')) {
+        window.location.href = dlUrl;
+      }
     }
     showToast('Tous les mondes ont été sauvegardés avec succès !', 'success');
   } catch (err) {
@@ -12433,8 +12456,7 @@ async function runSystemBenchmark() {
     renderBenchmarkCards('diag', data);
 
     const verdictCard = document.getElementById('welcomeVerdictCard');
-    const verdictBadge = document.getElementById('diagVerdictBadge');
-    const verdictTitle = document.getElementById('diagVerdictTitle');
+    const verdictTitle = document.getElementById('welcomeVerdictTitle') || document.getElementById('diagVerdictTitle');
     const verdictDesc = document.getElementById('diagVerdictDesc');
 
     if (verdictCard) {
@@ -12883,6 +12905,13 @@ window.runSettingsBenchmark = runSettingsBenchmark;
 
 function openExternalUrl(url) {
   if (!url) return;
+  try {
+    const parsed = new URL(String(url), window.location.href);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return;
+    url = parsed.href;
+  } catch (_) {
+    return;
+  }
   // 1. Ouvrir via l'API Node.js locale dans le navigateur par défaut configuré sur la machine (Windows & Mac)
   fetch('/api/app/open-external', {
     method: 'POST',
@@ -12958,7 +12987,7 @@ function dismissSplashLoader() {
 // Initialisation
 window.addEventListener('DOMContentLoaded', async () => {
   const standaloneView = new URLSearchParams(window.location.search).get('view');
-  if (standaloneView === 'about' || standaloneView === 'welcome') {
+  if (standaloneView === 'about' || standaloneView === 'welcome' || standaloneView === 'uninstall' || standaloneView === 'players-overlay') {
     const splash = document.getElementById('appSplashLoader');
     if (splash) splash.style.display = 'none';
     return;
@@ -14340,6 +14369,9 @@ if (new URLSearchParams(window.location.search).get('view') === 'uninstall') {
   pollTimer = setInterval(pollUninstallStatus, 250);
   try {
     const unSse = new EventSource('/api/events');
+    window.addEventListener('beforeunload', () => {
+      try { unSse.close(); } catch (_) { }
+    }, { once: true });
     unSse.onmessage = (ev) => {
       try {
         const msg = JSON.parse(ev.data);
@@ -14347,6 +14379,7 @@ if (new URLSearchParams(window.location.search).get('view') === 'uninstall') {
           renderUninstallProgress(msg.progress);
           if (msg.progress.done) {
             clearInterval(pollTimer);
+            try { unSse.close(); } catch (_) { }
           }
         }
       } catch (_) { }

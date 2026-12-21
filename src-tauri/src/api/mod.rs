@@ -39,15 +39,24 @@ fn is_local_host(host: &str) -> bool {
 }
 
 fn is_allowed_origin(origin: &str) -> bool {
-    let o = origin.trim().to_lowercase();
-    o.starts_with("http://localhost")
-        || o.starts_with("http://127.0.0.1")
-        || o.starts_with("http://[::1]")
-        || o.starts_with("https://localhost")
-        || o.starts_with("https://127.0.0.1")
-        || o.starts_with("tauri://localhost")
-        || o.starts_with("http://tauri.localhost")
-        || o.starts_with("https://tauri.localhost")
+    let o = origin.trim();
+    if o.eq_ignore_ascii_case("tauri://localhost")
+        || o.eq_ignore_ascii_case("http://tauri.localhost")
+        || o.eq_ignore_ascii_case("https://tauri.localhost")
+    {
+        return true;
+    }
+    let Ok(parsed) = reqwest::Url::parse(o) else {
+        return false;
+    };
+    if !matches!(parsed.scheme(), "http" | "https") {
+        return false;
+    }
+    let Some(host) = parsed.host_str() else {
+        return false;
+    };
+    let port = parsed.port_or_known_default();
+    matches!(host, "localhost" | "127.0.0.1" | "::1" | "[::1]") && port == Some(4567)
 }
 
 async fn security_middleware(req: Request, next: Next) -> Response {
@@ -403,13 +412,24 @@ async fn post_close_window(
 }
 
 async fn get_check_update() -> Json<Value> {
-    let client = reqwest::Client::builder()
-        .user_agent("Cubirium-Updater")
-        .timeout(Duration::from_millis(3500))
-        .build()
-        .unwrap_or_default();
+    static UPDATE_CACHE: once_cell::sync::Lazy<tokio::sync::RwLock<Option<(std::time::Instant, Value)>>> =
+        once_cell::sync::Lazy::new(|| tokio::sync::RwLock::new(None));
+    static UPDATE_CLIENT: once_cell::sync::Lazy<reqwest::Client> = once_cell::sync::Lazy::new(|| {
+        reqwest::Client::builder()
+            .user_agent(concat!("Cubirium-Updater/", env!("CARGO_PKG_VERSION")))
+            .timeout(Duration::from_millis(4500))
+            .build()
+            .unwrap_or_default()
+    });
 
-    if let Ok(resp) = client
+    const TTL: Duration = Duration::from_secs(300);
+    if let Some((ts, cached)) = UPDATE_CACHE.read().await.as_ref() {
+        if ts.elapsed() < TTL {
+            return Json(cached.clone());
+        }
+    }
+
+    if let Ok(resp) = UPDATE_CLIENT
         .get("https://api.github.com/repos/Gabriel-Jagueneau/Cubirium/releases/latest")
         .send()
         .await
@@ -421,6 +441,7 @@ async fn get_check_update() -> Json<Value> {
                     let update_available = compare_semver(&latest, APP_VERSION) > 0;
                     let html_url = rel["html_url"].as_str().unwrap_or("").to_string();
                     let mut download_url = html_url.clone();
+                    let mut sha256_digest = String::new();
                     if let Some(assets) = rel["assets"].as_array() {
                         for a in assets {
                             let n = a["name"].as_str().unwrap_or("").to_lowercase();
@@ -432,11 +453,14 @@ async fn get_check_update() -> Json<Value> {
                             };
                             if matches_os && !dl.is_empty() {
                                 download_url = dl.to_string();
+                                if let Some(d) = a["digest"].as_str() {
+                                    sha256_digest = d.strip_prefix("sha256:").unwrap_or(d).to_lowercase();
+                                }
                                 break;
                             }
                         }
                     }
-                    return Json(json!({
+                    let payload = json!({
                         "currentVersion": APP_VERSION,
                         "latestVersion": latest,
                         "updateAvailable": update_available,
@@ -444,7 +468,10 @@ async fn get_check_update() -> Json<Value> {
                         "releaseNotes": rel["body"].as_str().unwrap_or(""),
                         "releaseUrl": html_url,
                         "downloadUrl": download_url,
-                    }));
+                        "sha256": sha256_digest,
+                    });
+                    *UPDATE_CACHE.write().await = Some((std::time::Instant::now(), payload.clone()));
+                    return Json(payload);
                 }
             }
         }
@@ -526,7 +553,17 @@ async fn post_apply_update(
     let Some(target) = body["targetVersion"].as_str().filter(|s| !s.trim().is_empty()) else {
         return (StatusCode::BAD_REQUEST, Json(json!({ "error": "targetVersion requise" })));
     };
-    let clean = target.trim_start_matches('v').to_string();
+    let clean = target.trim().trim_start_matches('v').to_string();
+    if clean.is_empty()
+        || clean.len() > 32
+        || !clean.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '+'))
+    {
+        return (StatusCode::BAD_REQUEST, Json(json!({ "error": "Version cible invalide" })));
+    }
+    let expected_sha256 = body["sha256"]
+        .as_str()
+        .map(|s| s.trim().trim_start_matches("sha256:").to_lowercase())
+        .filter(|s| s.len() == 64 && s.chars().all(|c| c.is_ascii_hexdigit()));
     let release_name = body["releaseName"]
         .as_str()
         .unwrap_or(&format!("Cubirium v{}", clean))
@@ -550,22 +587,17 @@ async fn post_apply_update(
     };
 
     {
-        let cur = state.update_progress.read().await;
+        let mut cur = state.update_progress.write().await;
         if cur.active {
             return (StatusCode::OK, Json(json!({ "success": true, "started": true, "version": clean })));
         }
+        cur.active = true;
+        cur.percent = 2;
+        cur.stage = "download".to_string();
+        cur.message = format!("Téléchargement de Cubirium v{}...", clean);
+        cur.done = false;
+        cur.error = None;
     }
-
-    set_update_progress(
-        &state,
-        true,
-        2,
-        "download",
-        &format!("Téléchargement de Cubirium v{}...", clean),
-        false,
-        None,
-    )
-    .await;
 
     let st = state.clone();
     let target_ver = clean.clone();
@@ -573,6 +605,7 @@ async fn post_apply_update(
     let fname = asset_name.to_string();
 
     tokio::spawn(async move {
+        use sha2::{Digest, Sha256};
         use tokio::io::AsyncWriteExt;
 
         let client = reqwest::Client::builder()
@@ -608,6 +641,7 @@ async fn post_apply_update(
 
         let mut downloaded: u64 = 0;
         let mut last_pct: u8 = 2;
+        let mut hasher = Sha256::new();
         let mut stream = resp.bytes_stream();
         while let Some(chunk_res) = futures_util::StreamExt::next(&mut stream).await {
             match chunk_res {
@@ -617,6 +651,7 @@ async fn post_apply_update(
                         set_update_progress(&st, false, last_pct, "error", &msg, false, Some(msg.clone())).await;
                         return;
                     }
+                    hasher.update(&chunk);
                     downloaded += chunk.len() as u64;
                     let pct = if total > 0 {
                         ((downloaded as f64 / total as f64) * 90.0).round().clamp(3.0, 92.0) as u8
@@ -650,6 +685,15 @@ async fn post_apply_update(
             let msg = "L'installeur téléchargé semble incomplet.".to_string();
             set_update_progress(&st, false, 0, "error", &msg, false, Some(msg.clone())).await;
             return;
+        }
+        if let Some(ref exp_hex) = expected_sha256 {
+            let actual_hex = format!("{:x}", hasher.finalize());
+            if &actual_hex != exp_hex {
+                let _ = tokio::fs::remove_file(&dest_path).await;
+                let msg = "Vérification d'intégrité SHA-256 échouée pour la mise à jour.".to_string();
+                set_update_progress(&st, false, 0, "error", &msg, false, Some(msg.clone())).await;
+                return;
+            }
         }
 
         // Sauvegarder les notes pour les afficher une fois la nouvelle version ouverte
@@ -780,18 +824,26 @@ if (Test-Path $inst) {{
 }
 
 fn open_url_os(url: &str) -> Result<(), String> {
+    if url.contains('\r') || url.contains('\n') || url.contains('\0') {
+        return Err("URL invalide.".to_string());
+    }
+    let parsed = reqwest::Url::parse(url).map_err(|_| "URL invalide.".to_string())?;
+    if !matches!(parsed.scheme(), "http" | "https") {
+        return Err("Schéma d'URL non autorisé.".to_string());
+    }
+    let safe_url = parsed.to_string();
     #[cfg(target_os = "macos")]
     {
         std::process::Command::new("open")
-            .arg(url)
+            .arg(&safe_url)
             .spawn()
             .map_err(|e| e.to_string())?;
     }
     #[cfg(target_os = "windows")]
     {
         use std::os::windows::process::CommandExt;
-        std::process::Command::new("cmd")
-            .args(["/C", "start", "", url])
+        std::process::Command::new("rundll32")
+            .args(["url.dll,FileProtocolHandler", &safe_url])
             .creation_flags(0x08000000)
             .spawn()
             .map_err(|e| e.to_string())?;
@@ -799,7 +851,7 @@ fn open_url_os(url: &str) -> Result<(), String> {
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
         std::process::Command::new("xdg-open")
-            .arg(url)
+            .arg(&safe_url)
             .spawn()
             .map_err(|e| e.to_string())?;
     }
@@ -832,7 +884,7 @@ async fn get_uninstall_status(State(state): State<AppState>) -> Json<Value> {
 async fn post_uninstall(
     State(state): State<AppState>,
     Json(body): Json<Value>,
-) -> Json<Value> {
+) -> impl IntoResponse {
     let opts = crate::native_commands::UninstallOptions {
         delete_all: body["deleteAll"].as_bool().unwrap_or(false),
         delete_data: body["deleteData"].as_bool().unwrap_or(false),
@@ -842,12 +894,14 @@ async fn post_uninstall(
         delete_caches: body["deleteCaches"].as_bool().unwrap_or(false),
         keep_domain: body["keepDomain"].as_bool().unwrap_or(false),
     };
-    let _ = crate::native_commands::start_uninstall_pipeline(state, opts).await;
-    Json(json!({ "success": true, "started": true }))
+    match crate::native_commands::start_uninstall_pipeline(state, opts).await {
+        Ok(()) => (StatusCode::OK, Json(json!({ "success": true, "started": true }))),
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "success": false, "error": e }))),
+    }
 }
 
 async fn get_benchmark() -> Json<Value> {
-    let mut sys = System::new_all();
+    let mut sys = System::new();
     sys.refresh_memory();
     sys.refresh_cpu_all();
     let total_gb = (sys.total_memory() as f64) / (1024.0 * 1024.0 * 1024.0);
@@ -1047,9 +1101,10 @@ async fn get_storage_summary() -> Json<Value> {
                     .unwrap_or(0);
                 let id = format!("{}/{}", folder_name, fname);
                 let world_name = fname
-                    .trim_end_matches(".zip")
-                    .trim_end_matches(".tar.gz")
-                    .trim_end_matches(".tar.zst")
+                    .strip_suffix(".zip")
+                    .or_else(|| fname.strip_suffix(".tar.gz"))
+                    .or_else(|| fname.strip_suffix(".tar.zst"))
+                    .unwrap_or(&fname)
                     .split("__")
                     .next()
                     .unwrap_or(&fname)
@@ -1840,8 +1895,8 @@ async fn post_world_open_properties(
     #[cfg(target_os = "windows")]
     {
         use std::os::windows::process::CommandExt;
-        let _ = std::process::Command::new("cmd")
-            .args(["/C", "start", "", &path_str])
+        let _ = std::process::Command::new("explorer")
+            .arg(&path_str)
             .creation_flags(0x08000000)
             .spawn();
     }
@@ -1926,7 +1981,12 @@ async fn get_download_export(
     let Ok(bytes) = fs::read(&path) else {
         return (StatusCode::NOT_FOUND, Json(json!({ "error": "Fichier export introuvable." }))).into_response();
     };
-    let dl_name = q.file.unwrap_or(name);
+    let dl_name: String = q
+        .file
+        .unwrap_or(name)
+        .chars()
+        .filter(|c| !matches!(c, '"' | '\\' | '\r' | '\n' | '\0'))
+        .collect();
     let _ = fs::remove_file(&path);
     Response::builder()
         .status(StatusCode::OK)
