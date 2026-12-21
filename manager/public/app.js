@@ -10572,10 +10572,9 @@ function closeAboutModal() {
   if (modal) modal.style.display = 'none';
 }
 
-// Helper commun : précharge les images, ferme le loader, redimensionne la fenêtre invisible, puis révèle la fenêtre finale
+// Helper commun : précharge les images puis révèle directement la fenêtre à sa taille finale (sans loader)
 async function bootAndMorphStandaloneWindow(label, targetW, targetH, imageUrls = [], onBeforeReveal = null) {
   const htmlEl = document.documentElement;
-  const loader = document.getElementById('standaloneBootLoader');
 
   try {
     const loads = imageUrls.map((src) => new Promise((resolve) => {
@@ -10598,26 +10597,12 @@ async function bootAndMorphStandaloneWindow(label, targetW, targetH, imageUrls =
 
   if (typeof onBeforeReveal === 'function') onBeforeReveal();
 
-  // 1) Faire disparaître le loader compact en opacity + blur avant le resize
-  htmlEl.classList.add('is-boot-hiding-loader');
-  await new Promise((resolve) => setTimeout(resolve, 155));
-  htmlEl.classList.add('is-boot-gone');
-
-  // 2) Agrandir rapidement la fenêtre entre la disparition du loader et l'apparition de la page
-  fetch('/api/app/morph-window', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ label, width: targetW, height: targetH, durationMs: 190 })
-  }).catch(() => { });
-  await new Promise((resolve) => setTimeout(resolve, 195));
-
-  // 3) Révéler la page finale en opacity + blur
   htmlEl.classList.add('is-boot-ready');
   requestAnimationFrame(() => {
     requestAnimationFrame(() => {
       htmlEl.classList.add('is-boot-revealed');
       setTimeout(() => {
-        htmlEl.classList.remove('is-boot-loading', 'is-boot-hiding-loader');
+        htmlEl.classList.remove('is-boot-loading');
       }, 300);
     });
   });

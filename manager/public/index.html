@@ -59,35 +59,6 @@
       transform: scale(1) !important;
     }
     #standaloneBootLoader {
-      display: none;
-      position: fixed;
-      inset: 0;
-      z-index: 99999;
-      align-items: center;
-      justify-content: center;
-      flex-direction: column;
-      gap: 16px;
-      background: #0a0d16;
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      border-radius: 20px;
-      opacity: 1;
-      filter: blur(0px);
-      will-change: opacity, transform, filter;
-      transition: opacity 0.15s ease, filter 0.15s ease, transform 0.15s ease;
-    }
-    html.is-boot-loading #standaloneBootLoader {
-      display: flex !important;
-      opacity: 1 !important;
-      visibility: visible !important;
-    }
-    html.is-boot-hiding-loader #standaloneBootLoader,
-    html.is-boot-ready #standaloneBootLoader {
-      opacity: 0 !important;
-      filter: blur(10px) !important;
-      transform: scale(0.94);
-      pointer-events: none !important;
-    }
-    html.is-boot-gone #standaloneBootLoader {
       display: none !important;
     }
     .standalone-boot-logo {

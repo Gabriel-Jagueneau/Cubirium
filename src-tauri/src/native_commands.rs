@@ -352,7 +352,7 @@ pub fn show_about_window_internal(app: &AppHandle) -> Result<(), String> {
 
     let win = WebviewWindowBuilder::new(app, "about", url)
         .title("À propos de Cubirium")
-        .inner_size(220.0, 220.0)
+        .inner_size(520.0, 520.0)
         .resizable(false)
         .decorations(false)
         .transparent(true)
@@ -412,7 +412,7 @@ pub fn show_welcome_window_internal(app: &AppHandle) -> Result<(), String> {
 
     let builder = WebviewWindowBuilder::new(app, "welcome", url)
         .title("Bienvenue sur Cubirium")
-        .inner_size(220.0, 220.0)
+        .inner_size(820.0, 620.0)
         .resizable(false)
         .decorations(false)
         .transparent(true)
