@@ -14,7 +14,6 @@ let javaDownloadStep = '';
 // DOM Elements
 const worldsList = document.getElementById('worldsList');
 const worldsCountBadge = document.getElementById('worldsCountBadge');
-const btnRefreshWorlds = document.getElementById('btnRefreshWorlds');
 
 // Platform class for OS-specific layout adjustments (macOS traffic lights vs Windows native titlebar)
 (() => {
@@ -948,7 +947,7 @@ async function startInteractiveWorldRepair() {
           if (bData && bData.hasBackup) {
             btnRestoreRepair.style.display = 'inline-flex';
           }
-        } catch (_) {}
+        } catch (_) { }
       }
 
       // Marquer le monde comme corrompu dans le cache local
@@ -1065,6 +1064,50 @@ setInterval(() => {
 // ----------------------------------------------------
 const STORAGE_PINNED_WORLDS = 'mc_pinned_worlds_order';
 const STORAGE_COLLAPSED_WORLDS = 'mc_collapsed_worlds_set';
+let worldUiStateHydrated = false;
+let worldUiStateSyncTimer = null;
+
+function scheduleSyncWorldUiStateToDisk() {
+  if (worldUiStateSyncTimer) clearTimeout(worldUiStateSyncTimer);
+  worldUiStateSyncTimer = setTimeout(() => {
+    worldUiStateSyncTimer = null;
+    fetch('/api/worlds/ui-state', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        pinnedIds: getPinnedWorldIds(),
+        collapsedIds: getCollapsedWorldIds()
+      })
+    }).catch(() => { });
+  }, 120);
+}
+
+async function hydrateWorldUiStateFromDisk() {
+  if (worldUiStateHydrated) return;
+  worldUiStateHydrated = true;
+  try {
+    const res = await fetch('/api/worlds/ui-state');
+    if (!res.ok) return;
+    const data = await res.json();
+    if (data && data.exists) {
+      const diskPinned = Array.isArray(data.pinnedIds) ? data.pinnedIds : [];
+      const diskCollapsed = Array.isArray(data.collapsedIds) ? data.collapsedIds : [];
+      try {
+        localStorage.setItem(STORAGE_PINNED_WORLDS, JSON.stringify(diskPinned));
+        localStorage.setItem(STORAGE_COLLAPSED_WORLDS, JSON.stringify(diskCollapsed));
+      } catch (_) { }
+      if (Array.isArray(worldsListCache) && worldsListCache.length > 0) {
+        renderWorlds(worldsListCache);
+      }
+    } else if (getPinnedWorldIds().length > 0 || getCollapsedWorldIds().length > 0) {
+      // Migrer l'état localStorage existant vers games/.cubirium-ui-state.json
+      scheduleSyncWorldUiStateToDisk();
+    }
+  } catch (_) { }
+}
+if (!window.location.search.includes('view=')) {
+  hydrateWorldUiStateFromDisk();
+}
 
 function getPinnedWorldIds() {
   try {
@@ -1079,6 +1122,7 @@ function savePinnedWorldIds(ids) {
   try {
     localStorage.setItem(STORAGE_PINNED_WORLDS, JSON.stringify(ids));
   } catch (e) { }
+  scheduleSyncWorldUiStateToDisk();
 }
 
 function getCollapsedWorldIds() {
@@ -1094,6 +1138,7 @@ function saveCollapsedWorldIds(ids) {
   try {
     localStorage.setItem(STORAGE_COLLAPSED_WORLDS, JSON.stringify(ids));
   } catch (e) { }
+  scheduleSyncWorldUiStateToDisk();
 }
 
 function togglePinWorld(worldId) {
@@ -5921,7 +5966,11 @@ async function openEditProps(worldId) {
   const sep = fullPath.includes('\\') ? '\\' : '/';
   const propsPath = `${fullPath}${fullPath.endsWith(sep) ? '' : sep}server.properties`;
   const pathEl = document.getElementById('propWorldFullPath');
-  if (pathEl) pathEl.textContent = propsPath;
+  if (pathEl) {
+    if ('value' in pathEl) pathEl.value = propsPath;
+    else pathEl.textContent = propsPath;
+    pathEl.title = propsPath;
+  }
 
   const btnOpenProps = document.getElementById('btnOpenServerPropertiesFile');
   if (btnOpenProps) {
@@ -6026,7 +6075,7 @@ async function openMigrateVersionModal() {
       backupStatusEl.className = 'domain-availability-row is-ok';
       backupStatusEl.textContent = `Dernière sauvegarde interne disponible (${bData.backup.sizeFormatted || 'OK'})`;
     }
-  } catch (_) {}
+  } catch (_) { }
 
   if (modal) modal.style.display = 'flex';
 }
@@ -9705,7 +9754,11 @@ function openRenameWorld(worldId) {
   // Emplacement des fichiers du monde dans Gestion du Monde
   const managePathEl = document.getElementById('manageWorldFullPath');
   const fullManagePath = (targetWorld && targetWorld.path) ? targetWorld.path : worldId;
-  if (managePathEl) managePathEl.textContent = fullManagePath;
+  if (managePathEl) {
+    if ('value' in managePathEl) managePathEl.value = fullManagePath;
+    else managePathEl.textContent = fullManagePath;
+    managePathEl.title = fullManagePath;
+  }
   const btnManageOpenFinder = document.getElementById('btnManageOpenFinderFolder');
   const btnManageOpenLabel = document.getElementById('btnManageOpenFinderFolderLabel');
   const isWin = navigator.platform.includes('Win') || navigator.userAgent.includes('Windows');
@@ -9931,19 +9984,6 @@ if (btnLaunchAfterRepair) {
     if (target) {
       forceStartWorld(target);
     }
-  });
-}
-
-if (btnRefreshWorlds) {
-  btnRefreshWorlds.addEventListener('click', () => {
-    const svg = btnRefreshWorlds.querySelector('svg');
-    if (svg) {
-      svg.classList.remove('spinning');
-      void svg.offsetWidth;
-      svg.classList.add('spinning');
-      setTimeout(() => svg.classList.remove('spinning'), 600);
-    }
-    fetchWorlds();
   });
 }
 
@@ -10530,6 +10570,45 @@ function closeAboutModal() {
   if (modal) modal.style.display = 'none';
 }
 
+// Helper commun : précharge les images puis morph la fenêtre flottante compacte vers sa taille finale
+async function bootAndMorphStandaloneWindow(label, targetW, targetH, imageUrls = [], onBeforeReveal = null) {
+  try {
+    const loads = imageUrls.map((src) => new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        if (typeof img.decode === 'function') {
+          img.decode().then(resolve).catch(resolve);
+        } else {
+          resolve();
+        }
+      };
+      img.onerror = resolve;
+      img.src = src;
+    }));
+    await Promise.race([
+      Promise.all(loads),
+      new Promise((resolve) => setTimeout(resolve, 1600))
+    ]);
+  } catch (_) { }
+
+  if (typeof onBeforeReveal === 'function') onBeforeReveal();
+
+  fetch('/api/app/morph-window', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ label, width: targetW, height: targetH, durationMs: 260 })
+  }).catch(() => { });
+
+  requestAnimationFrame(() => {
+    document.documentElement.classList.add('is-boot-ready');
+    setTimeout(() => {
+      document.documentElement.classList.remove('is-boot-loading');
+      const loader = document.getElementById('standaloneBootLoader');
+      if (loader) loader.style.display = 'none';
+    }, 320);
+  });
+}
+
 if (new URLSearchParams(window.location.search).get('view') === 'about') {
   document.body.classList.add('about-standalone-window');
   const aboutModalEl = document.getElementById('aboutModal');
@@ -10537,6 +10616,10 @@ if (new URLSearchParams(window.location.search).get('view') === 'about') {
     document.body.appendChild(aboutModalEl);
     aboutModalEl.style.display = 'flex';
   }
+  bootAndMorphStandaloneWindow('about', 520, 520, [
+    '/assets/about-hero-bg.jpg',
+    '/assets/cubirium-wordmark.png'
+  ]);
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') closeAboutModal();
   });
@@ -10598,6 +10681,26 @@ async function openUninstallModal() {
     exportStatus.textContent = '';
   }
 
+  // Mettre à jour l'option de conservation de domaine (30 jours) selon l'état actuel
+  const keepDomainRow = document.getElementById('uninstallKeepDomainRow');
+  const keepDomainChk = document.getElementById('uninstallOptKeepDomain');
+  const keepDomainLbl = document.getElementById('uninstallCurrentDomainLabel');
+  try {
+    const domRes = await fetch('/api/domain/status');
+    const domData = domRes.ok ? await domRes.json() : null;
+    if (domData && domData.claimed && domData.fullDomain) {
+      if (keepDomainRow) keepDomainRow.style.display = 'flex';
+      if (keepDomainLbl) keepDomainLbl.textContent = domData.fullDomain;
+      if (keepDomainChk) keepDomainChk.checked = true;
+    } else {
+      if (keepDomainRow) keepDomainRow.style.display = 'none';
+      if (keepDomainChk) keepDomainChk.checked = false;
+    }
+  } catch (_) {
+    if (keepDomainRow) keepDomainRow.style.display = 'none';
+    if (keepDomainChk) keepDomainChk.checked = false;
+  }
+
   // Récupérer le chemin d'exportation configuré
   try {
     const res = await fetch('/api/worlds/export-destination');
@@ -10648,29 +10751,35 @@ async function goToUninstallStep2() {
   const optBackups = Boolean(document.getElementById('uninstallOptBackups')?.checked);
   const optSettings = Boolean(document.getElementById('uninstallOptSettings')?.checked);
   const optCaches = Boolean(document.getElementById('uninstallOptCaches')?.checked);
+  const keepDomainRow = document.getElementById('uninstallKeepDomainRow');
+  const keepDomainVisible = !keepDomainRow || keepDomainRow.style.display !== 'none';
+  const keepDomain = Boolean(keepDomainVisible && document.getElementById('uninstallOptKeepDomain')?.checked);
+  const domLbl = document.getElementById('uninstallCurrentDomainLabel')?.textContent || '.cubirium.fr';
 
   const destroyList = document.getElementById('uninstallRecapDestroyList');
   const keepList = document.getElementById('uninstallRecapKeepList');
 
   // Remplir la liste des éléments détruits
   if (destroyList) {
-    const items = ['<li>Application Cubirium & raccourcis Bureau</li>'];
-    if (optWorlds) items.push('<li>Tous les mondes, maps, dimensions et mods (dossier <code>games/</code>)</li>');
-    if (optBackups) items.push('<li>Toutes les sauvegardes et archives (.zip) locales</li>');
-    if (optSettings) items.push('<li>Fichier de configuration générale et réglages personnalisés</li>');
-    if (optCaches) items.push('<li>Caches système, session et LocalStorage WebKit / Edge</li>');
+    const items = ['<li>Application Cubirium et raccourcis</li>'];
+    if (optWorlds) items.push('<li>Tous les mondes, dimensions et mods (<code>games/</code>)</li>');
+    if (optBackups) items.push('<li>Toutes les sauvegardes (.zip) locales</li>');
+    if (optSettings) items.push('<li>Réglages généraux et préférences</li>');
+    if (keepDomainVisible && !keepDomain) items.push(`<li>Adresse publique <code>${escapeHtml(domLbl)}</code> (libérée immédiatement)</li>`);
+    if (optCaches) items.push('<li>Caches système, journaux et données de session</li>');
     destroyList.innerHTML = items.join('');
   }
 
   // Remplir la liste des éléments conservés
   if (keepList) {
     const items = [];
-    if (!optWorlds) items.push('<li>Vos mondes, inventaires et mods Minecraft (préservés sur le disque)</li>');
-    if (!optBackups) items.push('<li>Vos sauvegardes et archives (.zip) créées</li>');
-    if (!optSettings) items.push('<li>Vos préférences et réglages de configuration</li>');
-    if (!optCaches) items.push('<li>Les caches de navigation et données temporaires</li>');
+    if (!optWorlds) items.push('<li>Vos mondes, inventaires, mods, épingles et ordre</li>');
+    if (!optBackups) items.push('<li>Vos sauvegardes et archives (.zip)</li>');
+    if (!optSettings) items.push('<li>Vos réglages et préférences</li>');
+    if (keepDomainVisible && keepDomain) items.push(`<li>Adresse <code>${escapeHtml(domLbl)}</code> réservée 30 jours</li>`);
+    if (!optCaches) items.push('<li>Les caches et données temporaires</li>');
     if (items.length === 0) {
-      items.push('<li style="color: #fca5a5; font-style: italic;">Aucune donnée ne sera conservée (Désinstallation complète)</li>');
+      items.push('<li style="color: #fca5a5; font-style: italic;">Aucune donnée conservée (désinstallation complète)</li>');
     }
     keepList.innerHTML = items.join('');
   }
@@ -10829,6 +10938,9 @@ async function executeUninstall() {
   const deleteBackups = Boolean(document.getElementById('uninstallOptBackups')?.checked);
   const deleteSettings = Boolean(document.getElementById('uninstallOptSettings')?.checked);
   const deleteCaches = Boolean(document.getElementById('uninstallOptCaches')?.checked);
+  const keepDomainRow = document.getElementById('uninstallKeepDomainRow');
+  const keepDomainVisible = !keepDomainRow || keepDomainRow.style.display !== 'none';
+  const keepDomain = Boolean(keepDomainVisible && document.getElementById('uninstallOptKeepDomain')?.checked);
   const deleteAll = deleteWorlds && deleteBackups && deleteSettings && deleteCaches;
 
   const btn = document.getElementById('btnConfirmUninstall');
@@ -10851,7 +10963,8 @@ async function executeUninstall() {
     deleteSettings,
     deleteCaches,
     deleteAll,
-    deleteData: deleteAll
+    deleteData: deleteAll,
+    keepDomain
   };
 
   try {
@@ -10954,14 +11067,106 @@ window.onWelcomeWindowClosed = function (shouldStartWalkthrough) {
 };
 
 // Bootstrap fenêtre flottante indépendante ?view=welcome
+let currentWelcomePage = 1;
+
+function appleSwapText(el, nextText) {
+  if (!el) return;
+  const target = String(nextText ?? '');
+  if (el.textContent === target) return;
+  el.classList.remove('wt-roll-enter');
+  el.classList.add('wt-roll-exit');
+  setTimeout(() => {
+    el.textContent = target;
+    el.classList.remove('wt-roll-exit');
+    void el.offsetWidth;
+    el.classList.add('wt-roll-enter');
+  }, 150);
+}
+
+function syncWelcomePersistentChrome(pageNumber) {
+  const stepNumEl = document.getElementById('welcomeStepNumSlot');
+  const secBtn = document.getElementById('btnWelcomePersistentSecondary');
+  const secSlot = document.getElementById('welcomeSecondaryLabelSlot');
+  const priBtn = document.getElementById('btnWelcomePersistentPrimary');
+  const priSlot = document.getElementById('welcomePrimaryLabelSlot');
+  if (pageNumber >= 2 && pageNumber <= 5) {
+    appleSwapText(stepNumEl, String(pageNumber));
+  }
+  if (pageNumber === 5) {
+    if (secBtn) secBtn.style.display = 'inline-flex';
+    appleSwapText(secSlot, 'Ouvrir Cubirium');
+    if (priBtn) {
+      priBtn.disabled = false;
+      priBtn.classList.remove('btn-secondary');
+      priBtn.classList.add('btn-primary');
+    }
+    appleSwapText(priSlot, 'Visite guidée');
+  } else if (pageNumber === 4) {
+    if (secBtn) secBtn.style.display = 'none';
+    const hasAccount = Boolean(typeof getActiveLinkedMcAccount === 'function' && getActiveLinkedMcAccount());
+    if (priBtn) {
+      priBtn.disabled = false;
+      priBtn.classList.toggle('btn-primary', hasAccount);
+      priBtn.classList.toggle('btn-secondary', !hasAccount);
+    }
+    appleSwapText(priSlot, hasAccount ? 'Continuer' : 'Passer cette étape');
+  } else if (pageNumber === 3) {
+    if (secBtn) secBtn.style.display = 'none';
+    if (priBtn) {
+      priBtn.disabled = !welcomeDomainReady;
+      priBtn.classList.remove('btn-secondary');
+      priBtn.classList.add('btn-primary');
+    }
+    appleSwapText(priSlot, 'Suivant');
+  } else if (pageNumber === 2) {
+    if (secBtn) secBtn.style.display = 'none';
+    if (priBtn) {
+      priBtn.disabled = false;
+      priBtn.classList.remove('btn-secondary');
+      priBtn.classList.add('btn-primary');
+    }
+    appleSwapText(priSlot, 'Suivant');
+  }
+}
+
+function onWelcomePersistentPrev() {
+  if (currentWelcomePage > 1) {
+    goToWelcomePage(currentWelcomePage - 1);
+  }
+}
+window.onWelcomePersistentPrev = onWelcomePersistentPrev;
+
+function onWelcomePersistentPrimary() {
+  if (currentWelcomePage === 2) {
+    goToWelcomePage(3);
+  } else if (currentWelcomePage === 3) {
+    confirmWelcomeDomainAndGoToAccount();
+  } else if (currentWelcomePage === 4) {
+    goToWelcomePage(5);
+  } else if (currentWelcomePage === 5) {
+    closeWelcomeModal(true);
+  }
+}
+window.onWelcomePersistentPrimary = onWelcomePersistentPrimary;
+
 if (new URLSearchParams(window.location.search).get('view') === 'welcome') {
   document.body.classList.add('welcome-standalone-window');
   const welcomeModalEl = document.getElementById('welcomeModal');
   if (welcomeModalEl) {
     document.body.appendChild(welcomeModalEl);
     welcomeModalEl.style.display = 'flex';
-    setTimeout(() => goToWelcomePage(1), 20);
   }
+  bootAndMorphStandaloneWindow(
+    'welcome',
+    820,
+    620,
+    [
+      '/assets/welcome-hero-bg.jpg',
+      '/assets/welcome-ready-bg.jpg',
+      '/assets/cubirium-wordmark.png'
+    ],
+    () => goToWelcomePage(1)
+  );
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') closeWelcomeModal(false);
   });
@@ -10981,6 +11186,7 @@ let welcomeDomainReady = false;
 let welcomeAlreadyClaimedSubdomain = null;
 
 function goToWelcomePage(pageNumber) {
+  currentWelcomePage = pageNumber;
   const stage = document.getElementById('welcomeStageCard');
   if (stage) {
     stage.classList.toggle('is-inner-step', pageNumber > 1 && pageNumber < 5);
@@ -11002,6 +11208,8 @@ function goToWelcomePage(pageNumber) {
     else if (step === pageNumber) el.classList.add('is-active');
     else el.classList.add('is-after');
   });
+
+  syncWelcomePersistentChrome(pageNumber);
 
   if (pageNumber === 2) {
     runSystemBenchmark();
@@ -11032,8 +11240,10 @@ function startWalkthroughFromSettings() {
 window.startWalkthroughFromSettings = startWalkthroughFromSettings;
 
 function setWelcomeConfirmButtonsDisabled(disabled) {
-  const nextBtn = document.getElementById('btnWelcomeNextToAccount');
-  if (nextBtn) nextBtn.disabled = disabled;
+  if (currentWelcomePage === 3) {
+    const priBtn = document.getElementById('btnWelcomePersistentPrimary');
+    if (priBtn) priBtn.disabled = disabled;
+  }
 }
 
 async function initWelcomeDomainStep() {
@@ -11058,6 +11268,19 @@ async function initWelcomeDomainStep() {
       welcomeAlreadyClaimedSubdomain = statusData.subdomain.toLowerCase();
       welcomeDomainReady = true;
       setDomainStatusEl(statusEl, 'ok', `${statusData.fullDomain} est déjà réservée pour votre PC`);
+      setWelcomeConfirmButtonsDisabled(false);
+      return;
+    }
+    if (statusData && statusData.savedDomain && statusData.savedDomain.subdomain) {
+      const sd = statusData.savedDomain;
+      input.value = sd.subdomain;
+      welcomeDomainReady = true;
+      if (sd.kept) {
+        const expText = sd.expiresAt ? new Date(sd.expiresAt).toLocaleDateString('fr-FR') : '';
+        setDomainStatusEl(statusEl, 'ok', `Votre adresse conservée ${sd.fullDomain} est prête à être reprise${expText ? ` (jusqu'au ${expText})` : ''}`);
+      } else {
+        setDomainStatusEl(statusEl, 'ok', `Votre ancienne adresse ${sd.fullDomain} est libre : vous pouvez la reprendre`);
+      }
       setWelcomeConfirmButtonsDisabled(false);
       return;
     }
@@ -12656,8 +12879,32 @@ window.renderMarkdownToHtml = renderMarkdownToHtml;
 function showUpdateOfferModal(updateData) {
   const modal = document.getElementById('updateOfferModal');
   if (!modal) return;
+  pendingUpdateData = updateData;
 
+  const badge = document.getElementById('updateOfferVersionBadge');
+  const desc = document.getElementById('updateOfferDescription');
+  const notesEl = document.getElementById('updateOfferNotesContent');
+  const normalView = document.getElementById('updateOfferNormalView');
+  const progressView = document.getElementById('updateOfferProgressView');
+  const footer = document.getElementById('updateOfferFooter');
+  const closeBtn = document.getElementById('btnCloseUpdateOfferModal');
+  const acceptBtn = document.getElementById('btnAcceptUpdate');
+
+  if (badge) badge.textContent = `Version v${updateData.latestVersion}`;
+  if (desc) desc.textContent = `La version v${updateData.latestVersion} est prête à être téléchargée et installée.`;
+  if (notesEl) {
+    const rawNotes = updateData.releaseNotes || updateData.releaseName || 'Améliorations et correctifs.';
+    notesEl.innerHTML = typeof renderMarkdownToHtml === 'function' ? renderMarkdownToHtml(rawNotes) : escapeHtml(rawNotes);
+  }
+  if (normalView) normalView.style.display = 'flex';
+  if (progressView) progressView.style.display = 'none';
+  if (footer) footer.style.display = 'flex';
   if (closeBtn) closeBtn.style.display = 'block';
+  if (acceptBtn) {
+    acceptBtn.disabled = false;
+    acceptBtn.textContent = 'Mettre à jour';
+    acceptBtn.onclick = startInAppUpdate;
+  }
 
   modal.style.display = 'flex';
 }
@@ -12677,45 +12924,38 @@ async function startInAppUpdate() {
   const closeBtn = document.getElementById('btnCloseUpdateOfferModal');
   const title = document.getElementById('updateProgressTitle');
   const sub = document.getElementById('updateProgressSubtitle');
+  const dlFill = document.getElementById('updateDlFill');
+  const dlPct = document.getElementById('updateDlPct');
+  const dlTrack = document.getElementById('updateDlTrack');
 
   if (normalView) normalView.style.display = 'none';
   if (progressView) progressView.style.display = 'block';
   if (footer) footer.style.display = 'none';
+  if (closeBtn) closeBtn.style.display = 'none';
   const spinner = progressView ? progressView.querySelector('.update-spinner') : null;
   if (spinner) spinner.style.display = 'block';
   const existingErrorIcon = progressView ? progressView.querySelector('.update-error-icon') : null;
   if (existingErrorIcon) existingErrorIcon.style.display = 'none';
+  if (dlTrack) dlTrack.style.display = 'block';
+  if (dlFill) dlFill.style.width = '2%';
+  if (dlPct) { dlPct.style.display = 'block'; dlPct.textContent = '2%'; }
 
-  if (title) title.textContent = "Téléchargement de la mise à jour...";
-  if (sub) sub.textContent = `Téléchargement et application des composants v${pendingUpdateData.latestVersion}...`;
+  if (title) title.textContent = 'Téléchargement de la mise à jour...';
+  if (sub) sub.textContent = `Téléchargement de Cubirium v${pendingUpdateData.latestVersion}...`;
 
-  try {
-    const res = await fetch('/api/app/apply-update', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        targetVersion: pendingUpdateData.latestVersion,
-        releaseName: pendingUpdateData.releaseName,
-        releaseNotes: pendingUpdateData.releaseNotes
-      })
-    });
-
-    const data = await res.json();
-    if (!res.ok || !data.success) {
-      const err = new Error(data.error || "Erreur lors de l'application de la mise à jour.");
-      if (data.details) err.details = data.details;
-      throw err;
+  let pollTimer = null;
+  const stopPolling = () => {
+    if (pollTimer) {
+      clearInterval(pollTimer);
+      pollTimer = null;
     }
+  };
 
-    if (title) title.textContent = "Mise à jour installée avec succès !";
-    if (sub) sub.textContent = "Rechargement automatique de l'application...";
-
-    setTimeout(() => {
-      window.location.reload();
-    }, 2200);
-  } catch (err) {
+  const showErr = (message) => {
+    stopPolling();
     if (spinner) spinner.style.display = 'none';
-
+    if (dlTrack) dlTrack.style.display = 'none';
+    if (dlPct) dlPct.style.display = 'none';
     let errorIcon = progressView ? progressView.querySelector('.update-error-icon') : null;
     if (!errorIcon && progressView) {
       errorIcon = document.createElement('div');
@@ -12724,31 +12964,64 @@ async function startInAppUpdate() {
       progressView.insertBefore(errorIcon, title);
     }
     if (errorIcon) errorIcon.style.display = 'flex';
-
-    if (title) title.textContent = "Échec de la mise à jour";
-    if (sub) {
-      const errorMsg = err.message || "Une erreur est survenue lors de la mise à jour.";
-      const errorDetails = err.details || "";
-      sub.innerHTML = `
-        <div style="color: var(--text-muted); margin-bottom: 8px;">${escapeHtml(errorMsg)}</div>
-        ${errorDetails ? `<div class="update-error-box"><code>${escapeHtml(errorDetails)}</code></div>` : ''}
-      `;
-    }
-
+    if (title) title.textContent = 'Échec de la mise à jour';
+    if (sub) sub.textContent = message || 'Une erreur est survenue lors du téléchargement.';
     if (footer) footer.style.display = 'flex';
     if (closeBtn) closeBtn.style.display = 'block';
     const acceptBtn = document.getElementById('btnAcceptUpdate');
     if (acceptBtn) {
-      acceptBtn.textContent = "Réessayer";
-      acceptBtn.onclick = () => {
-        if (errorIcon) errorIcon.style.display = 'none';
-        if (spinner) spinner.style.display = 'block';
-        if (normalView) normalView.style.display = 'block';
-        if (progressView) progressView.style.display = 'none';
-        acceptBtn.textContent = "Mettre à jour";
-        acceptBtn.onclick = startInAppUpdate;
-      };
+      acceptBtn.textContent = 'Réessayer';
+      acceptBtn.onclick = () => showUpdateOfferModal(pendingUpdateData);
     }
+  };
+
+  try {
+    const res = await fetch('/api/app/apply-update', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        targetVersion: pendingUpdateData.latestVersion,
+        releaseName: pendingUpdateData.releaseName,
+        releaseNotes: pendingUpdateData.releaseNotes,
+        downloadUrl: pendingUpdateData.downloadUrl || ''
+      })
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      throw new Error(data.error || 'Impossible de lancer le téléchargement.');
+    }
+
+    pollTimer = setInterval(async () => {
+      try {
+        const sRes = await fetch('/api/app/apply-update/status');
+        if (!sRes.ok) return;
+        const p = await sRes.json();
+        const pct = Math.max(0, Math.min(100, Number(p.percent) || 0));
+        if (dlFill) dlFill.style.width = `${pct}%`;
+        if (dlPct) dlPct.textContent = `${pct}%`;
+        if (sub && p.message) sub.textContent = p.message;
+        if (p.error) {
+          showErr(p.error);
+          return;
+        }
+        if (p.done) {
+          stopPolling();
+          if (spinner) spinner.style.display = 'none';
+          if (title) title.textContent = 'Installeur prêt';
+          if (closeBtn) closeBtn.style.display = 'block';
+          if (footer) {
+            footer.style.display = 'flex';
+            const acceptBtn = document.getElementById('btnAcceptUpdate');
+            if (acceptBtn) {
+              acceptBtn.textContent = 'Fermer';
+              acceptBtn.onclick = closeUpdateOfferModal;
+            }
+          }
+        }
+      } catch (_) { }
+    }, 300);
+  } catch (err) {
+    showErr(err.message);
   }
 }
 
@@ -12828,8 +13101,8 @@ function renderWelcomeAccountStep() {
   const nameEl = document.getElementById('welcomeMcConnectedName');
   const subEl = document.getElementById('welcomeMcConnectedSub');
   const detectedList = document.getElementById('welcomeMcDetectedList');
-  const skipBtn = document.getElementById('btnWelcomeSkipOrNextAccount');
-  const skipLabel = document.getElementById('welcomeSkipOrNextLabel');
+  const skipBtn = document.getElementById('btnWelcomePersistentPrimary');
+  const skipLabel = document.getElementById('welcomePrimaryLabelSlot');
   const errEl = document.getElementById('welcomeMcError');
   if (!connectedBox || !portalBox) return;
 
@@ -12842,22 +13115,25 @@ function renderWelcomeAccountStep() {
     if (avatarEl) avatarEl.src = getMcAvatarUrl(active.uuid, 64);
     if (nameEl) nameEl.textContent = active.username;
     if (subEl) {
-      subEl.textContent = 'Synchronisé avec le Launcher Minecraft officiel';
+      subEl.textContent = 'Connecté au Launcher Minecraft';
     }
-    // Bouton passer/continuer mis en avant (btn-primary) quand déjà connecté
-    if (skipBtn) {
-      skipBtn.classList.remove('btn-secondary');
-      skipBtn.classList.add('btn-primary');
+    if (currentWelcomePage === 4) {
+      if (skipBtn) {
+        skipBtn.classList.remove('btn-secondary');
+        skipBtn.classList.add('btn-primary');
+      }
+      appleSwapText(skipLabel, 'Continuer');
     }
-    if (skipLabel) skipLabel.textContent = 'Continuer';
   } else {
     connectedBox.style.display = 'none';
     portalBox.style.display = 'flex';
-    if (skipBtn) {
-      skipBtn.classList.remove('btn-primary');
-      skipBtn.classList.add('btn-secondary');
+    if (currentWelcomePage === 4) {
+      if (skipBtn) {
+        skipBtn.classList.remove('btn-primary');
+        skipBtn.classList.add('btn-secondary');
+      }
+      appleSwapText(skipLabel, 'Passer cette étape');
     }
-    if (skipLabel) skipLabel.textContent = 'Passer cette étape';
 
     if (detectedList) {
       const detected = mcAccountsState.detectedAccounts || [];
@@ -13074,7 +13350,7 @@ async function onToggleOverlayEnabled(enabled) {
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Erreur enregistrement overlay.');
     mcAccountsState.overlayEnabled = !!data.overlayEnabled;
-    showToast(enabled ? 'Overlay Joueurs en jeu activé.' : 'Overlay Joueurs en jeu désactivé.', 'info');
+    showToast(enabled ? 'Overlay en jeu activé.' : 'Overlay en jeu désactivé.', 'info');
   } catch (err) {
     showToast(err.message, 'error');
   }

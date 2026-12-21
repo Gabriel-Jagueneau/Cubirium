@@ -25,6 +25,19 @@ pub struct UninstallOptions {
     pub delete_settings: bool,
     #[serde(default)]
     pub delete_caches: bool,
+    #[serde(default)]
+    pub keep_domain: bool,
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateProgress {
+    pub active: bool,
+    pub percent: u8,
+    pub stage: String,
+    pub message: String,
+    pub done: bool,
+    pub error: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -337,16 +350,16 @@ pub fn show_about_window_internal(app: &AppHandle) -> Result<(), String> {
             .map_err(|e: url::ParseError| e.to_string())?,
     );
 
-    let builder = WebviewWindowBuilder::new(app, "about", url)
+    let win = WebviewWindowBuilder::new(app, "about", url)
         .title("À propos de Cubirium")
-        .inner_size(520.0, 520.0)
+        .inner_size(220.0, 220.0)
         .resizable(false)
         .decorations(false)
         .transparent(true)
         .shadow(cfg!(target_os = "macos"))
-        .center();
-
-    let win = builder.build().map_err(|e| e.to_string())?;
+        .center()
+        .build()
+        .map_err(|e| e.to_string())?;
     let _ = win.show();
     let _ = win.set_focus();
     set_main_floating_backdrop(app, true);
@@ -399,7 +412,7 @@ pub fn show_welcome_window_internal(app: &AppHandle) -> Result<(), String> {
 
     let builder = WebviewWindowBuilder::new(app, "welcome", url)
         .title("Bienvenue sur Cubirium")
-        .inner_size(820.0, 620.0)
+        .inner_size(220.0, 220.0)
         .resizable(false)
         .decorations(false)
         .transparent(true)
@@ -678,7 +691,72 @@ pub async fn terminate_app(app: AppHandle, state: State<'_, AppState>) -> Result
     Ok(())
 }
 
+pub fn morph_window_centered(
+    app: &AppHandle,
+    label: &str,
+    target_w: f64,
+    target_h: f64,
+    duration_ms: u64,
+) {
+    let Some(win) = app.get_webview_window(label) else {
+        return;
+    };
+    let scale = win.scale_factor().unwrap_or(1.0);
+    let cur_size = win
+        .outer_size()
+        .map(|s| s.to_logical::<f64>(scale))
+        .unwrap_or(tauri::LogicalSize::new(220.0, 220.0));
+    let cur_pos = win
+        .outer_position()
+        .map(|p| p.to_logical::<f64>(scale))
+        .unwrap_or(tauri::LogicalPosition::new(400.0, 300.0));
+
+    let center_x = cur_pos.x + cur_size.width / 2.0;
+    let center_y = cur_pos.y + cur_size.height / 2.0;
+    let start_w = cur_size.width;
+    let start_h = cur_size.height;
+
+    if (start_w - target_w).abs() < 4.0 && (start_h - target_h).abs() < 4.0 {
+        return;
+    }
+
+    let handle = app.clone();
+    let lbl = label.to_string();
+    let dur = duration_ms.clamp(120, 480);
+    tauri::async_runtime::spawn(async move {
+        let steps = ((dur as f64) / 16.0).round().max(8.0) as u32;
+        let step_ms = (dur as f64) / (steps as f64);
+        for i in 1..=steps {
+            let t = (i as f64) / (steps as f64);
+            // Ease-out cubic
+            let eased = 1.0 - (1.0 - t).powi(3);
+            let w = start_w + (target_w - start_w) * eased;
+            let h = start_h + (target_h - start_h) * eased;
+            let x = center_x - w / 2.0;
+            let y = center_y - h / 2.0;
+            let hw = handle.clone();
+            let l = lbl.clone();
+            let _ = handle.run_on_main_thread(move || {
+                if let Some(win) = hw.get_webview_window(&l) {
+                    let _ = win.set_size(tauri::Size::Logical(tauri::LogicalSize::new(w, h)));
+                    let _ = win.set_position(tauri::Position::Logical(tauri::LogicalPosition::new(x, y)));
+                }
+            });
+            if i < steps {
+                tokio::time::sleep(std::time::Duration::from_millis(step_ms.max(8.0) as u64)).await;
+            }
+        }
+    });
+}
+
 pub fn clean_uninstall_data_dirs(support: &Path, legacy: &Path, opts: &UninstallOptions) {
+    // Sauvegarder temporairement .saved-domain.json pour le préserver après suppression du dossier si demandé
+    let saved_domain_bytes = if opts.keep_domain || !opts.delete_settings {
+        fs::read(support.join(".saved-domain.json")).ok()
+    } else {
+        None
+    };
+
     // Toujours supprimer les marqueurs d'accueil pour réafficher le panneau de bienvenue à la réinstallation
     let _ = fs::remove_file(support.join(".welcome-completed"));
     let _ = fs::remove_file(support.join(".welcome-v2-completed"));
@@ -716,6 +794,11 @@ pub fn clean_uninstall_data_dirs(support: &Path, legacy: &Path, opts: &Uninstall
             let _ = fs::remove_dir_all(legacy.join("logs"));
         }
     }
+
+    if let Some(bytes) = saved_domain_bytes {
+        let _ = fs::create_dir_all(support);
+        let _ = fs::write(support.join(".saved-domain.json"), bytes);
+    }
 }
 
 pub fn show_uninstall_window_internal(app: &AppHandle) -> Result<(), String> {
@@ -741,7 +824,7 @@ pub fn show_uninstall_window_internal(app: &AppHandle) -> Result<(), String> {
 
     let win = WebviewWindowBuilder::new(app, "uninstall", url)
         .title("Désinstallation de Cubirium")
-        .inner_size(480.0, 440.0)
+        .inner_size(580.0, 520.0)
         .resizable(false)
         .decorations(false)
         .transparent(true)
@@ -832,6 +915,8 @@ pub async fn start_uninstall_pipeline(state: AppState, opts: UninstallOptions) -
         .await;
 
         let _ = state.minecraft.stop_world(true, None).await;
+        let keep_days = if opts.keep_domain { 30 } else { 0 };
+        let _ = state.tunnel.release_subdomain(keep_days).await;
         let _ = state.tunnel.stop().await;
         let _ = tokio::task::spawn_blocking(minecraft_client::cleanup_temporary_launcher_profiles).await;
         tokio::time::sleep(std::time::Duration::from_millis(250)).await;
@@ -1214,6 +1299,7 @@ mod tests {
             delete_caches: false,
             delete_all: false,
             delete_data: false,
+            keep_domain: false,
         };
         clean_uninstall_data_dirs(&support, &legacy, &opts);
 

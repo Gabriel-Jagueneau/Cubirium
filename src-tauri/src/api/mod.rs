@@ -137,12 +137,14 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/app/open-about", post(post_open_about))
         .route("/api/app/close-about", post(post_close_about))
         .route("/api/app/drag-window", post(post_drag_window))
+        .route("/api/app/morph-window", post(post_morph_window))
         .route("/api/app/minimize-window", post(post_minimize_window))
         .route("/api/app/toggle-maximize", post(post_toggle_maximize))
         .route("/api/app/close-window", post(post_close_window))
         .route("/api/app/check-update", get(get_check_update))
         .route("/api/app/update-summary", get(get_update_summary))
         .route("/api/app/apply-update", post(post_apply_update))
+        .route("/api/app/apply-update/status", get(get_apply_update_status))
         .route("/api/app/open-external", post(post_open_external))
         .route("/api/app/uninstall", post(post_uninstall))
         .route("/api/app/uninstall/status", get(get_uninstall_status))
@@ -170,6 +172,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/overlay/toggle", post(post_overlay_toggle))
         // Worlds
         .route("/api/worlds", get(get_worlds))
+        .route("/api/worlds/ui-state", get(get_worlds_ui_state).post(post_worlds_ui_state))
         .route("/api/worlds/create", post(post_world_create))
         .route("/api/worlds/start", post(post_world_start))
         .route("/api/worlds/stop", post(post_world_stop))
@@ -315,6 +318,22 @@ async fn post_open_about(State(state): State<AppState>) -> Json<Value> {
 async fn post_close_about(State(state): State<AppState>) -> Json<Value> {
     if let Some(ref handle) = state.app_handle {
         crate::native_commands::hide_about_window_internal(handle);
+    }
+    Json(json!({ "success": true }))
+}
+
+async fn post_morph_window(
+    State(state): State<AppState>,
+    Json(body): Json<Value>,
+) -> Json<Value> {
+    let label = body["label"].as_str().unwrap_or("");
+    let width = body["width"].as_f64().unwrap_or(0.0);
+    let height = body["height"].as_f64().unwrap_or(0.0);
+    let duration_ms = body["durationMs"].as_u64().unwrap_or(280);
+    if matches!(label, "welcome" | "about" | "uninstall") && width >= 180.0 && height >= 180.0 {
+        if let Some(ref handle) = state.app_handle {
+            crate::native_commands::morph_window_centered(handle, label, width, height, duration_ms);
+        }
     }
     Json(json!({ "success": true }))
 }
@@ -487,21 +506,294 @@ async fn get_update_summary() -> Json<Value> {
     Json(json!({ "hasSummary": false }))
 }
 
-async fn post_apply_update(Json(body): Json<Value>) -> impl IntoResponse {
+async fn get_apply_update_status(State(state): State<AppState>) -> Json<Value> {
+    let prog = state.update_progress.read().await.clone();
+    Json(json!(prog))
+}
+
+async fn set_update_progress(
+    state: &AppState,
+    active: bool,
+    percent: u8,
+    stage: &str,
+    message: &str,
+    done: bool,
+    error: Option<String>,
+) {
+    let snap = {
+        let mut p = state.update_progress.write().await;
+        p.active = active;
+        p.percent = percent;
+        p.stage = stage.to_string();
+        p.message = message.to_string();
+        p.done = done;
+        p.error = error;
+        p.clone()
+    };
+    let _ = state.sse_tx.send(json!({
+        "type": "update_progress",
+        "progress": snap,
+    }));
+}
+
+async fn post_apply_update(
+    State(state): State<AppState>,
+    Json(body): Json<Value>,
+) -> impl IntoResponse {
     let Some(target) = body["targetVersion"].as_str().filter(|s| !s.trim().is_empty()) else {
         return (StatusCode::BAD_REQUEST, Json(json!({ "error": "targetVersion requise" })));
     };
-    let clean = target.trim_start_matches('v');
-    let release_url = format!("https://github.com/Gabriel-Jagueneau/Cubirium/releases/tag/v{}", clean);
-    let _ = open_url_os(&release_url);
+    let clean = target.trim_start_matches('v').to_string();
+    let release_name = body["releaseName"]
+        .as_str()
+        .unwrap_or(&format!("Cubirium v{}", clean))
+        .to_string();
+    let release_notes = body["releaseNotes"].as_str().unwrap_or("").to_string();
+    let explicit_url = body["downloadUrl"].as_str().unwrap_or("").trim().to_string();
+
+    let asset_name = if cfg!(target_os = "windows") {
+        "win-Cubirium.exe"
+    } else {
+        "mac-Cubirium.pkg"
+    };
+
+    let download_url = if explicit_url.starts_with("https://github.com/Gabriel-Jagueneau/Cubirium/releases/") {
+        explicit_url
+    } else {
+        format!(
+            "https://github.com/Gabriel-Jagueneau/Cubirium/releases/download/v{}/{}",
+            clean, asset_name
+        )
+    };
+
+    {
+        let cur = state.update_progress.read().await;
+        if cur.active {
+            return (StatusCode::OK, Json(json!({ "success": true, "started": true, "version": clean })));
+        }
+    }
+
+    set_update_progress(
+        &state,
+        true,
+        2,
+        "download",
+        &format!("Téléchargement de Cubirium v{}...", clean),
+        false,
+        None,
+    )
+    .await;
+
+    let st = state.clone();
+    let target_ver = clean.clone();
+    let dl_url = download_url.clone();
+    let fname = asset_name.to_string();
+
+    tokio::spawn(async move {
+        use tokio::io::AsyncWriteExt;
+
+        let client = reqwest::Client::builder()
+            .user_agent(concat!("Cubirium-Updater/", env!("CARGO_PKG_VERSION")))
+            .timeout(Duration::from_secs(300))
+            .build()
+            .unwrap_or_default();
+
+        let resp = match client.get(&dl_url).send().await {
+            Ok(r) if r.status().is_success() => r,
+            Ok(r) => {
+                let msg = format!("Téléchargement impossible (HTTP {}).", r.status().as_u16());
+                set_update_progress(&st, false, 0, "error", &msg, false, Some(msg.clone())).await;
+                return;
+            }
+            Err(e) => {
+                let msg = format!("Erreur réseau : {}", e);
+                set_update_progress(&st, false, 0, "error", &msg, false, Some(msg.clone())).await;
+                return;
+            }
+        };
+
+        let total = resp.content_length().unwrap_or(0);
+        let dest_path = std::env::temp_dir().join(format!("cubirium-update-{}-{}", target_ver, fname));
+        let mut file = match tokio::fs::File::create(&dest_path).await {
+            Ok(f) => f,
+            Err(e) => {
+                let msg = format!("Impossible de créer le fichier temporaire : {}", e);
+                set_update_progress(&st, false, 0, "error", &msg, false, Some(msg.clone())).await;
+                return;
+            }
+        };
+
+        let mut downloaded: u64 = 0;
+        let mut last_pct: u8 = 2;
+        let mut stream = resp.bytes_stream();
+        while let Some(chunk_res) = futures_util::StreamExt::next(&mut stream).await {
+            match chunk_res {
+                Ok(chunk) => {
+                    if let Err(e) = file.write_all(&chunk).await {
+                        let msg = format!("Erreur d'écriture : {}", e);
+                        set_update_progress(&st, false, last_pct, "error", &msg, false, Some(msg.clone())).await;
+                        return;
+                    }
+                    downloaded += chunk.len() as u64;
+                    let pct = if total > 0 {
+                        ((downloaded as f64 / total as f64) * 90.0).round().clamp(3.0, 92.0) as u8
+                    } else {
+                        (last_pct + 2).min(90)
+                    };
+                    if pct != last_pct {
+                        last_pct = pct;
+                        let mb = (downloaded as f64) / (1024.0 * 1024.0);
+                        let label = if total > 0 {
+                            let tot_mb = (total as f64) / (1024.0 * 1024.0);
+                            format!("Téléchargement en cours ({:.1} / {:.1} Mo)...", mb, tot_mb)
+                        } else {
+                            format!("Téléchargement en cours ({:.1} Mo)...", mb)
+                        };
+                        set_update_progress(&st, true, pct, "download", &label, false, None).await;
+                    }
+                }
+                Err(e) => {
+                    let msg = format!("Téléchargement interrompu : {}", e);
+                    set_update_progress(&st, false, last_pct, "error", &msg, false, Some(msg.clone())).await;
+                    return;
+                }
+            }
+        }
+        let _ = file.flush().await;
+        drop(file);
+
+        if downloaded < 1_000_000 {
+            let _ = tokio::fs::remove_file(&dest_path).await;
+            let msg = "L'installeur téléchargé semble incomplet.".to_string();
+            set_update_progress(&st, false, 0, "error", &msg, false, Some(msg.clone())).await;
+            return;
+        }
+
+        // Sauvegarder les notes pour les afficher une fois la nouvelle version ouverte
+        let summary_path = app_support_dir().join(".update-summary.json");
+        let summary_json = json!({
+            "version": target_ver,
+            "releaseName": release_name,
+            "releaseNotes": release_notes,
+        });
+        let _ = fs::create_dir_all(app_support_dir());
+        let _ = fs::write(&summary_path, summary_json.to_string());
+
+        set_update_progress(
+            &st,
+            true,
+            96,
+            "installing",
+            "Lancement de l'installeur...",
+            false,
+            None,
+        )
+        .await;
+
+        let launch_res = launch_downloaded_installer(&dest_path);
+        match launch_res {
+            Ok(should_exit_app) => {
+                set_update_progress(
+                    &st,
+                    false,
+                    100,
+                    "done",
+                    if should_exit_app {
+                        "Installeur lancé. Fermeture de Cubirium pour terminer la mise à jour..."
+                    } else {
+                        "Installeur ouvert. Suivez les étapes pour terminer la mise à jour."
+                    },
+                    true,
+                    None,
+                )
+                .await;
+
+                if should_exit_app {
+                    tokio::time::sleep(Duration::from_millis(900)).await;
+                    let _ = st.minecraft.stop_world(false, None).await;
+                    let _ = st.tunnel.stop().await;
+                    if let Some(ref handle) = st.app_handle {
+                        handle.exit(0);
+                    }
+                }
+            }
+            Err(e) => {
+                let msg = format!("Impossible de lancer l'installeur : {}", e);
+                set_update_progress(&st, false, 95, "error", &msg, false, Some(msg.clone())).await;
+            }
+        }
+    });
+
     (
         StatusCode::OK,
         Json(json!({
             "success": true,
+            "started": true,
             "version": clean,
-            "message": "Page de téléchargement de la mise à jour ouverte.",
+            "assetName": asset_name,
         })),
     )
+}
+
+fn launch_downloaded_installer(installer_path: &std::path::Path) -> Result<bool, String> {
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg(installer_path)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+        return Ok(false);
+    }
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        let pid = std::process::id();
+        let path_esc = installer_path.to_string_lossy().replace('\'', "''");
+        let ps = format!(
+            r#"
+$ErrorActionPreference = 'SilentlyContinue'
+try {{ Wait-Process -Id {pid} -Timeout 12 -ErrorAction SilentlyContinue }} catch {{}}
+Start-Sleep -Milliseconds 400
+$inst = '{inst}'
+if (Test-Path $inst) {{
+  $p = Start-Process -FilePath $inst -ArgumentList '/S' -Wait -PassThru
+  if (-not $p -or $p.ExitCode -ne 0) {{
+    Start-Process -FilePath $inst
+    exit 0
+  }}
+  $exe = Join-Path $env:LOCALAPPDATA 'Cubirium\Cubirium.exe'
+  if (Test-Path $exe) {{
+    Start-Process -FilePath $exe
+  }}
+}}
+"#,
+            pid = pid,
+            inst = path_esc
+        );
+        std::process::Command::new("powershell.exe")
+            .args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-WindowStyle",
+                "Hidden",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-Command",
+                &ps,
+            ])
+            .creation_flags(0x08000000)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .map_err(|e| e.to_string())?;
+        return Ok(true);
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        let _ = installer_path;
+        Err("Mise à jour automatique non prise en charge sur ce système.".to_string())
+    }
 }
 
 fn open_url_os(url: &str) -> Result<(), String> {
@@ -565,6 +857,7 @@ async fn post_uninstall(
         delete_backups: body["deleteBackups"].as_bool().unwrap_or(false),
         delete_settings: body["deleteSettings"].as_bool().unwrap_or(false),
         delete_caches: body["deleteCaches"].as_bool().unwrap_or(false),
+        keep_domain: body["keepDomain"].as_bool().unwrap_or(false),
     };
     let _ = crate::native_commands::start_uninstall_pipeline(state, opts).await;
     Json(json!({ "success": true, "started": true }))
@@ -1227,6 +1520,50 @@ async fn post_overlay_toggle(State(state): State<AppState>) -> Json<Value> {
 }
 
 // ==================== WORLDS ====================
+
+fn worlds_ui_state_path() -> std::path::PathBuf {
+    app_support_dir().join("games").join(".cubirium-ui-state.json")
+}
+
+async fn get_worlds_ui_state() -> Json<Value> {
+    let p = worlds_ui_state_path();
+    if let Ok(raw) = fs::read_to_string(&p) {
+        if let Ok(val) = serde_json::from_str::<Value>(&raw) {
+            return Json(json!({
+                "exists": true,
+                "pinnedIds": val["pinnedIds"].as_array().cloned().unwrap_or_default(),
+                "collapsedIds": val["collapsedIds"].as_array().cloned().unwrap_or_default(),
+                "lastInteracted": val["lastInteracted"].as_object().cloned().unwrap_or_default(),
+            }));
+        }
+    }
+    Json(json!({
+        "exists": false,
+        "pinnedIds": [],
+        "collapsedIds": [],
+        "lastInteracted": {},
+    }))
+}
+
+async fn post_worlds_ui_state(Json(body): Json<Value>) -> Json<Value> {
+    let p = worlds_ui_state_path();
+    if let Some(parent) = p.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    let payload = json!({
+        "pinnedIds": body["pinnedIds"].as_array().cloned().unwrap_or_default(),
+        "collapsedIds": body["collapsedIds"].as_array().cloned().unwrap_or_default(),
+        "lastInteracted": body["lastInteracted"].as_object().cloned().unwrap_or_default(),
+        "updatedAt": chrono::Utc::now().to_rfc3339(),
+    });
+    if let Ok(serialized) = serde_json::to_string_pretty(&payload) {
+        let tmp = p.with_extension("json.tmp");
+        if fs::write(&tmp, serialized).is_ok() {
+            let _ = fs::rename(&tmp, &p);
+        }
+    }
+    Json(json!({ "success": true }))
+}
 
 async fn get_worlds(State(state): State<AppState>) -> Json<Value> {
     let worlds = state.minecraft.list_worlds().await;

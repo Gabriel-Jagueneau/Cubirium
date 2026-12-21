@@ -257,19 +257,91 @@ impl TunnelService {
         Self::snapshot(&inner)
     }
 
+    pub fn saved_domain_path() -> std::path::PathBuf {
+        config::app_support_dir().join(".saved-domain.json")
+    }
+
+    pub fn read_saved_domain() -> Option<Value> {
+        let raw = fs::read_to_string(Self::saved_domain_path()).ok()?;
+        let val: Value = serde_json::from_str(&raw).ok()?;
+        let sub = val.get("subdomain").and_then(|v| v.as_str())?.trim().to_lowercase();
+        if sub.is_empty() {
+            return None;
+        }
+        Some(val)
+    }
+
+    pub fn write_saved_domain(val: &Value) {
+        let p = Self::saved_domain_path();
+        if let Some(parent) = p.parent() {
+            let _ = fs::create_dir_all(parent);
+        }
+        if let Ok(s) = serde_json::to_string_pretty(val) {
+            let _ = fs::write(p, s);
+        }
+    }
+
+    pub fn clear_saved_domain() {
+        let _ = fs::remove_file(Self::saved_domain_path());
+    }
+
     pub async fn get_domain_status(&self) -> Value {
-        let inner = self.inner.read().await;
-        let full_domain = if inner.subdomain.is_empty() {
+        let (subdomain, domain_claimed, bedrock_active, bedrock_port, client_id) = {
+            let inner = self.inner.read().await;
+            (
+                inner.subdomain.clone(),
+                inner.domain_claimed,
+                inner.bedrock_active,
+                inner.bedrock_port,
+                inner.client_id.clone(),
+            )
+        };
+        let full_domain = if subdomain.is_empty() {
             String::new()
         } else {
-            format!("{}.{}", inner.subdomain, CUBIRIUM_DOMAIN)
+            format!("{}.{}", subdomain, CUBIRIUM_DOMAIN)
         };
+
+        let mut saved_domain_info = Value::Null;
+        if !domain_claimed || subdomain.is_empty() {
+            if let Some(saved) = Self::read_saved_domain() {
+                let s_sub = saved["subdomain"].as_str().unwrap_or("").to_string();
+                let s_kept = saved["kept"].as_bool().unwrap_or(false);
+                let s_expires = saved["expiresAt"].as_str().unwrap_or("").to_string();
+                let s_cid = saved["clientId"].as_str().unwrap_or(&client_id).to_string();
+                if !s_sub.is_empty() {
+                    let check_res = self.check_subdomain_with_client(&s_sub, &s_cid).await;
+                    if let Ok(chk) = check_res {
+                        let available = chk["available"].as_bool().unwrap_or(false);
+                        let owned_by_self = chk["ownedBySelf"].as_bool().unwrap_or(false);
+                        let parked = chk["parked"].as_bool().unwrap_or(false);
+                        let banned = chk["banned"].as_bool().unwrap_or(false);
+                        if !banned && (owned_by_self || available) {
+                            saved_domain_info = json!({
+                                "subdomain": s_sub,
+                                "fullDomain": format!("{}.{}", s_sub, CUBIRIUM_DOMAIN),
+                                "kept": s_kept && owned_by_self,
+                                "parked": parked,
+                                "expiresAt": if !s_expires.is_empty() { Value::String(s_expires) } else { chk["parkedUntil"].clone() },
+                                "available": true,
+                                "ownedBySelf": owned_by_self,
+                            });
+                        } else {
+                            // Domaine expiré/libéré et repris par un autre joueur : nettoyer le fichier local
+                            Self::clear_saved_domain();
+                        }
+                    }
+                }
+            }
+        }
+
         json!({
-            "subdomain": inner.subdomain,
+            "subdomain": subdomain,
             "fullDomain": full_domain,
-            "claimed": inner.domain_claimed,
-            "bedrockActive": inner.bedrock_active,
-            "bedrockPort": inner.bedrock_port,
+            "claimed": domain_claimed,
+            "bedrockActive": bedrock_active,
+            "bedrockPort": bedrock_port,
+            "savedDomain": saved_domain_info,
         })
     }
 
@@ -279,13 +351,21 @@ impl TunnelService {
     }
 
     pub async fn check_subdomain(&self, subdomain: &str) -> Result<Value, (u16, String)> {
-        let base = self.relay_base_url().await;
         let client_id = self.inner.read().await.client_id.clone();
+        self.check_subdomain_with_client(subdomain, &client_id).await
+    }
+
+    pub async fn check_subdomain_with_client(
+        &self,
+        subdomain: &str,
+        client_id: &str,
+    ) -> Result<Value, (u16, String)> {
+        let base = self.relay_base_url().await;
         let url = format!(
             "{}/api/cubirium/check?subdomain={}&clientId={}",
             base,
             percent_encoding::utf8_percent_encode(subdomain.trim(), percent_encoding::NON_ALPHANUMERIC),
-            percent_encoding::utf8_percent_encode(&client_id, percent_encoding::NON_ALPHANUMERIC),
+            percent_encoding::utf8_percent_encode(client_id, percent_encoding::NON_ALPHANUMERIC),
         );
         let resp = self
             .http_client
@@ -336,13 +416,73 @@ impl TunnelService {
         Ok(body)
     }
 
+    pub async fn release_subdomain(&self, keep_days: u32) -> Option<Value> {
+        let base = self.relay_base_url().await;
+        let (sub, claimed, client_id, owner_token) = {
+            let inner = self.inner.read().await;
+            (
+                inner.subdomain.clone(),
+                inner.domain_claimed,
+                inner.client_id.clone(),
+                inner.owner_token.clone(),
+            )
+        };
+        if !claimed || sub.trim().is_empty() || client_id.is_empty() || owner_token.is_empty() {
+            return None;
+        }
+        let url = format!("{}/api/cubirium/release", base);
+        let payload = json!({
+            "clientId": client_id,
+            "ownerToken": owner_token,
+            "keepDays": keep_days,
+        });
+        let resp = self
+            .http_client
+            .post(&url)
+            .header("Accept", "application/json")
+            .json(&payload)
+            .send()
+            .await
+            .ok();
+        let body = if let Some(r) = resp {
+            r.json::<Value>().await.ok()
+        } else {
+            None
+        };
+        if keep_days > 0 {
+            let expires_at = body
+                .as_ref()
+                .and_then(|b| b["parkedUntil"].as_str())
+                .map(|s| s.to_string())
+                .unwrap_or_else(|| (chrono::Utc::now() + chrono::Duration::days(keep_days as i64)).to_rfc3339());
+            let saved = json!({
+                "subdomain": sub,
+                "clientId": client_id,
+                "ownerToken": owner_token,
+                "kept": true,
+                "savedAt": chrono::Utc::now().to_rfc3339(),
+                "expiresAt": expires_at,
+            });
+            Self::write_saved_domain(&saved);
+            return Some(saved);
+        }
+        // Libéré immédiatement : conserver uniquement le nom (sans jeton) pour pouvoir le reproposer s'il reste libre
+        let saved = json!({
+            "subdomain": sub,
+            "kept": false,
+            "savedAt": chrono::Utc::now().to_rfc3339(),
+        });
+        Self::write_saved_domain(&saved);
+        Some(saved)
+    }
+
     pub async fn claim_subdomain(
         &self,
         subdomain: Option<String>,
         auto_generate: bool,
     ) -> Result<Value, (u16, String)> {
         let base = self.relay_base_url().await;
-        let (client_id, owner_token, old_sub, was_running, relay_host, relay_port) = {
+        let (mut client_id, mut owner_token, old_sub, was_running, relay_host, relay_port) = {
             let inner = self.inner.read().await;
             (
                 inner.client_id.clone(),
@@ -360,6 +500,23 @@ impl TunnelService {
             .to_lowercase()
             .trim_end_matches(".cubirium.fr")
             .to_string();
+
+        // Si l'utilisateur reprend un domaine conservé 30 jours, restaurer l'identité propriétaire
+        let mut restored_identity = false;
+        if let Some(saved) = Self::read_saved_domain() {
+            let s_sub = saved["subdomain"].as_str().unwrap_or("");
+            let s_kept = saved["kept"].as_bool().unwrap_or(false);
+            if s_kept && !clean_sub.is_empty() && s_sub.eq_ignore_ascii_case(&clean_sub) {
+                if let (Some(cid), Some(tok)) = (
+                    saved["clientId"].as_str().filter(|s| !s.is_empty()),
+                    saved["ownerToken"].as_str().filter(|s| !s.is_empty()),
+                ) {
+                    client_id = cid.to_string();
+                    owner_token = tok.to_string();
+                    restored_identity = true;
+                }
+            }
+        }
 
         let payload = json!({
             "subdomain": clean_sub,
@@ -408,14 +565,19 @@ impl TunnelService {
             .and_then(|v| v.as_bool())
             .unwrap_or(false);
 
-        let updated_cfg = config::save_settings_patch(&json!({
+        let mut patch = json!({
             "customDomainPrefix": claimed_sub,
             "domainClaimed": true,
             "tunnelProvider": "cubirium",
             "tunnelRelayHost": relay_host,
             "tunnelRelayPort": relay_port,
-        }))
-        .map_err(|e| (500, e))?;
+        });
+        if restored_identity {
+            patch["tunnelClientId"] = json!(client_id);
+            patch["tunnelOwnerToken"] = json!(owner_token);
+        }
+        let updated_cfg = config::save_settings_patch(&patch).map_err(|e| (500, e))?;
+        Self::clear_saved_domain();
 
         self.reload_config().await;
 

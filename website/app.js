@@ -86,65 +86,146 @@ function initOsDetection() {
 }
 
 /**
- * Récupération dynamique des releases depuis l'API GitHub
+ * Récupération dynamique et mise en cache des releases depuis l'API GitHub
+ * (1 seul appel partagé entre toutes les pages via localStorage + ETag).
  */
+const RELEASES_CACHE_KEY = "cubirium_gh_releases_v1";
+const RELEASES_CACHE_TTL_MS = 15 * 60 * 1000;
+const MOJANG_CACHE_KEY = "cubirium_mojang_latest_v1";
+const MOJANG_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+let inFlightReleasesPromise = null;
+
+function readJsonCache(key) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function writeJsonCache(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch (_) {}
+}
+
+async function fetchReleasesShared(needFullList) {
+  const cached = readJsonCache(RELEASES_CACHE_KEY);
+  const now = Date.now();
+  if (cached && Array.isArray(cached.data) && cached.data.length > 0 && (now - (cached.ts || 0) < RELEASES_CACHE_TTL_MS)) {
+    if (!needFullList || cached.isFullList) {
+      return { releases: cached.data, fromCache: true };
+    }
+  }
+
+  if (inFlightReleasesPromise) return inFlightReleasesPromise;
+
+  const apiUrl = needFullList
+    ? "https://api.github.com/repos/Gabriel-Jagueneau/Cubirium/releases"
+    : "https://api.github.com/repos/Gabriel-Jagueneau/Cubirium/releases/latest";
+
+  inFlightReleasesPromise = (async () => {
+    const headers = { Accept: "application/vnd.github.v3+json" };
+    if (cached && cached.etag && cached.url === apiUrl) {
+      headers["If-None-Match"] = cached.etag;
+    }
+
+    const res = await fetch(apiUrl, { headers });
+    if (res.status === 304 && cached && Array.isArray(cached.data)) {
+      cached.ts = Date.now();
+      writeJsonCache(RELEASES_CACHE_KEY, cached);
+      return { releases: cached.data, fromCache: true };
+    }
+    if (!res.ok) {
+      // Repli sur le cache expiré plutôt que d'afficher une erreur si rate-limité
+      if (cached && Array.isArray(cached.data) && cached.data.length > 0) {
+        return { releases: cached.data, fromCache: true };
+      }
+      const err = new Error(`HTTP ${res.status}`);
+      err.status = res.status;
+      throw err;
+    }
+    const raw = await res.json();
+    const list = Array.isArray(raw) ? raw : (raw && raw.tag_name ? [raw] : []);
+    if (list.length > 0) {
+      writeJsonCache(RELEASES_CACHE_KEY, {
+        ts: Date.now(),
+        etag: res.headers.get("ETag") || "",
+        url: apiUrl,
+        isFullList: needFullList,
+        data: list
+      });
+    }
+    return { releases: list, fromCache: false };
+  })().finally(() => {
+    inFlightReleasesPromise = null;
+  });
+
+  return inFlightReleasesPromise;
+}
+
 async function fetchReleases() {
   const container = document.getElementById("changelog-container");
-  if (!container) return;
+  const needFullList = Boolean(container);
 
-  container.innerHTML = `
-    <div class="changelog-loading">
-      <div class="spinner"></div>
-      <span>Chargement des versions depuis GitHub...</span>
-    </div>
-  `;
+  // Hydratation immédiate depuis le cache si disponible pour éviter tout scintillement
+  const cached = readJsonCache(RELEASES_CACHE_KEY);
+  if (cached && Array.isArray(cached.data) && cached.data.length > 0) {
+    updateHeaderVersions(cached.data[0]);
+    if (container && cached.isFullList) {
+      renderReleases(cached.data, container);
+    }
+  }
 
-  const apiUrl = "https://api.github.com/repos/Gabriel-Jagueneau/Cubirium/releases";
+  if (container && (!cached || !cached.isFullList)) {
+    container.innerHTML = `
+      <div class="changelog-loading">
+        <div class="spinner"></div>
+        <span>Chargement des versions depuis GitHub...</span>
+      </div>
+    `;
+  }
 
   try {
-    const res = await fetch(apiUrl, {
-      headers: {
-        Accept: "application/vnd.github.v3+json"
-      }
-    });
-
-    if (res.status === 403 || res.status === 429) {
-      renderError(
-        container,
-        "La limite de requêtes publiques de l'API GitHub a été atteinte (Rate Limit). Veuillez réessayer dans quelques minutes ou consulter les versions directement sur GitHub.",
-        true
-      );
-      return;
-    }
-
-    if (!res.ok) {
-      renderError(
-        container,
-        `Impossible de charger les versions depuis GitHub (Code HTTP ${res.status}).`,
-        false
-      );
-      return;
-    }
-
-    const releases = await res.json();
+    const { releases } = await fetchReleasesShared(needFullList);
     if (!Array.isArray(releases) || releases.length === 0) {
-      renderError(
-        container,
-        "Aucune version n'est actuellement publiée sur le dépôt GitHub.",
-        false
-      );
+      if (container) {
+        renderError(
+          container,
+          "Aucune version n'est actuellement publiée sur GitHub.",
+          false
+        );
+      }
       return;
     }
 
     updateHeaderVersions(releases[0]);
-    renderReleases(releases, container);
+    if (container) {
+      renderReleases(releases, container);
+    }
   } catch (err) {
     console.warn("Erreur réseau GitHub API :", err);
-    renderError(
-      container,
-      "Erreur de connexion aux serveurs GitHub. Impossible de charger l'historique des versions.",
-      false
-    );
+    if (!container) return;
+    if (err && (err.status === 403 || err.status === 429)) {
+      renderError(
+        container,
+        "Limite de requêtes GitHub atteinte. Réessayez dans quelques minutes ou ouvrez directement la page GitHub Releases.",
+        true
+      );
+    } else if (err && err.status) {
+      renderError(
+        container,
+        `Impossible de charger les versions depuis GitHub (HTTP ${err.status}).`,
+        false
+      );
+    } else {
+      renderError(
+        container,
+        "Impossible de joindre GitHub pour récupérer les versions.",
+        false
+      );
+    }
   }
 }
 
@@ -536,36 +617,40 @@ function escapeHtml(str) {
  */
 const LEGAL_CONTENTS = {
   privacy: {
-    title: "Politique de confidentialité (Privacy by Design)",
+    title: "Politique de confidentialité",
     html: `
-      <p>Cubirium repose sur le principe de la <strong>souveraineté locale des données</strong>. L'application n'intègre aucun traceur, aucun outil d'analyse comportementale et ne transmet ni ne revend aucune donnée personnelle à des tiers.</p>
+      <p>Cubirium est conçu pour garder vos données sur votre ordinateur. L'application n'intègre aucun traceur publicitaire, aucune télémétrie et ne revend aucune information.</p>
       <ul>
-        <li><strong>Stockage local exclusif :</strong> Vos mondes Minecraft, configurations, inventaires, journaux et données de joueurs restent exclusivement sur votre ordinateur.</li>
-        <li><strong>Confidentialité des adresses IP :</strong> Le relais <code>*.cubirium.fr</code> utilise une connexion sortante chiffrée ; votre adresse IP personnelle n'est ni enregistrée dans le registre public ni exposée aux joueurs ou aux visiteurs web.</li>
-        <li><strong>Page publique minimale :</strong> La consultation web d'un sous-domaine affiche uniquement son existence, son statut en direct (en ligne ou hors ligne) et sa dernière activité, sans aucune donnée sensible ni indexation par les moteurs de recherche.</li>
-        <li><strong>Contrôle total :</strong> Vous pouvez à tout moment exporter, sauvegarder ou supprimer définitivement les données d'un joueur ou l'intégralité de l'application depuis les paramètres.</li>
+        <li><strong>Données locales :</strong> Vos mondes Minecraft, mods, sauvegardes, paramètres et préférences d'affichage (cartes épinglées, repliées et ordre) restent uniquement sur votre disque.</li>
+        <li><strong>Comptes Minecraft :</strong> Si vous associez un compte, Cubirium lit localement la liste des comptes déjà connectés dans votre Launcher Minecraft officiel. Aucun mot de passe Microsoft ni jeton de compte n'est demandé ni envoyé vers un serveur tiers.</li>
+        <li><strong>Overlay en jeu :</strong> Le raccourci clavier et la fenêtre d'overlay fonctionnent entièrement en local, sans capture d'écran ni envoi de données.</li>
+        <li><strong>Adresses <code>*.cubirium.fr</code> et conservation :</strong> Votre IP personnelle n'est jamais affichée publiquement ni exposée aux joueurs. À la désinstallation, votre adresse est libérée immédiatement sauf si vous choisissez de la réserver 30 jours pour une prochaine installation (elle expire ensuite automatiquement).</li>
+        <li><strong>Protection du relais :</strong> Pour bloquer les abus et attaques réseau, le relais conserve au maximum 30 jours quatre indicateurs techniques par IP (nombre de connexions, volume transféré, nombre de blocages anti-abus et dernière activité), sans jamais enregistrer le contenu des paquets Minecraft ni les messages du chat.</li>
+        <li><strong>Suppression :</strong> Vous pouvez supprimer vos mondes, sauvegardes, réglages ou les données d'un joueur à tout moment depuis l'application, ou demander le déblocage/retrait d'un domaine.</li>
       </ul>
     `
   },
   terms: {
     title: "Conditions d'utilisation",
     html: `
-      <p>Cubirium est fourni gratuitement pour un usage privé et récréatif. En utilisant l'application ou le relais <code>cubirium.fr</code>, vous acceptez les règles suivantes :</p>
+      <p>Cubirium est gratuit et ouvert pour un usage privé. En utilisant l'application ou le relais <code>cubirium.fr</code>, vous acceptez les règles suivantes :</p>
       <ul>
-        <li><strong>Respect des CGU Mojang :</strong> L'exploitation des serveurs Minecraft (Vanilla, Crossplay ou Moddés) doit se conformer aux conditions de licence et à l'EULA de Mojang Studios / Microsoft.</li>
-        <li><strong>Responsabilité de l'administrateur :</strong> L'hébergeur du monde est responsable de la modération (opérateurs, liste blanche, bannissements) et des activités sur ses serveurs.</li>
-        <li><strong>Usage loyal &amp; capacité du relais :</strong> Le service de sous-domaine est dimensionné pour des parties jusqu'à 100 joueurs simultanés. Tout scan automatisé, brute-force, saturation volontaire ou tentative d'intrusion est bloqué et prohibé.</li>
+        <li><strong>Respect des règles Mojang :</strong> Les serveurs créés avec Cubirium (Vanilla, Crossplay ou Moddés) doivent respecter l'EULA et les conditions de Mojang Studios / Microsoft.</li>
+        <li><strong>Responsabilité de l'hôte :</strong> Vous êtes responsable des contenus hébergés sur vos mondes et de la modération des joueurs (liste blanche, opérateurs, bannissements).</li>
+        <li><strong>Utilisation raisonnable du relais :</strong> Le relais est prévu pour jouer entre amis (jusqu'à 100 joueurs simultanés). Les scans automatisés, la saturation réseau et toute tentative d'intrusion ou de détournement sont interdits.</li>
+        <li><strong>Modération et suspension :</strong> L'administrateur du relais peut bloquer temporairement ou définitivement une adresse IP ou un sous-domaine en cas d'abus constaté.</li>
+        <li><strong>Réservation des adresses :</strong> Un sous-domaine réservé lors d'une désinstallation est gardé 30 jours maximum. Au-delà, il redevient disponible pour les autres utilisateurs.</li>
       </ul>
     `
   },
   notices: {
-    title: "Mentions légales & Attribution",
+    title: "Mentions légales",
     html: `
-      <p>Cubirium est un logiciel open source conçu, développé et maintenu par <strong>Gabriel Jagueneau</strong>.</p>
+      <p>Cubirium est un logiciel open source développé et maintenu par <strong>Gabriel Jagueneau</strong>.</p>
       <ul>
-        <li><strong>Propriété intellectuelle &amp; Licence :</strong> Code source distribué sous licence MIT sur <a href="https://github.com/Gabriel-Jagueneau/Cubirium" target="_blank" rel="noopener noreferrer">GitHub</a>. L'identité visuelle et l'interface Cubirium restent protégées.</li>
-        <li><strong>Services &amp; Marques tierces :</strong> Minecraft est une marque déposée de Mojang Synergies AB / Microsoft Corporation. Les recherches de profils et skins utilisent les API publiques Mojang. Cubirium est indépendant et non affilié à Mojang Studios.</li>
-        <li><strong>Éditeur et contact :</strong> Gabriel Jagueneau (<a href="https://gjagueneau.fr" target="_blank" rel="noopener noreferrer">gjagueneau.fr</a>), site officiel : <a href="https://cubirium.fr" target="_blank" rel="noopener noreferrer">cubirium.fr</a>.</li>
+        <li><strong>Licence :</strong> Code source publié sous licence MIT sur <a href="https://github.com/Gabriel-Jagueneau/Cubirium" target="_blank" rel="noopener noreferrer">GitHub</a>. Le nom, le logo et l'interface restent la propriété de leur auteur.</li>
+        <li><strong>Services tiers :</strong> Minecraft est une marque déposée de Mojang Synergies AB / Microsoft Corporation. Cubirium est un projet indépendant, non affilié à Mojang ou Microsoft. Les mises à jour et numéros de version sont récupérés depuis l'API publique GitHub.</li>
+        <li><strong>Éditeur et contact :</strong> Gabriel Jagueneau (<a href="https://gjagueneau.fr" target="_blank" rel="noopener noreferrer">gjagueneau.fr</a>), site : <a href="https://cubirium.fr" target="_blank" rel="noopener noreferrer">cubirium.fr</a>.</li>
       </ul>
     `
   }
@@ -718,29 +803,42 @@ document.addEventListener("keydown", (e) => {
 })();
 
 
-// Synchronisation automatique de la plage de versions Minecraft (première serveur 1.2.5 -> dernière release Mojang)
+// Synchronisation automatique de la plage de versions Minecraft (mise en cache 6h)
 (function syncMinecraftServerVersions() {
-  const OLDEST_SERVER_VERSION = '1.2.5';
-  fetch('https://piston-meta.mojang.com/mc/game/version_manifest_v2.json')
+  const OLDEST_SERVER_VERSION = "1.2.5";
+
+  function applyLatestVersion(latest) {
+    if (!latest || typeof latest !== "string") return;
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let node;
+    while ((node = walker.nextNode())) {
+      const txt = node.nodeValue;
+      if (!txt) continue;
+      if (txt.includes("1.2.5 → 26.")) {
+        node.nodeValue = txt.replace(/1\.2\.5 → 26\.\d+(?:\.\d+)?/g, `${OLDEST_SERVER_VERSION} → ${latest}`);
+      } else if (txt.includes("1.20.5 → 26.")) {
+        node.nodeValue = txt.replace(/1\.20\.5 → 26\.\d+(?:\.\d+)?\+/g, `1.20.5 → ${latest}+`);
+      } else if (/^Vanilla 26\.\d+/.test(txt.trim())) {
+        node.nodeValue = txt.replace(/26\.\d+(?:\.\d+)?/g, latest);
+      } else if (txt.includes("Starting minecraft server version 26.")) {
+        node.nodeValue = txt.replace(/26\.\d+(?:\.\d+)?/g, latest);
+      }
+    }
+  }
+
+  const cached = readJsonCache(MOJANG_CACHE_KEY);
+  if (cached && cached.latest && (Date.now() - (cached.ts || 0) < MOJANG_CACHE_TTL_MS)) {
+    applyLatestVersion(cached.latest);
+    return;
+  }
+
+  fetch("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json")
     .then(r => (r.ok ? r.json() : null))
     .then(manifest => {
       const latest = manifest && manifest.latest && manifest.latest.release;
-      if (!latest || typeof latest !== 'string') return;
-      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-      let node;
-      while ((node = walker.nextNode())) {
-        const txt = node.nodeValue;
-        if (!txt) continue;
-        if (txt.includes('1.2.5 → 26.')) {
-          node.nodeValue = txt.replace(/1\.2\.5 → 26\.\d+(?:\.\d+)?/g, `${OLDEST_SERVER_VERSION} → ${latest}`);
-        } else if (txt.includes('1.20.5 → 26.')) {
-          node.nodeValue = txt.replace(/1\.20\.5 → 26\.\d+(?:\.\d+)?\+/g, `1.20.5 → ${latest}+`);
-        } else if (/^Vanilla 26\.\d+/.test(txt.trim())) {
-          node.nodeValue = txt.replace(/26\.\d+(?:\.\d+)?/g, latest);
-        } else if (txt.includes('Starting minecraft server version 26.')) {
-          node.nodeValue = txt.replace(/26\.\d+(?:\.\d+)?/g, latest);
-        }
-      }
+      if (!latest || typeof latest !== "string") return;
+      writeJsonCache(MOJANG_CACHE_KEY, { ts: Date.now(), latest });
+      applyLatestVersion(latest);
     })
     .catch(() => { });
 })();

@@ -24,6 +24,7 @@ pub struct AppState {
     pub public_dir: PathBuf,
     pub app_handle: Option<tauri::AppHandle>,
     pub uninstall_progress: Arc<RwLock<native_commands::UninstallProgress>>,
+    pub update_progress: Arc<RwLock<native_commands::UpdateProgress>>,
 }
 
 impl AppState {
@@ -50,6 +51,7 @@ impl AppState {
             public_dir,
             app_handle,
             uninstall_progress: Arc::new(RwLock::new(native_commands::UninstallProgress::default())),
+            update_progress: Arc::new(RwLock::new(native_commands::UpdateProgress::default())),
         }
     }
 }
@@ -155,30 +157,46 @@ pub fn run() {
             tauri::async_runtime::spawn(async move {
                 match tokio::net::TcpListener::bind("127.0.0.1:4567").await {
                     Ok(listener) => {
-                        let h = welcome_handle.clone();
-                        tauri::async_runtime::spawn(async move {
-                            tokio::time::sleep(std::time::Duration::from_millis(120)).await;
-                            let need_welcome = api::is_welcome_needed();
-                            let h_ui = h.clone();
-                            let _ = h.run_on_main_thread(move || {
-                                if need_welcome {
-                                    if let Err(e) = native_commands::show_welcome_window_internal(&h_ui) {
-                                        eprintln!("[Cubirium] Erreur ouverture fenêtre welcome: {}", e);
-                                        if let Some(m) = h_ui.get_webview_window("main") {
-                                            let _ = m.show();
-                                            let _ = m.set_focus();
-                                        }
-                                    }
-                                } else if let Some(m) = h_ui.get_webview_window("main") {
-                                    let _ = m.show();
-                                    let _ = m.set_focus();
-                                }
-                            });
+                        let serve_task = tokio::spawn(async move {
+                            let _ = axum::serve(listener, router).await;
                         });
-                        let _ = axum::serve(listener, router).await;
+                        // Le serveur HTTP local est déjà en écoute : naviguer main depuis splash.html évite tout écran d'erreur Windows WebView2
+                        tokio::time::sleep(std::time::Duration::from_millis(60)).await;
+                        let need_welcome = api::is_welcome_needed();
+                        let h_ui = welcome_handle.clone();
+                        let _ = welcome_handle.run_on_main_thread(move || {
+                            if let Some(m) = h_ui.get_webview_window("main") {
+                                if let Ok(target_url) = "http://127.0.0.1:4567/".parse::<tauri::Url>() {
+                                    let _ = m.navigate(target_url);
+                                }
+                            }
+                            if need_welcome {
+                                if let Err(e) = native_commands::show_welcome_window_internal(&h_ui) {
+                                    eprintln!("[Cubirium] Erreur ouverture fenêtre welcome: {}", e);
+                                    if let Some(m) = h_ui.get_webview_window("main") {
+                                        let _ = m.show();
+                                        let _ = m.set_focus();
+                                    }
+                                }
+                            } else if let Some(m) = h_ui.get_webview_window("main") {
+                                let _ = m.show();
+                                let _ = m.set_focus();
+                            }
+                        });
+                        let _ = serve_task.await;
                     }
                     Err(e) => {
                         eprintln!("[Cubirium] Port 127.0.0.1:4567 déjà utilisé ou indisponible: {}", e);
+                        let h_ui = welcome_handle.clone();
+                        let _ = welcome_handle.run_on_main_thread(move || {
+                            if let Some(m) = h_ui.get_webview_window("main") {
+                                if let Ok(target_url) = "http://127.0.0.1:4567/".parse::<tauri::Url>() {
+                                    let _ = m.navigate(target_url);
+                                }
+                                let _ = m.show();
+                                let _ = m.set_focus();
+                            }
+                        });
                     }
                 }
             });

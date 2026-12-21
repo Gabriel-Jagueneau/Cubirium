@@ -1962,13 +1962,25 @@ body.welcome-standalone-window .app-titlebar {
 
 /* In-App Update Modals */
 .modal-card-update {
-  max-width: 520px;
+  max-width: 560px;
   width: 90%;
   animation: fadeIn 0.22s ease-out;
 }
 
 .update-modal-content {
-  padding: 16px 20px 20px;
+  padding: 18px 24px 20px;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+#updateOfferNormalView {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
 }
 
 .update-version-highlight {
@@ -1976,23 +1988,51 @@ body.welcome-standalone-window .app-titlebar {
   font-weight: 600;
   color: var(--accent-green, #10b981);
   margin-bottom: 8px;
+  flex-shrink: 0;
 }
 
 .update-offer-description {
   font-size: 0.88rem;
   color: var(--text-color, #e6edf3);
   line-height: 1.5;
-  margin-bottom: 16px;
+  margin-bottom: 14px;
+  flex-shrink: 0;
 }
 
 .update-notes-box {
   background: rgba(0, 0, 0, 0.25);
   border: 1px solid var(--border-color, rgba(255, 255, 255, 0.1));
-  border-radius: 8px;
-  padding: 12px 14px;
-  max-height: 180px;
+  border-radius: 10px;
+  padding: 14px 16px;
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
   overflow-y: auto;
-  margin-bottom: 8px;
+  margin-bottom: 0;
+}
+
+.update-dl-track {
+  width: 100%;
+  max-width: 340px;
+  height: 7px;
+  margin: 18px auto 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.update-dl-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: #6366f1;
+  transition: width 0.22s ease;
+}
+
+.update-dl-pct {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #cbd5e1;
 }
 
 .update-notes-title {
@@ -2761,6 +2801,41 @@ body.about-standalone-window .modal-card-about {
   display: flex;
   flex-direction: column;
   flex: 1 0 auto;
+}
+
+/* Barre de pied de modal pleine largeur sur Créer un Nouveau Monde */
+#createModal .modal-content {
+  padding-bottom: 0 !important;
+  display: flex;
+  flex-direction: column;
+}
+
+#createModal .modal-footer {
+  margin: auto -24px 0 -24px !important;
+  padding: 16px 24px !important;
+  width: calc(100% + 48px) !important;
+  box-sizing: border-box !important;
+  background: rgba(0, 0, 0, 0.18);
+  border-top: 1px solid var(--border-color);
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+/* Bloc harmonisé pour Emplacement des Fichiers et Fichier server.properties */
+.path-card-unified {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  gap: 4px !important;
+  padding: 18px 20px !important;
+}
+
+.path-card-unified .settings-input-wrapper .settings-text-input[readonly] {
+  cursor: default;
+  color: #cbd5e1;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.78rem;
 }
 
 .form-group {
@@ -8535,6 +8610,66 @@ body.welcome-standalone-window .welcome-stage-card {
   color: rgba(148, 163, 184, 0.9);
 }
 
+/* Barre persistante (compteur + boutons fixes hors du slide) */
+.welcome-persistent-chrome {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 26px 34px 24px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.welcome-stage-card.is-inner-step .welcome-persistent-chrome,
+.welcome-stage-card.is-ready-step .welcome-persistent-chrome {
+  opacity: 1;
+}
+
+.welcome-persistent-footer button {
+  pointer-events: auto;
+}
+
+.welcome-stage-card .welcome-page-inner,
+.welcome-stage-card .welcome-page-ready {
+  padding-top: 62px !important;
+  padding-bottom: 84px !important;
+}
+
+/* Transition verticale floutée façon timer Apple pour le compteur et les labels changeants */
+.wt-roll-slot {
+  position: relative;
+  display: inline-block;
+  overflow: hidden;
+  vertical-align: bottom;
+  min-width: 1ch;
+}
+
+.wt-roll-static {
+  display: inline-block;
+}
+
+.wt-roll-exit {
+  animation: wtRollExit 0.22s cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+.wt-roll-enter {
+  animation: wtRollEnter 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes wtRollExit {
+  from { opacity: 1; transform: translateY(0); filter: blur(0); }
+  to { opacity: 0; transform: translateY(-10px); filter: blur(4px); }
+}
+
+@keyframes wtRollEnter {
+  from { opacity: 0; transform: translateY(10px); filter: blur(4px); }
+  to { opacity: 1; transform: translateY(0); filter: blur(0); }
+}
+
 .welcome-inner-actions {
   display: flex;
   align-items: center;
@@ -9592,7 +9727,7 @@ button.confirming-danger:hover:not(:disabled) {
 }
 
 .console-bottom-morph.is-showing-launch {
-  height: 54px;
+  height: 74px;
 }
 
 .console-bottom-morph > .mc-launch-prompt,
@@ -9607,14 +9742,14 @@ button.confirming-danger:hover:not(:disabled) {
   transform-origin: 22px center;
   opacity: 0;
   transform: scaleX(0.06) scaleY(0.62);
-  border-radius: 10px;
+  border-radius: 12px;
   visibility: hidden;
   pointer-events: none;
   z-index: 2;
   transition:
-    transform 0.3s cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 0.22s ease,
-    visibility 0.3s;
+    transform 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.24s ease,
+    visibility 0.32s;
 }
 
 .console-bottom-morph > .cmd-form {
@@ -9632,7 +9767,7 @@ button.confirming-danger:hover:not(:disabled) {
 .console-bottom-morph.is-showing-launch > .mc-launch-prompt {
   opacity: 1;
   transform: scaleX(1) scaleY(1);
-  border-radius: var(--radius-md, 12px);
+  border-radius: 14px;
   visibility: visible;
   pointer-events: auto;
 }
@@ -9657,18 +9792,18 @@ button.confirming-danger:hover:not(:disabled) {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
+  gap: 16px;
   width: 100%;
   box-sizing: border-box;
   margin-bottom: 0;
-  padding: 9px 12px;
-  min-height: 54px;
-  border-radius: var(--radius-md, 12px);
-  background: rgba(16, 22, 36, 0.96);
-  backdrop-filter: blur(20px) saturate(180%);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
-  border: 1px solid rgba(16, 185, 129, 0.38);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  padding: 13px 16px;
+  min-height: 74px;
+  border-radius: 14px;
+  background: linear-gradient(125deg, rgba(6, 78, 59, 0.92) 0%, rgba(15, 36, 48, 0.96) 58%, rgba(16, 24, 39, 0.98) 100%);
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  border: 1px solid rgba(52, 211, 153, 0.45);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(167, 243, 208, 0.16);
 }
 
 .btn-mc-reopen-inline {
@@ -9678,8 +9813,8 @@ button.confirming-danger:hover:not(:disabled) {
   margin-right: 10px;
   border-radius: 8px;
   border: none;
-  background: #10b981;
-  color: #032116;
+  background: linear-gradient(135deg, #10b981, #059669);
+  color: #022c22;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -9687,11 +9822,11 @@ button.confirming-danger:hover:not(:disabled) {
   cursor: pointer;
   transform: scale(1);
   opacity: 1;
-  transition: background-color 0.16s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+  transition: filter 0.16s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
 }
 
 .btn-mc-reopen-inline:hover {
-  background: #34d399;
+  filter: brightness(1.1);
 }
 
 .btn-mc-reopen-inline:active {
@@ -9701,16 +9836,16 @@ button.confirming-danger:hover:not(:disabled) {
 .mc-launch-prompt-left {
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: 14px;
   min-width: 0;
 }
 
 .mc-launch-prompt-avatar {
-  width: 32px;
-  height: 32px;
-  border-radius: 7px;
-  background: rgba(15, 23, 42, 0.7);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  background: rgba(6, 78, 59, 0.55);
+  border: 1px solid rgba(110, 231, 183, 0.3);
   image-rendering: pixelated;
   flex-shrink: 0;
 }
@@ -9718,22 +9853,23 @@ button.confirming-danger:hover:not(:disabled) {
 .mc-launch-prompt-copy {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
   min-width: 0;
 }
 
 .mc-launch-prompt-copy strong {
-  font-size: 0.85rem;
+  font-size: 0.96rem;
   font-weight: 700;
-  color: #f8fafc;
+  color: #ecfdf5;
+  letter-spacing: -0.01em;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .mc-launch-prompt-copy span {
-  font-size: 0.75rem;
-  color: var(--text-muted);
+  font-size: 0.8rem;
+  color: rgba(209, 250, 229, 0.78);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -9742,28 +9878,36 @@ button.confirming-danger:hover:not(:disabled) {
 .mc-launch-prompt-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   flex-shrink: 0;
 }
 
 .btn-mc-launch-auto {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  height: 34px;
-  padding: 0 15px;
-  border-radius: 999px;
-  border: none;
-  background: #10b981;
-  color: #032116;
-  font-size: 0.8rem;
-  font-weight: 700;
+  gap: 8px;
+  height: 42px;
+  padding: 0 22px;
+  border-radius: 11px;
+  border: 1px solid rgba(167, 243, 208, 0.45);
+  background: linear-gradient(135deg, #34d399 0%, #10b981 55%, #059669 100%);
+  color: #022c22;
+  font-size: 0.88rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
   cursor: pointer;
-  transition: background-color 0.16s ease;
+  box-shadow: 0 8px 22px rgba(16, 185, 129, 0.36);
+  transition: transform 0.16s ease, filter 0.16s ease, box-shadow 0.16s ease;
 }
 
 .btn-mc-launch-auto:hover:not(:disabled) {
-  background: #34d399;
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+  box-shadow: 0 10px 26px rgba(16, 185, 129, 0.46);
+}
+
+.btn-mc-launch-auto:active:not(:disabled) {
+  transform: translateY(0);
 }
 
 .btn-mc-launch-auto:disabled {
@@ -9772,12 +9916,12 @@ button.confirming-danger:hover:not(:disabled) {
 }
 
 .mc-launch-prompt-dismiss {
-  width: 30px;
-  height: 30px;
-  border-radius: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: transparent;
-  color: var(--text-muted);
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(9, 12, 20, 0.36);
+  color: rgba(226, 232, 240, 0.8);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -9786,8 +9930,8 @@ button.confirming-danger:hover:not(:disabled) {
 }
 
 .mc-launch-prompt-dismiss:hover {
-  background: rgba(255, 255, 255, 0.08);
-  color: #f8fafc;
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
 }
 
 /* ==========================================================================
@@ -10096,8 +10240,8 @@ body.uninstall-standalone-window > *:not(#uninstallStandaloneRoot) {
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(ellipse 75% 58% at 50% 24%, rgba(9, 10, 15, 0.36) 0%, rgba(9, 10, 15, 0.68) 70%, rgba(9, 10, 15, 0.88) 100%),
-    linear-gradient(to bottom, rgba(9, 10, 15, 0.25) 0%, rgba(9, 10, 15, 0.72) 55%, rgba(9, 10, 15, 0.92) 100%);
+    radial-gradient(ellipse 72% 54% at 50% 24%, rgba(20, 8, 8, 0.24) 0%, rgba(12, 8, 10, 0.56) 68%, rgba(9, 8, 12, 0.86) 100%),
+    linear-gradient(to bottom, rgba(12, 8, 10, 0.28) 0%, rgba(10, 8, 12, 0.62) 52%, rgba(9, 10, 15, 0.92) 100%);
 }
 
 .uninstall-standalone-content {
@@ -10106,8 +10250,8 @@ body.uninstall-standalone-window > *:not(#uninstallStandaloneRoot) {
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding: 26px 26px 22px;
+  gap: 20px;
+  padding: 40px 38px 30px;
 }
 
 .uninstall-standalone-header {
@@ -10115,7 +10259,8 @@ body.uninstall-standalone-window > *:not(#uninstallStandaloneRoot) {
   flex-direction: column;
   align-items: center;
   text-align: center;
-  gap: 6px;
+  gap: 10px;
+  padding-bottom: 6px;
   cursor: grab;
 }
 
@@ -10124,25 +10269,26 @@ body.uninstall-standalone-window > *:not(#uninstallStandaloneRoot) {
 }
 
 .uninstall-standalone-wordmark {
-  height: 36px;
+  height: 54px;
   width: auto;
   object-fit: contain;
-  margin-bottom: 4px;
-  filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.55));
+  margin: 4px 0 18px;
+  filter: drop-shadow(0 8px 24px rgba(0, 0, 0, 0.65));
 }
 
 .uninstall-standalone-header h2 {
   margin: 0;
-  font-size: 1.06rem;
+  font-size: 1.24rem;
   font-weight: 700;
   color: #ffffff;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.015em;
 }
 
 .uninstall-standalone-header p {
   margin: 0;
-  font-size: 0.8rem;
+  font-size: 0.86rem;
   color: #cbd5e1;
+  line-height: 1.45;
   max-width: 100%;
   white-space: nowrap;
   overflow: hidden;
@@ -10152,35 +10298,35 @@ body.uninstall-standalone-window > *:not(#uninstallStandaloneRoot) {
 .uninstall-standalone-progress-box {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 12px 14px;
-  border-radius: 12px;
-  background: rgba(9, 10, 15, 0.58);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  gap: 9px;
+  padding: 14px 18px;
+  border-radius: 13px;
+  background: rgba(9, 10, 15, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
 }
 
 .uninstall-standalone-progress-meta {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 0.76rem;
-  color: #94a3b8;
+  font-size: 0.78rem;
+  color: #cbd5e1;
 }
 
 .uninstall-standalone-pct {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.82rem;
+  font-size: 0.84rem;
   font-weight: 700;
   color: #f8fafc;
 }
 
 .uninstall-standalone-progress-track {
   width: 100%;
-  height: 7px;
+  height: 8px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.12);
   overflow: hidden;
   flex-shrink: 0;
 }
@@ -10202,7 +10348,7 @@ body.uninstall-standalone-window > *:not(#uninstallStandaloneRoot) {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
   flex: 1;
   justify-content: center;
 }
@@ -10210,14 +10356,14 @@ body.uninstall-standalone-window > *:not(#uninstallStandaloneRoot) {
 .uninstall-step-row {
   display: flex;
   align-items: center;
-  gap: 11px;
-  padding: 9px 13px;
-  border-radius: 11px;
-  background: rgba(9, 10, 15, 0.54);
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  font-size: 0.82rem;
+  gap: 13px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: rgba(9, 10, 15, 0.58);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  font-size: 0.86rem;
   color: #cbd5e1;
   transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
 }
