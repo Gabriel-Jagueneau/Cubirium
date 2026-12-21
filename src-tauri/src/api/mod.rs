@@ -800,15 +800,19 @@ async fn post_apply_update(
         set_update_progress(
             &st,
             true,
-            96,
+            94,
             "installing",
-            "Lancement de l'installeur...",
+            "Préparation de la mise à jour...",
             false,
             None,
         )
         .await;
 
-        let launch_res = launch_downloaded_installer(&dest_path);
+        let launch_path = dest_path.clone();
+        let launch_res = tokio::task::spawn_blocking(move || launch_downloaded_installer(&launch_path))
+            .await
+            .map_err(|e| format!("Erreur interne de mise à jour : {}", e))
+            .and_then(|r| r);
         match launch_res {
             Ok(should_exit_app) => {
                 set_update_progress(
@@ -817,9 +821,9 @@ async fn post_apply_update(
                     100,
                     "done",
                     if should_exit_app {
-                        "Installeur lancé. Fermeture de Cubirium pour terminer la mise à jour..."
+                        "Mise à jour prête. Redémarrage de Cubirium en cours..."
                     } else {
-                        "Installeur ouvert. Suivez les étapes pour terminer la mise à jour."
+                        "Mise à jour prête."
                     },
                     true,
                     None,
@@ -827,7 +831,7 @@ async fn post_apply_update(
                 .await;
 
                 if should_exit_app {
-                    tokio::time::sleep(Duration::from_millis(900)).await;
+                    tokio::time::sleep(Duration::from_millis(600)).await;
                     let _ = st.minecraft.stop_world(false, None).await;
                     let _ = st.tunnel.stop().await;
                     if let Some(ref handle) = st.app_handle {
@@ -836,7 +840,8 @@ async fn post_apply_update(
                 }
             }
             Err(e) => {
-                let msg = format!("Impossible de lancer l'installeur : {}", e);
+                let _ = tokio::fs::remove_file(&dest_path).await;
+                let msg = format!("Impossible d'appliquer la mise à jour : {}", e);
                 set_update_progress(&st, false, 95, "error", &msg, false, Some(msg.clone())).await;
             }
         }
@@ -853,26 +858,242 @@ async fn post_apply_update(
     )
 }
 
+#[cfg(target_os = "macos")]
+fn resolve_macos_app_bundle() -> PathBuf {
+    if let Ok(exe) = std::env::current_exe() {
+        let exe_s = exe.to_string_lossy();
+        if !exe_s.contains("/AppTranslocation/") {
+            for anc in exe.ancestors() {
+                if anc.extension().and_then(|e| e.to_str()) == Some("app")
+                    && anc.join("Contents").join("MacOS").is_dir()
+                {
+                    return anc.to_path_buf();
+                }
+            }
+        }
+    }
+    PathBuf::from("/Applications/Cubirium.app")
+}
+
+#[cfg(target_os = "macos")]
+fn is_dir_writable(dir: &std::path::Path) -> bool {
+    if !dir.is_dir() {
+        return false;
+    }
+    let probe = dir.join(format!(".cubirium-write-probe-{}", std::process::id()));
+    match std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&probe)
+    {
+        Ok(f) => {
+            drop(f);
+            let _ = std::fs::remove_file(&probe);
+            true
+        }
+        Err(_) => false,
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn sh_single_quote(s: &str) -> String {
+    format!("'{}'", s.replace('\'', "'\\''"))
+}
+
 fn launch_downloaded_installer(installer_path: &std::path::Path) -> Result<bool, String> {
     #[cfg(target_os = "macos")]
     {
-        std::process::Command::new("open")
+        use std::os::unix::fs::PermissionsExt;
+        let pid = std::process::id();
+        let target_app = resolve_macos_app_bundle();
+        let target_dir = target_app
+            .parent()
+            .map(|p| p.to_path_buf())
+            .unwrap_or_else(|| PathBuf::from("/Applications"));
+
+        // 1. Extraire le .pkg silencieusement dans un dossier temporaire unique
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis())
+            .unwrap_or(0);
+        let expand_dir = std::env::temp_dir().join(format!("cubirium-update-expand-{}-{}", pid, stamp));
+        let _ = std::fs::remove_dir_all(&expand_dir);
+
+        let expand_out = std::process::Command::new("pkgutil")
+            .arg("--expand-full")
             .arg(installer_path)
-            .spawn()
-            .map_err(|e| e.to_string())?;
-        return Ok(false);
+            .arg(&expand_dir)
+            .output()
+            .map_err(|e| format!("Impossible d'extraire la mise à jour : {}", e))?;
+        if !expand_out.status.success() {
+            let _ = std::fs::remove_dir_all(&expand_dir);
+            let stderr = String::from_utf8_lossy(&expand_out.stderr).trim().to_string();
+            return Err(if stderr.is_empty() {
+                "Extraction du paquet de mise à jour échouée.".to_string()
+            } else {
+                format!("Extraction du paquet échouée : {}", stderr)
+            });
+        }
+
+        let new_app = expand_dir.join("Payload").join("Cubirium.app");
+        let new_bin = new_app.join("Contents").join("MacOS").join("Cubirium");
+        if !new_bin.is_file() {
+            let _ = std::fs::remove_dir_all(&expand_dir);
+            return Err("Le paquet de mise à jour ne contient pas Cubirium.app.".to_string());
+        }
+        let _ = std::fs::set_permissions(&new_bin, std::fs::Permissions::from_mode(0o755));
+        let _ = std::process::Command::new("xattr")
+            .args(["-cr"])
+            .arg(&new_app)
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status();
+
+        let target_writable = is_dir_writable(&target_dir)
+            && (!target_app.exists() || is_dir_writable(&target_app.join("Contents").join("MacOS")));
+
+        if target_writable {
+            // 2a. Chemin silencieux (sans mot de passe, sans assistant Installer.app)
+            let stage_app = target_dir.join(format!(".Cubirium.app.update-{}", pid));
+            let _ = std::fs::remove_dir_all(&stage_app);
+            let copy_status = std::process::Command::new("ditto")
+                .arg(&new_app)
+                .arg(&stage_app)
+                .status()
+                .map_err(|e| {
+                    let _ = std::fs::remove_dir_all(&expand_dir);
+                    format!("Impossible de préparer la nouvelle version : {}", e)
+                })?;
+            let _ = std::fs::remove_dir_all(&expand_dir);
+            if !copy_status.success() || !stage_app.join("Contents").join("MacOS").join("Cubirium").is_file() {
+                let _ = std::fs::remove_dir_all(&stage_app);
+                return Err("La copie de préparation de Cubirium.app a échoué.".to_string());
+            }
+
+            let swap_script = r#"
+PID="$1"
+TARGET="$2"
+STAGE="$3"
+PKG="$4"
+BACKUP="${TARGET}.old-${PID}"
+for _ in $(seq 1 150); do
+  if ! kill -0 "$PID" 2>/dev/null; then break; fi
+  sleep 0.2
+done
+rm -rf "$BACKUP" 2>/dev/null || true
+if [ -d "$TARGET" ]; then
+  if ! mv "$TARGET" "$BACKUP"; then
+    rm -rf "$STAGE" "$PKG" 2>/dev/null || true
+    open "$TARGET" 2>/dev/null || true
+    exit 1
+  fi
+fi
+if mv "$STAGE" "$TARGET"; then
+  rm -rf "$BACKUP" "$PKG" 2>/dev/null || true
+  /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$TARGET" 2>/dev/null || true
+  touch "$TARGET" 2>/dev/null || true
+  open "$TARGET" 2>/dev/null || true
+else
+  if [ -d "$BACKUP" ]; then
+    mv "$BACKUP" "$TARGET" 2>/dev/null || true
+  fi
+  rm -rf "$STAGE" "$PKG" 2>/dev/null || true
+  open "$TARGET" 2>/dev/null || true
+  exit 1
+fi
+"#;
+            std::process::Command::new("/bin/bash")
+                .args(["-c", swap_script, "_"])
+                .arg(pid.to_string())
+                .arg(&target_app)
+                .arg(&stage_app)
+                .arg(installer_path)
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .spawn()
+                .map_err(|e| {
+                    let _ = std::fs::remove_dir_all(&stage_app);
+                    format!("Impossible de lancer le remplacement automatique : {}", e)
+                })?;
+            return Ok(true);
+        }
+
+        // 2b. Repli si /Applications/Cubirium.app n'est pas inscriptible par l'utilisateur :
+        //     dialogue système natif d'élévation macOS uniquement (jamais d'assistant Installer.app)
+        let target_str = target_app.to_string_lossy().to_string();
+        let new_str = new_app.to_string_lossy().to_string();
+        let expand_str = expand_dir.to_string_lossy().to_string();
+        let pkg_str = installer_path.to_string_lossy().to_string();
+        let backup_str = format!("{}.old-{}", target_str, pid);
+        let stage_str = format!("{}/.Cubirium.app.update-{}", target_dir.to_string_lossy(), pid);
+
+        let priv_cmd = format!(
+            "set -e; rm -rf {stage} {backup}; ditto {new_app} {stage}; (xattr -cr {stage} 2>/dev/null || true); if [ -d {target} ]; then mv {target} {backup}; fi; if mv {stage} {target}; then rm -rf {backup} {expand} {pkg}; (/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f {target} 2>/dev/null || true); touch {target} 2>/dev/null || true; else if [ -d {backup} ]; then mv {backup} {target}; fi; rm -rf {stage} {expand}; exit 1; fi",
+            stage = sh_single_quote(&stage_str),
+            backup = sh_single_quote(&backup_str),
+            new_app = sh_single_quote(&new_str),
+            target = sh_single_quote(&target_str),
+            expand = sh_single_quote(&expand_str),
+            pkg = sh_single_quote(&pkg_str),
+        );
+        let osa_escaped = priv_cmd.replace('\\', "\\\\").replace('"', "\\\"");
+        let osa_script = format!("do shell script \"{}\" with administrator privileges", osa_escaped);
+        let osa_out = std::process::Command::new("osascript")
+            .args(["-e", &osa_script])
+            .output()
+            .map_err(|e| {
+                let _ = std::fs::remove_dir_all(&expand_dir);
+                format!("Impossible de demander l'autorisation système : {}", e)
+            })?;
+        if !osa_out.status.success() {
+            let _ = std::fs::remove_dir_all(&expand_dir);
+            let stderr = String::from_utf8_lossy(&osa_out.stderr).trim().to_string();
+            return Err(if stderr.contains("-128") || stderr.to_lowercase().contains("cancel") {
+                "Autorisation administrateur annulée.".to_string()
+            } else if stderr.is_empty() {
+                "Remplacement administrateur échoué.".to_string()
+            } else {
+                stderr
+            });
+        }
+
+        // Relancer proprement la nouvelle version une fois l'ancien processus fermé
+        let relaunch_script = r#"
+PID="$1"
+TARGET="$2"
+for _ in $(seq 1 150); do
+  if ! kill -0 "$PID" 2>/dev/null; then break; fi
+  sleep 0.2
+done
+open "$TARGET" 2>/dev/null || true
+"#;
+        let _ = std::process::Command::new("/bin/bash")
+            .args(["-c", relaunch_script, "_"])
+            .arg(pid.to_string())
+            .arg(&target_app)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn();
+        return Ok(true);
     }
     #[cfg(target_os = "windows")]
     {
         use std::os::windows::process::CommandExt;
         let pid = std::process::id();
         let path_esc = installer_path.to_string_lossy().replace('\'', "''");
+        let exe_esc = std::env::current_exe()
+            .ok()
+            .map(|p| p.to_string_lossy().replace('\'', "''"))
+            .unwrap_or_default();
         let ps = format!(
             r#"
 $ErrorActionPreference = 'SilentlyContinue'
 try {{ Wait-Process -Id {pid} -Timeout 30 -ErrorAction SilentlyContinue }} catch {{}}
 Start-Sleep -Milliseconds 500
 $inst = '{inst}'
+$exeHint = '{exe}'
 if (Test-Path $inst) {{
   $p = Start-Process -FilePath $inst -ArgumentList '/S' -Wait -PassThru
   if (-not $p -or $p.ExitCode -ne 0) {{
@@ -880,14 +1101,15 @@ if (Test-Path $inst) {{
     exit 0
   }}
   Remove-Item -Path $inst -Force -ErrorAction SilentlyContinue
-  $exe = Join-Path $env:LOCALAPPDATA 'Cubirium\Cubirium.exe'
+  $exe = if ($exeHint -and (Test-Path $exeHint)) {{ $exeHint }} else {{ Join-Path $env:LOCALAPPDATA 'Cubirium\Cubirium.exe' }}
   if (Test-Path $exe) {{
     Start-Process -FilePath $exe
   }}
 }}
 "#,
             pid = pid,
-            inst = path_esc
+            inst = path_esc,
+            exe = exe_esc
         );
         std::process::Command::new("powershell.exe")
             .args([
@@ -2084,8 +2306,21 @@ async fn get_download_export(
         .chars()
         .filter(|c| !matches!(c, '"' | '\\' | '\r' | '\n' | '\0'))
         .collect();
-    let cleanup_path = path.clone();
-    let stream = futures_util::stream::unfold((file, true, cleanup_path), |(mut f, active, cp)| async move {
+    struct TempFileGuard(Option<PathBuf>);
+    impl TempFileGuard {
+        fn remove_now(&mut self) {
+            if let Some(p) = self.0.take() {
+                let _ = std::fs::remove_file(p);
+            }
+        }
+    }
+    impl Drop for TempFileGuard {
+        fn drop(&mut self) {
+            self.remove_now();
+        }
+    }
+    let cleanup_guard = TempFileGuard(Some(path.clone()));
+    let stream = futures_util::stream::unfold((file, true, cleanup_guard), |(mut f, active, mut guard)| async move {
         use tokio::io::AsyncReadExt;
         if !active {
             return None;
@@ -2093,16 +2328,16 @@ async fn get_download_export(
         let mut buf = vec![0u8; 64 * 1024];
         match f.read(&mut buf).await {
             Ok(0) => {
-                let _ = tokio::fs::remove_file(&cp).await;
+                guard.remove_now();
                 None
             }
             Ok(n) => {
                 buf.truncate(n);
-                Some((Ok::<Vec<u8>, std::io::Error>(buf), (f, true, cp)))
+                Some((Ok::<Vec<u8>, std::io::Error>(buf), (f, true, guard)))
             }
             Err(e) => {
-                let _ = tokio::fs::remove_file(&cp).await;
-                Some((Err(e), (f, false, cp)))
+                guard.remove_now();
+                Some((Err(e), (f, false, guard)))
             }
         }
     });

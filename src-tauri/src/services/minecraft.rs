@@ -900,6 +900,9 @@ impl MinecraftService {
         let mod_ow = modern_base.join("overworld");
         let mod_ne = modern_base.join("the_nether");
         let mod_en = modern_base.join("the_end");
+        let mod_ow_region = mod_ow.join("region");
+        let mod_ne_region = mod_ne.join("region");
+        let mod_en_region = mod_en.join("region");
 
         let cls_ow_dirs = [data_dir.join("region"), data_dir.join("entities"), data_dir.join("poi")];
         let cls_ne_dir = [
@@ -916,6 +919,8 @@ impl MinecraftService {
         ]
         .into_iter()
         .find(|p| p.exists());
+        let cls_ne_region = cls_ne_dir.as_ref().map(|d| d.join("region"));
+        let cls_en_region = cls_en_dir.as_ref().map(|d| d.join("region"));
 
         let use_mod_ow = mod_ow.exists();
         let use_mod_ne = mod_ne.exists();
@@ -947,7 +952,7 @@ impl MinecraftService {
             if use_mod_ow {
                 if p.starts_with(&mod_ow) {
                     ow_bytes = ow_bytes.saturating_add(sz);
-                    if mca && p.parent() == Some(mod_ow.join("region").as_path()) {
+                    if mca && p.parent() == Some(mod_ow_region.as_path()) {
                         ow_mca += 1;
                     }
                 }
@@ -961,14 +966,14 @@ impl MinecraftService {
             if use_mod_ne {
                 if p.starts_with(&mod_ne) {
                     ne_bytes = ne_bytes.saturating_add(sz);
-                    if mca && p.parent() == Some(mod_ne.join("region").as_path()) {
+                    if mca && p.parent() == Some(mod_ne_region.as_path()) {
                         ne_mca += 1;
                     }
                 }
             } else if let Some(ref d) = cls_ne_dir {
                 if p.starts_with(d) {
                     ne_bytes = ne_bytes.saturating_add(sz);
-                    if mca {
+                    if mca && cls_ne_region.as_deref() == p.parent() {
                         ne_mca += 1;
                     }
                 }
@@ -977,14 +982,14 @@ impl MinecraftService {
             if use_mod_en {
                 if p.starts_with(&mod_en) {
                     en_bytes = en_bytes.saturating_add(sz);
-                    if mca && p.parent() == Some(mod_en.join("region").as_path()) {
+                    if mca && p.parent() == Some(mod_en_region.as_path()) {
                         en_mca += 1;
                     }
                 }
             } else if let Some(ref d) = cls_en_dir {
                 if p.starts_with(d) {
                     en_bytes = en_bytes.saturating_add(sz);
-                    if mca {
+                    if mca && cls_en_region.as_deref() == p.parent() {
                         en_mca += 1;
                     }
                 }

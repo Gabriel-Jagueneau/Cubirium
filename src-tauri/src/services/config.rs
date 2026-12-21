@@ -517,6 +517,11 @@ pub fn save_settings_patch(patch: &Value) -> Result<AppSettings, String> {
                 cfg.tunnel_relay_port = v as u16;
             }
         }
+        // Migrer également à l'écriture si l'ancien couple IP/port clair est renvoyé
+        if cfg.tunnel_relay_host == "141.253.126.241" && cfg.tunnel_relay_port == 80 {
+            cfg.tunnel_relay_host = DEFAULT_CUBIRIUM_HOST.to_string();
+            cfg.tunnel_relay_port = DEFAULT_CUBIRIUM_PORT;
+        }
         if let Some(v) = obj.get("tunnelAuthToken").and_then(|v| v.as_str()) {
             cfg.tunnel_auth_token = v.to_string();
         }

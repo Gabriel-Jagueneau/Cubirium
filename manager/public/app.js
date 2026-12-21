@@ -10274,8 +10274,8 @@ function applySettingsState(state) {
   }
   syncClientRamCardLockState();
   if (settingsCustomDomainPrefix) settingsCustomDomainPrefix.value = state.customDomainPrefix || '';
-  if (settingsTunnelRelayHost) settingsTunnelRelayHost.value = state.tunnelRelayHost || '141.253.126.241';
-  if (settingsTunnelRelayPort) settingsTunnelRelayPort.value = state.tunnelRelayPort || 80;
+  if (settingsTunnelRelayHost) settingsTunnelRelayHost.value = state.tunnelRelayHost || 'relay.cubirium.fr';
+  if (settingsTunnelRelayPort) settingsTunnelRelayPort.value = state.tunnelRelayPort || 443;
   if (settingsTunnelAuthToken) settingsTunnelAuthToken.value = state.tunnelAuthToken || '';
   const statusEl = document.getElementById('settingsDomainStatus');
   const saveBtn = document.getElementById('btnSaveSettingsDomain');
@@ -10300,8 +10300,8 @@ function getSettingsFromInputs() {
       return el ? Math.max(0, parseInt(el.value, 10) || 0) : 0;
     })(),
     customDomainPrefix: settingsCustomDomainPrefix ? settingsCustomDomainPrefix.value.trim().toLowerCase() : '',
-    tunnelRelayHost: settingsTunnelRelayHost ? settingsTunnelRelayHost.value.trim() : '141.253.126.241',
-    tunnelRelayPort: settingsTunnelRelayPort ? parseInt(settingsTunnelRelayPort.value, 10) : 80,
+    tunnelRelayHost: settingsTunnelRelayHost ? settingsTunnelRelayHost.value.trim() : 'relay.cubirium.fr',
+    tunnelRelayPort: settingsTunnelRelayPort ? parseInt(settingsTunnelRelayPort.value, 10) : 443,
     tunnelAuthToken: settingsTunnelAuthToken ? settingsTunnelAuthToken.value.trim() : ''
   };
 }
@@ -10382,8 +10382,8 @@ async function openAppSettingsModal() {
         maxRamGb: Math.max(0, parseInt(data.maxRamGb, 10) || 0),
         clientMaxRamGb: Math.max(0, parseInt(data.clientMaxRamGb, 10) || 0),
         customDomainPrefix: data.customDomainPrefix || '',
-        tunnelRelayHost: data.tunnelRelayHost || '141.253.126.241',
-        tunnelRelayPort: Number(data.tunnelRelayPort) || 80,
+        tunnelRelayHost: data.tunnelRelayHost || 'relay.cubirium.fr',
+        tunnelRelayPort: Number(data.tunnelRelayPort) || 443,
         tunnelAuthToken: data.tunnelAuthToken || ''
       };
       applySettingsState(initialSettingsState);
@@ -13392,7 +13392,7 @@ async function startInAppUpdate() {
         if (p.done) {
           stopPolling();
           if (spinner) spinner.style.display = 'none';
-          if (title) title.textContent = 'Installeur prêt';
+          if (title) title.textContent = 'Mise à jour prête';
           if (closeBtn) closeBtn.style.display = 'block';
           if (footer) {
             footer.style.display = 'flex';
