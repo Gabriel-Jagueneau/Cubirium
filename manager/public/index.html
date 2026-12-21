@@ -29,13 +29,14 @@
     html.is-standalone-boot .global-drop-overlay {
       display: none !important;
     }
-    html.is-boot-loading #aboutModal,
-    html.is-boot-loading #welcomeModal {
+    html.is-boot-loading:not(.is-boot-ready) #aboutModal,
+    html.is-boot-loading:not(.is-boot-ready) #welcomeModal {
+      display: none !important;
       opacity: 0 !important;
       visibility: hidden !important;
       pointer-events: none !important;
     }
-    html.is-boot-loading #welcomeModal .welcome-page {
+    html.is-boot-loading:not(.is-boot-ready) #welcomeModal .welcome-page {
       opacity: 0 !important;
       visibility: hidden !important;
     }
@@ -44,7 +45,7 @@
       opacity: 1 !important;
       visibility: visible !important;
       pointer-events: auto !important;
-      transition: opacity 0.3s cubic-bezier(0.22, 1, 0.36, 1) !important;
+      transition: opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1) !important;
     }
     #standaloneBootLoader {
       display: none;
