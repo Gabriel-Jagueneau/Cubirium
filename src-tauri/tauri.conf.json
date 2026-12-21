@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Cubirium",
-  "version": "2.0.5",,
+  "version": "2.0.5",
   "identifier": "fr.gabriel.cubirium",
   "build": {
     "frontendDist": "../manager/public"
