@@ -180,10 +180,11 @@ function isAllowedAdminOrigin(req) {
 }
 
 function isHttpsRequest(req) {
-  if (req.headers["x-forwarded-proto"] === "https") return true;
-  if (req.headers["x-real-ip"]) return true;
-  const host = String(req.headers.host || "").split(":")[0].trim().toLowerCase();
-  return host !== "127.0.0.1" && host !== "localhost";
+  const proto = String(req.headers["x-forwarded-proto"] || "").split(",")[0].trim().toLowerCase();
+  if (proto === "https") return true;
+  if (proto === "http") return false;
+  if (req.socket && req.socket.encrypted) return true;
+  return false;
 }
 
 function isAdminAuthorized(req) {
