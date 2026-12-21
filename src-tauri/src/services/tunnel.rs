@@ -494,11 +494,10 @@ impl TunnelService {
             )
         };
 
-        let clean_sub = subdomain
-            .unwrap_or_default()
-            .trim()
-            .to_lowercase()
-            .trim_end_matches(".cubirium.fr")
+        let raw_sub = subdomain.unwrap_or_default().trim().to_lowercase();
+        let clean_sub = raw_sub
+            .strip_suffix(".cubirium.fr")
+            .unwrap_or(&raw_sub)
             .to_string();
 
         // Si l'utilisateur reprend un domaine conservé 30 jours, restaurer l'identité propriétaire

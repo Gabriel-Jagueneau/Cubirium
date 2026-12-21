@@ -432,6 +432,9 @@ pub fn get_settings() -> AppSettings {
 }
 
 fn write_settings_file(path: &Path, cfg: &AppSettings) -> Result<(), String> {
+    static WRITE_LOCK: once_cell::sync::Lazy<std::sync::Mutex<()>> =
+        once_cell::sync::Lazy::new(|| std::sync::Mutex::new(()));
+    let _write_guard = WRITE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|e| format!("Impossible de créer le dossier config: {}", e))?;
     }
@@ -511,10 +514,10 @@ pub fn save_settings_patch(patch: &Value) -> Result<AppSettings, String> {
             cfg.tunnel_auth_token = v.to_string();
         }
         if let Some(v) = obj.get("customDomainPrefix").and_then(|v| v.as_str()) {
-            let clean = v
-                .trim()
-                .to_lowercase()
-                .trim_end_matches(".cubirium.fr")
+            let lower = v.trim().to_lowercase();
+            let clean = lower
+                .strip_suffix(".cubirium.fr")
+                .unwrap_or(&lower)
                 .to_string();
             cfg.custom_domain_prefix = clean;
         }

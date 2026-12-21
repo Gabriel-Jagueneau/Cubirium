@@ -30,7 +30,7 @@ fn is_local_host(host: &str) -> bool {
     if h.is_empty() {
         return true;
     }
-    let without_port = if h.starts_with("[::1]") {
+    let without_port = if h == "[::1]" || h.starts_with("[::1]:") {
         "[::1]"
     } else {
         h.split(':').next().unwrap_or("")
@@ -562,7 +562,10 @@ async fn post_apply_update(
     }
     let expected_sha256 = body["sha256"]
         .as_str()
-        .map(|s| s.trim().trim_start_matches("sha256:").to_lowercase())
+        .map(|s| {
+            let trimmed = s.trim();
+            trimmed.strip_prefix("sha256:").unwrap_or(trimmed).to_lowercase()
+        })
         .filter(|s| s.len() == 64 && s.chars().all(|c| c.is_ascii_hexdigit()));
     let release_name = body["releaseName"]
         .as_str()
@@ -577,7 +580,9 @@ async fn post_apply_update(
         "mac-Cubirium.pkg"
     };
 
-    let download_url = if explicit_url.starts_with("https://github.com/Gabriel-Jagueneau/Cubirium/releases/") {
+    let download_url = if explicit_url.starts_with("https://github.com/Gabriel-Jagueneau/Cubirium/releases/")
+        && !explicit_url.contains("..")
+    {
         explicit_url
     } else {
         format!(
@@ -647,6 +652,8 @@ async fn post_apply_update(
             match chunk_res {
                 Ok(chunk) => {
                     if let Err(e) = file.write_all(&chunk).await {
+                        drop(file);
+                        let _ = tokio::fs::remove_file(&dest_path).await;
                         let msg = format!("Erreur d'écriture : {}", e);
                         set_update_progress(&st, false, last_pct, "error", &msg, false, Some(msg.clone())).await;
                         return;
@@ -671,6 +678,8 @@ async fn post_apply_update(
                     }
                 }
                 Err(e) => {
+                    drop(file);
+                    let _ = tokio::fs::remove_file(&dest_path).await;
                     let msg = format!("Téléchargement interrompu : {}", e);
                     set_update_progress(&st, false, last_pct, "error", &msg, false, Some(msg.clone())).await;
                     return;
@@ -1248,7 +1257,8 @@ async fn post_settings(
         let clean = req_sub
             .trim()
             .to_lowercase()
-            .trim_end_matches(".cubirium.fr")
+            .strip_suffix(".cubirium.fr")
+            .unwrap_or(&req_sub.trim().to_lowercase())
             .to_string();
         if !clean.is_empty() && clean != current.custom_domain_prefix {
             if let Err((code, msg)) = state.tunnel.claim_subdomain(Some(clean), false).await {
@@ -2001,7 +2011,8 @@ async fn get_download_export(
 
 async fn stage_multipart(mut multipart: Multipart) -> Result<(PathBuf, String), String> {
     let ts = chrono::Utc::now().timestamp_millis();
-    let staging = std::env::temp_dir().join(format!("mc_upload_{}", ts));
+    let rnd = uuid::Uuid::new_v4().simple();
+    let staging = std::env::temp_dir().join(format!("mc_upload_{}_{}", ts, rnd));
     fs::create_dir_all(&staging).map_err(|e| e.to_string())?;
     let mut jar_count = 0usize;
     let mut single_archive: Option<PathBuf> = None;

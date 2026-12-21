@@ -34,16 +34,18 @@ jobs:
         with:
           node-version: 20
 
-      - name: Verify tag matches Cargo.toml version
+      - name: Verify tag matches Cargo.toml, tauri.conf.json and package.json
         shell: pwsh
         run: |
           $cargoVersion = (Select-String -Path "src-tauri\Cargo.toml" -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1).Matches.Groups[1].Value
+          $tauriVersion = (Get-Content "src-tauri\tauri.conf.json" -Raw | ConvertFrom-Json).version
+          $pkgVersion = (Get-Content "package.json" -Raw | ConvertFrom-Json).version
           $tagVersion = "${{ inputs.tag }}".TrimStart('v')
-          if ($cargoVersion -ne $tagVersion) {
-            Write-Error "Mismatch: tag=${{ inputs.tag }} vs Cargo.toml=$cargoVersion"
+          if ($cargoVersion -ne $tagVersion -or $tauriVersion -ne $tagVersion -or $pkgVersion -ne $tagVersion) {
+            Write-Error "Mismatch: tag=$tagVersion Cargo.toml=$cargoVersion tauri.conf.json=$tauriVersion package.json=$pkgVersion"
             exit 1
           }
-          Write-Host "Version verified: $cargoVersion"
+          Write-Host "Version verified across all manifests: $cargoVersion"
 
       - name: Run Rust tests on Windows
         working-directory: src-tauri

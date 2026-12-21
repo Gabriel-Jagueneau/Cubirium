@@ -544,7 +544,11 @@ async fn ensure_client_loader_version(
                         "https://maven.minecraftforge.net/net/minecraftforge/forge/{}/forge-{}-installer.jar",
                         full_ver, full_ver
                     ),
-                    format!("{}-forge-{}", mc_version, lv.trim_start_matches(&format!("{}-", mc_version))),
+                    format!(
+                        "{}-forge-{}",
+                        mc_version,
+                        lv.strip_prefix(&format!("{}-", mc_version)).unwrap_or(&lv)
+                    ),
                 )
             };
 

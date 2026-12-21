@@ -479,11 +479,12 @@ impl ModTextureService {
         // 3. Mod armor heuristic
         if found.is_none() && ns != "minecraft" {
             let mat = name
-                .trim_end_matches("_helmet")
-                .trim_end_matches("_chestplate")
-                .trim_end_matches("_leggings")
-                .trim_end_matches("_boots")
-                .trim_end_matches("_armor");
+                .strip_suffix("_helmet")
+                .or_else(|| name.strip_suffix("_chestplate"))
+                .or_else(|| name.strip_suffix("_leggings"))
+                .or_else(|| name.strip_suffix("_boots"))
+                .or_else(|| name.strip_suffix("_armor"))
+                .unwrap_or(name);
             let cands = vec![
                 format!("assets/{}/textures/entity/equipment/{}/{}.png", ns, equip_folder, mat),
                 format!("assets/{}/textures/models/armor/{}_layer_{}.png", ns, mat, layer),

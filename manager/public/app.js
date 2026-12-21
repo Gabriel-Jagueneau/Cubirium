@@ -7104,7 +7104,7 @@ function renderPlayersList() {
       return `
         <div class="player-row">
           <div class="player-main" onclick="openPlayerDetail('${safeNameJs}')" style="cursor: pointer;" title="Cliquer pour gérer le joueur">
-            <img class="player-avatar" src="${avatarUrl}" alt="${escapeHtml(name)}" onerror="this.src='data:image/svg+xml;utf8,<svg xmlns=\\'http://www.w3.org/2000/svg\\' width=\\'36\\' height=\\'36\\'><rect width=\\'36\\' height=\\'36\\' fill=\\'%23334155\\'/></svg>'"/>
+            <img class="player-avatar" src="${avatarUrl}" alt="${escapeHtml(name)}" onerror="this.onerror=null;this.src='data:image/svg+xml;utf8,<svg xmlns=\\'http://www.w3.org/2000/svg\\' width=\\'36\\' height=\\'36\\'><rect width=\\'36\\' height=\\'36\\' fill=\\'%23334155\\'/></svg>'"/>
             <div class="player-info">
               <div class="player-name-wrap">
                 <span class="player-name">${escapeHtml(name)}</span>
@@ -7153,7 +7153,7 @@ function renderPlayersList() {
       return `
         <div class="player-row">
           <div class="player-main" onclick="openPlayerDetail('${safeNameJs}')" style="cursor: pointer;" title="Cliquer pour gérer le joueur">
-            <img class="player-avatar" src="${avatarUrl}" alt="${escapeHtml(name)}" onerror="this.src='data:image/svg+xml;utf8,<svg xmlns=\\'http://www.w3.org/2000/svg\\' width=\\'36\\' height=\\'36\\'><rect width=\\'36\\' height=\\'36\\' fill=\\'%23334155\\'/></svg>'"/>
+            <img class="player-avatar" src="${avatarUrl}" alt="${escapeHtml(name)}" onerror="this.onerror=null;this.src='data:image/svg+xml;utf8,<svg xmlns=\\'http://www.w3.org/2000/svg\\' width=\\'36\\' height=\\'36\\'><rect width=\\'36\\' height=\\'36\\' fill=\\'%23334155\\'/></svg>'"/>
             <div class="player-info">
               <div class="player-name-wrap">
                 <span class="player-name">${escapeHtml(name)}</span>

@@ -32,8 +32,8 @@ rm -rf "$LOCAL_RESOURCES/manager/logs" "$LOCAL_RESOURCES/manager/app-settings.js
 rm -f "$LOCAL_RESOURCES/manager/.welcome-completed"
 
 # Intégration de l'icône macOS (.icns)
-if [ -f "$PROJECT_ROOT/AppIcon.icns" ]; then
-  cp "$PROJECT_ROOT/AppIcon.icns" "$LOCAL_RESOURCES/AppIcon.icns"
+if [ -f "$PROJECT_ROOT/src-tauri/icons/icon.icns" ]; then
+  cp "$PROJECT_ROOT/src-tauri/icons/icon.icns" "$LOCAL_RESOURCES/AppIcon.icns"
 fi
 
 # Création du fichier standard PkgInfo
@@ -57,8 +57,8 @@ echo "-> Préparation du bundle .app..."
 cp -R "$PROJECT_ROOT/Cubirium.app" "$STAGING_APP"
 RESOURCES_DIR="$STAGING_APP/Contents/Resources"
 
-if [ -f "$PROJECT_ROOT/AppIcon.icns" ]; then
-  cp "$PROJECT_ROOT/AppIcon.icns" "$RESOURCES_DIR/AppIcon.icns"
+if [ -f "$PROJECT_ROOT/src-tauri/icons/icon.icns" ]; then
+  cp "$PROJECT_ROOT/src-tauri/icons/icon.icns" "$RESOURCES_DIR/AppIcon.icns"
 fi
 
 # 6. Signature de code ad-hoc
@@ -148,7 +148,7 @@ if [ -n "$LOGGED_USER" ] && [ "$LOGGED_USER" != "root" ]; then
     if [ "$ARCH_NAME" = "arm64" ]; then
       ADOPT_ARCH="aarch64"
     fi
-    TMP_PKG_JAVA=$(mktemp /tmp/cubirium_temurin25.XXXXXX.tar.gz)
+    TMP_PKG_JAVA=$(mktemp /tmp/cubirium_temurin25.XXXXXX)
     TMP_EXTRACT=$(mktemp -d /tmp/cubirium_temurin25_extract.XXXXXX)
     cleanup_java_tmp() {
       rm -f "$TMP_PKG_JAVA"

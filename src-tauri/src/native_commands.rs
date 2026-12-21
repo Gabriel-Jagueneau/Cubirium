@@ -563,7 +563,6 @@ pub fn show_players_overlay_internal(app: &AppHandle) -> Result<(), String> {
             let _ = existing.set_always_on_top(true);
             let _ = existing.set_visible_on_all_workspaces(true);
             let _ = existing.show();
-            let _ = existing.set_focus();
         }
         let _ = existing.eval("window.refreshPlayersOverlay && window.refreshPlayersOverlay();");
         return Ok(());
@@ -600,7 +599,6 @@ pub fn show_players_overlay_internal(app: &AppHandle) -> Result<(), String> {
     #[cfg(not(target_os = "macos"))]
     {
         let _ = win.show();
-        let _ = win.set_focus();
     }
     Ok(())
 }
@@ -736,6 +734,10 @@ pub fn clean_uninstall_data_dirs(support: &Path, legacy: &Path, opts: &Uninstall
             let _ = fs::remove_dir_all(support.join("mc-instances"));
             let _ = fs::remove_dir_all(legacy.join("cache"));
             let _ = fs::remove_dir_all(legacy.join("logs"));
+            #[cfg(target_os = "windows")]
+            if let Some(local_dir) = dirs::data_local_dir() {
+                let _ = fs::remove_dir_all(local_dir.join("Cubirium").join("runtime"));
+            }
         }
     }
 
@@ -1161,7 +1163,12 @@ foreach ($root in $regRoots) {{
       if ($props.DisplayName -eq 'Cubirium' -or $props.DisplayName -eq 'Minecraft Server Manager' -or $_.PSChildName -in @('Cubirium', 'fr.gabriel.cubirium', 'MinecraftServerManager')) {{
         $matchedKeys += $_.PSPath
         if ((-not $uninst -or -not (Test-Path $uninst)) -and $props.UninstallString) {{
-          $cleaned = $props.UninstallString.Trim('"').Split('"')[0].Trim()
+          $rawUn = $props.UninstallString.Trim()
+          if ($rawUn.StartsWith('"')) {{
+            $cleaned = $rawUn.TrimStart('"').Split('"')[0].Trim()
+          }} else {{
+            $cleaned = ($rawUn -split '\s+/')[0].Trim()
+          }}
           if (Test-Path $cleaned) {{
             $uninst = $cleaned
           }}

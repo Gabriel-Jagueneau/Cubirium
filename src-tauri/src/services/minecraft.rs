@@ -2263,6 +2263,7 @@ impl MinecraftService {
             || raw_level_name == ".."
             || raw_level_name.contains('/')
             || raw_level_name.contains('\\')
+            || raw_level_name.contains(':')
             || raw_level_name.contains("..")
             || raw_level_name.contains('\0')
         {
@@ -2928,6 +2929,7 @@ impl MinecraftService {
             || chosen_id == ".."
             || chosen_id.contains('/')
             || chosen_id.contains('\\')
+            || chosen_id.contains(':')
             || chosen_id.contains("..")
             || chosen_id.contains('\0')
         {
@@ -3003,6 +3005,7 @@ impl MinecraftService {
             || raw_level_name == ".."
             || raw_level_name.contains('/')
             || raw_level_name.contains('\\')
+            || raw_level_name.contains(':')
             || raw_level_name.contains("..")
             || raw_level_name.contains('\0')
         {
@@ -3557,6 +3560,7 @@ impl MinecraftService {
                 .finish()
                 .map_err(|e| format!("Erreur finalisation Zstandard: {}", e))?;
             let _ = out_f.sync_all();
+            drop(out_f);
 
             // Finaliser le renommage atomique de l'archive AVANT de supprimer les fichiers décompressés
             fs::rename(&tmp_archive, &final_archive)

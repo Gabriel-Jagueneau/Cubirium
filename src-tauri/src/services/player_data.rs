@@ -937,6 +937,19 @@ pub async fn delete_player_data(
     mc: &MinecraftService,
 ) -> Result<Value, String> {
     let world_path = mc.resolve_world_path(world_id)?;
+    let is_safe_stem = |s: &str| -> bool {
+        !s.is_empty()
+            && s != "."
+            && s != ".."
+            && !s.contains('/')
+            && !s.contains('\\')
+            && !s.contains(':')
+            && !s.contains('\0')
+            && !s.contains("..")
+    };
+    if !is_safe_stem(target_name) {
+        return Err("Nom de joueur invalide.".to_string());
+    }
     let state = mc.get_state().await;
     if state.status == "RUNNING" && state.active_world.as_deref() == Some(world_id) {
         let _ = mc
@@ -947,20 +960,8 @@ pub async fn delete_player_data(
             .await;
     }
 
-    let is_safe_stem = |s: &str| -> bool {
-        !s.is_empty()
-            && s != "."
-            && s != ".."
-            && !s.contains('/')
-            && !s.contains('\\')
-            && !s.contains('\0')
-            && !s.contains("..")
-    };
     let uuid = find_player_uuid(&world_path, target_name).filter(|u| is_safe_stem(u));
-    let mut stems: Vec<String> = Vec::new();
-    if is_safe_stem(target_name) {
-        stems.push(target_name.to_string());
-    }
+    let mut stems: Vec<String> = vec![target_name.to_string()];
     if let Some(ref u) = uuid {
         stems.push(u.clone());
     }

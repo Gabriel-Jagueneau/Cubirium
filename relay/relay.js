@@ -243,7 +243,7 @@ function flushAdminStateSync() {
     saveAdminTimer = null;
   }
   try {
-    const tmpPath = ADMIN_STATE_PATH + ".tmp";
+    const tmpPath = ADMIN_STATE_PATH + ".sync.tmp";
     const payload = JSON.stringify(adminState);
     fs.writeFileSync(tmpPath, payload, { encoding: "utf8", mode: 0o600 });
     fs.renameSync(tmpPath, ADMIN_STATE_PATH);
@@ -393,7 +393,7 @@ function flushRegistrySync() {
     saveRegistryTimer = null;
   }
   try {
-    const tmpPath = REGISTRY_PATH + ".tmp";
+    const tmpPath = REGISTRY_PATH + ".sync.tmp";
     const payload = JSON.stringify({ bySubdomain: registry.bySubdomain });
     fs.writeFileSync(tmpPath, payload, { encoding: "utf8", mode: 0o600 });
     fs.renameSync(tmpPath, REGISTRY_PATH);
@@ -1762,7 +1762,7 @@ const httpServer = http.createServer(async (req, res) => {
     }
     if (pathname === "/api/admin/unban-ip" && req.method === "POST") {
       const targetIp = normalizeIp(body.ip);
-      if (!isSafeBannableIp(targetIp)) {
+      if (!targetIp || FORBIDDEN_KEYS.has(targetIp)) {
         return sendJson(res, 400, { error: "IP invalide." });
       }
       delete adminState.bannedIps[targetIp];
