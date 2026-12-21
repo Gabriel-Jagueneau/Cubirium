@@ -45,13 +45,17 @@
       opacity: 0;
       visibility: visible !important;
       pointer-events: auto !important;
-      transform: scale(0.975);
+      filter: blur(14px);
+      transform: scale(0.96);
+      will-change: opacity, transform, filter;
       transition: opacity 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+                  filter 0.26s cubic-bezier(0.22, 1, 0.36, 1),
                   transform 0.28s cubic-bezier(0.22, 1, 0.36, 1) !important;
     }
     html.is-standalone-boot.is-boot-revealed #aboutModal,
     html.is-standalone-boot.is-boot-revealed #welcomeModal {
       opacity: 1 !important;
+      filter: blur(0px) !important;
       transform: scale(1) !important;
     }
     #standaloneBootLoader {
@@ -67,7 +71,9 @@
       border: 1px solid rgba(255, 255, 255, 0.12);
       border-radius: 20px;
       opacity: 1;
-      transition: opacity 0.16s ease, transform 0.16s ease;
+      filter: blur(0px);
+      will-change: opacity, transform, filter;
+      transition: opacity 0.15s ease, filter 0.15s ease, transform 0.15s ease;
     }
     html.is-boot-loading #standaloneBootLoader {
       display: flex !important;
@@ -77,7 +83,8 @@
     html.is-boot-hiding-loader #standaloneBootLoader,
     html.is-boot-ready #standaloneBootLoader {
       opacity: 0 !important;
-      transform: scale(0.96);
+      filter: blur(10px) !important;
+      transform: scale(0.94);
       pointer-events: none !important;
     }
     html.is-boot-gone #standaloneBootLoader {

@@ -10598,29 +10598,27 @@ async function bootAndMorphStandaloneWindow(label, targetW, targetH, imageUrls =
 
   if (typeof onBeforeReveal === 'function') onBeforeReveal();
 
-  // 1) Faire disparaître le loader compact avant tout resize (aucun jitter/étirement)
+  // 1) Faire disparaître le loader compact en opacity + blur avant le resize
   htmlEl.classList.add('is-boot-hiding-loader');
-  await new Promise((resolve) => setTimeout(resolve, 165));
+  await new Promise((resolve) => setTimeout(resolve, 155));
   htmlEl.classList.add('is-boot-gone');
 
-  // 2) Redimensionner la fenêtre pendant qu'elle est invisible (transition instantanée et propre)
-  try {
-    await fetch('/api/app/morph-window', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ label, width: targetW, height: targetH, durationMs: 0 })
-    });
-  } catch (_) { }
-  await new Promise((resolve) => setTimeout(resolve, 35));
+  // 2) Agrandir rapidement la fenêtre entre la disparition du loader et l'apparition de la page
+  fetch('/api/app/morph-window', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ label, width: targetW, height: targetH, durationMs: 190 })
+  }).catch(() => { });
+  await new Promise((resolve) => setTimeout(resolve, 195));
 
-  // 3) Monter le contenu à la taille finale exacte puis l'afficher en fondu propre
+  // 3) Révéler la page finale en opacity + blur
   htmlEl.classList.add('is-boot-ready');
   requestAnimationFrame(() => {
     requestAnimationFrame(() => {
       htmlEl.classList.add('is-boot-revealed');
       setTimeout(() => {
         htmlEl.classList.remove('is-boot-loading', 'is-boot-hiding-loader');
-      }, 280);
+      }, 300);
     });
   });
 }
