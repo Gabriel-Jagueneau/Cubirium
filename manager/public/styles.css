@@ -1993,7 +1993,8 @@ body.welcome-standalone-window .app-titlebar {
 .modal-card-update {
   max-width: 560px;
   width: 90%;
-  animation: fadeIn 0.22s ease-out;
+  box-sizing: border-box;
+  animation: modalCardIn 0.24s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .update-modal-content {
@@ -2238,6 +2239,7 @@ body.welcome-standalone-window .app-titlebar {
   height: min(78vh, 720px);
   max-height: calc(100vh - var(--titlebar-h, 34px) - 32px);
   margin: auto;
+  box-sizing: border-box;
   background: var(--bg-surface);
   border: 1px solid var(--border-color);
   border-radius: var(--radius-lg);
@@ -2772,9 +2774,11 @@ body.about-standalone-window .modal-card-about {
 
 .btn-close svg {
   display: block;
+  margin: auto;
   pointer-events: none;
   width: 16px;
   height: 16px;
+  flex-shrink: 0;
 }
 
 .modal-tabs {

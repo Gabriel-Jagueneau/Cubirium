@@ -13284,7 +13284,7 @@ function showUpdateOfferModal(updateData) {
   if (normalView) normalView.style.display = 'flex';
   if (progressView) progressView.style.display = 'none';
   if (footer) footer.style.display = 'flex';
-  if (closeBtn) closeBtn.style.display = 'block';
+  if (closeBtn) closeBtn.style.display = 'inline-flex';
   if (acceptBtn) {
     acceptBtn.disabled = false;
     acceptBtn.textContent = 'Mettre à jour';
@@ -13352,7 +13352,7 @@ async function startInAppUpdate() {
     if (title) title.textContent = 'Échec de la mise à jour';
     if (sub) sub.textContent = message || 'Une erreur est survenue lors du téléchargement.';
     if (footer) footer.style.display = 'flex';
-    if (closeBtn) closeBtn.style.display = 'block';
+    if (closeBtn) closeBtn.style.display = 'inline-flex';
     const acceptBtn = document.getElementById('btnAcceptUpdate');
     if (acceptBtn) {
       acceptBtn.textContent = 'Réessayer';
@@ -13394,7 +13394,7 @@ async function startInAppUpdate() {
           stopPolling();
           if (spinner) spinner.style.display = 'none';
           if (title) title.textContent = 'Mise à jour prête';
-          if (closeBtn) closeBtn.style.display = 'block';
+          if (closeBtn) closeBtn.style.display = 'inline-flex';
           if (footer) {
             footer.style.display = 'flex';
             const acceptBtn = document.getElementById('btnAcceptUpdate');
