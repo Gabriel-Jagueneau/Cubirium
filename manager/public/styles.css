@@ -1997,13 +1997,14 @@ body.welcome-standalone-window .app-titlebar {
   animation: modalCardIn 0.24s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.update-modal-content {
+.modal-content.update-modal-content {
   padding: 18px 24px 20px;
   display: flex;
   flex-direction: column;
   flex: 1 1 auto;
   min-height: 0;
   overflow: hidden;
+  scrollbar-gutter: auto;
 }
 
 #updateOfferNormalView {
@@ -2033,7 +2034,8 @@ body.welcome-standalone-window .app-titlebar {
   background: rgba(0, 0, 0, 0.25);
   border: 1px solid var(--border-color, rgba(255, 255, 255, 0.1));
   border-radius: 10px;
-  padding: 14px 16px;
+  padding: 16px 20px;
+  box-sizing: border-box;
   flex: 1 1 auto;
   min-height: 0;
   max-height: none;
