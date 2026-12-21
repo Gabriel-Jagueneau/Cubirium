@@ -72,6 +72,8 @@ function safeParseUrl(rawUrl) {
 
 process.on("uncaughtException", (err) => {
   console.error("[Relay] Uncaught exception:", err && err.stack ? err.stack : err);
+  try { flushRegistrySync(); flushAdminStateSync(); } catch (_) {}
+  process.exit(1);
 });
 process.on("unhandledRejection", (reason) => {
   console.error("[Relay] Unhandled rejection:", reason);
@@ -178,11 +180,10 @@ function isAllowedAdminOrigin(req) {
 }
 
 function isHttpsRequest(req) {
+  if (req.headers["x-forwarded-proto"] === "https") return true;
+  if (req.headers["x-real-ip"]) return true;
   const host = String(req.headers.host || "").split(":")[0].trim().toLowerCase();
-  if (host === "127.0.0.1" || host === "localhost") {
-    return req.headers["x-forwarded-proto"] === "https";
-  }
-  return true;
+  return host !== "127.0.0.1" && host !== "localhost";
 }
 
 function isAdminAuthorized(req) {
@@ -2491,6 +2492,7 @@ const mcTcpServer = net.createServer((playerSocket) => {
 // ============================================================================
 // Public Minecraft Bedrock UDP Relay (0.0.0.0:25565)
 // ============================================================================
+const bannedUdpLogAt = new Map();
 let globalUdpWindowStart = 0;
 let globalUdpCount = 0;
 const udpServer = dgram.createSocket("udp4");
@@ -2505,7 +2507,15 @@ udpServer.on("message", (msg, rinfo) => {
 
   const senderIp = normalizeIp(rinfo.address);
   if (isIpBanned(senderIp)) {
-    recordIpRateLimit(senderIp);
+    const last = bannedUdpLogAt.get(senderIp) || 0;
+    if (now - last > 10000) {
+      if (bannedUdpLogAt.size >= 2000) {
+        const firstKey = bannedUdpLogAt.keys().next().value;
+        if (firstKey !== undefined) bannedUdpLogAt.delete(firstKey);
+      }
+      bannedUdpLogAt.set(senderIp, now);
+      recordIpRateLimit(senderIp);
+    }
     return;
   }
   let ub = udpRateBuckets.get(senderIp);

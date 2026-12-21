@@ -130,7 +130,6 @@ select::placeholder {
 [style*="overflow-y: scroll"],
 [style*="overflow: scroll"] {
   overflow-y: auto;
-  overflow-y: overlay;
   scrollbar-gutter: stable;
 }
 
@@ -512,7 +511,6 @@ body.welcome-standalone-window .app-titlebar {
   right: 0;
   padding: 8px 12px 12px 12px;
   overflow-y: auto;
-  overflow-y: overlay;
   scrollbar-gutter: auto;
   background: transparent;
   pointer-events: none;
@@ -626,7 +624,6 @@ body.welcome-standalone-window .app-titlebar {
   z-index: 1;
   padding: 64px 12px 14px 12px;
   overflow-y: auto;
-  overflow-y: overlay;
   scrollbar-gutter: auto;
   display: flex;
   flex-direction: column;
@@ -1371,7 +1368,6 @@ body.welcome-standalone-window .app-titlebar {
   background-color: transparent;
   padding: 56px 14px 64px 10px;
   overflow-y: auto;
-  overflow-y: overlay;
   scrollbar-gutter: stable;
   font-family: 'JetBrains Mono', monospace;
   font-size: 0.83rem;
@@ -2809,7 +2805,6 @@ body.about-standalone-window .modal-card-about {
 .modal-content {
   padding: 24px 9px 24px 24px;
   overflow-y: auto;
-  overflow-y: overlay;
   scrollbar-gutter: stable;
   flex: 1;
   min-height: 0;
@@ -3787,7 +3782,6 @@ select option {
 .options-modal-content {
   padding: 20px 9px 20px 24px;
   overflow-y: auto;
-  overflow-y: overlay;
   scrollbar-gutter: stable;
   flex: 1;
   min-height: 0;
@@ -4052,7 +4046,6 @@ select option {
   right: 0;
   max-height: 245px;
   overflow-y: auto;
-  overflow-y: overlay;
   background: rgba(15, 21, 34, 0.98);
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 10px;
@@ -4284,7 +4277,6 @@ select option {
 .players-list-scroll {
   flex: 1;
   overflow-y: auto;
-  overflow-y: overlay;
   scrollbar-gutter: auto;
   max-height: 420px;
   padding-right: 0;
@@ -4911,7 +4903,6 @@ select option {
 .player-detail-body {
   padding: 18px 9px 18px 22px;
   overflow-y: auto;
-  overflow-y: overlay;
   scrollbar-gutter: stable;
   display: flex;
   flex-direction: column;
@@ -7553,7 +7544,6 @@ body.is-dragging-card * {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
-  overflow-y: overlay;
   scrollbar-gutter: stable;
 }
 

@@ -52,7 +52,7 @@ jobs:
         run: cargo test
 
       - name: Build Tauri NSIS installer
-        run: npx --yes @tauri-apps/cli@2.5.0 build --bundles nsis
+        run: npx --yes @tauri-apps/cli@2.13.1 build --bundles nsis
 
       - name: Prepare win-Cubirium.exe
         shell: pwsh

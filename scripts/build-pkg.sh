@@ -191,7 +191,7 @@ cp -R "$STAGING_APP" "$PKG_ROOT/"
 echo "-> Génération du paquet natif .pkg..."
 rm -f "$PKG_OUT"
 pkgbuild --root "$PKG_ROOT" \
-  --identifier "com.gabriel.cubirium" \
+  --identifier "fr.gabriel.cubirium" \
   --version "$APP_VERSION" \
   --install-location "/Applications" \
   --scripts "$PKG_SCRIPTS" \

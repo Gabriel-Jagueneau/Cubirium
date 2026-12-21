@@ -359,11 +359,11 @@ pub fn run() {
                                 async {
                                     let _ = st.minecraft.stop_world(false, None).await;
                                     let _ = st.tunnel.stop().await;
+                                    let _ = tokio::task::spawn_blocking(
+                                        services::minecraft_client::cleanup_temporary_launcher_profiles,
+                                    )
+                                    .await;
                                 },
-                            )
-                            .await;
-                            let _ = tokio::task::spawn_blocking(
-                                services::minecraft_client::cleanup_temporary_launcher_profiles,
                             )
                             .await;
                             handle.exit(0);

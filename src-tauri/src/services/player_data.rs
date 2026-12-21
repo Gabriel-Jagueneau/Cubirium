@@ -966,20 +966,29 @@ pub async fn delete_player_data(
         stems.push(u.clone());
     }
 
+    let props = mc.read_world_properties_map(&world_path);
+    let level_name = props
+        .get("level-name")
+        .map(|s| s.trim().to_string())
+        .filter(|s| is_safe_stem(s))
+        .unwrap_or_else(|| "world".to_string());
     let subdirs = [
-        "playerdata",
-        "world/playerdata",
-        "players/data",
-        "stats",
-        "world/stats",
-        "players/stats",
-        "advancements",
-        "world/advancements",
-        "players/advancements",
+        "playerdata".to_string(),
+        format!("{}/playerdata", level_name),
+        "world/playerdata".to_string(),
+        "players/data".to_string(),
+        "stats".to_string(),
+        format!("{}/stats", level_name),
+        "world/stats".to_string(),
+        "players/stats".to_string(),
+        "advancements".to_string(),
+        format!("{}/advancements", level_name),
+        "world/advancements".to_string(),
+        "players/advancements".to_string(),
     ];
 
     let mut deleted_files: Vec<String> = Vec::new();
-    for sub in subdirs {
+    for sub in &subdirs {
         let dir = world_path.join(sub);
         for stem in &stems {
             for ext in ["dat", "dat_old", "json"] {
@@ -993,8 +1002,10 @@ pub async fn delete_player_data(
 
     let lower_name = target_name.to_lowercase();
     let lower_uuid = uuid.as_deref().map(|u| u.to_lowercase());
+    let level_uc = format!("{}/usercache.json", level_name);
     for rel in [
         "usercache.json",
+        level_uc.as_str(),
         "world/usercache.json",
         "ops.json",
         "whitelist.json",

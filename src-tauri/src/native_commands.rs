@@ -115,11 +115,16 @@ pub async fn open_in_file_manager(app: AppHandle, path: String) -> Result<(), St
 
 #[tauri::command]
 pub async fn choose_folder(app: AppHandle) -> Result<Option<String>, String> {
-    let picked = app
-        .dialog()
-        .file()
-        .set_title("Sélectionnez le dossier de téléchargement")
-        .blocking_pick_folder();
+    let app_c = app.clone();
+    let picked = tokio::task::spawn_blocking(move || {
+        app_c
+            .dialog()
+            .file()
+            .set_title("Sélectionnez le dossier de téléchargement")
+            .blocking_pick_folder()
+    })
+    .await
+    .map_err(|e| e.to_string())?;
     Ok(picked.and_then(|fp| fp.into_path().ok().map(|p| p.to_string_lossy().to_string())))
 }
 
@@ -268,12 +273,17 @@ pub async fn choose_import_path(app: AppHandle) -> Result<Option<String>, String
     }
     #[cfg(not(target_os = "macos"))]
     {
-        let picked = app
-            .dialog()
-            .file()
-            .set_title("Sélectionnez une archive .zip de monde")
-            .add_filter("Archive monde", &["zip"])
-            .blocking_pick_file();
+        let app_c = app.clone();
+        let picked = tokio::task::spawn_blocking(move || {
+            app_c
+                .dialog()
+                .file()
+                .set_title("Sélectionnez une archive .zip de monde")
+                .add_filter("Archive monde", &["zip"])
+                .blocking_pick_file()
+        })
+        .await
+        .map_err(|e| e.to_string())?;
         Ok(picked.and_then(|fp| fp.into_path().ok().map(|p| p.to_string_lossy().to_string())))
     }
 }
@@ -294,12 +304,17 @@ pub async fn choose_mods_paths(app: AppHandle) -> Result<Vec<String>, String> {
     }
     #[cfg(not(target_os = "macos"))]
     {
-        let picked = app
-            .dialog()
-            .file()
-            .set_title("Sélectionnez des fichiers .jar, .zip ou .mrpack")
-            .add_filter("Mods & Modpacks", &["jar", "zip", "mrpack"])
-            .blocking_pick_files();
+        let app_c = app.clone();
+        let picked = tokio::task::spawn_blocking(move || {
+            app_c
+                .dialog()
+                .file()
+                .set_title("Sélectionnez des fichiers .jar, .zip ou .mrpack")
+                .add_filter("Mods & Modpacks", &["jar", "zip", "mrpack"])
+                .blocking_pick_files()
+        })
+        .await
+        .map_err(|e| e.to_string())?;
         let paths = picked
             .unwrap_or_default()
             .into_iter()

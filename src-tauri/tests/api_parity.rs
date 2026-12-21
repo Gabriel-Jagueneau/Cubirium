@@ -53,6 +53,25 @@ async fn test_api_parity_and_security() {
         .unwrap();
     assert_eq!(bad_origin.status().as_u16(), 403);
 
+    // 2b. Security: POST without session cookie rejected (401)
+    let no_cookie_post = client
+        .post(format!("{}/api/settings", base))
+        .json(&serde_json::json!({}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(no_cookie_post.status().as_u16(), 401);
+
+    // 2c. Security: GET / issues HttpOnly session cookie + CSP header
+    let root_resp = client.get(format!("{}/", base)).send().await.unwrap();
+    assert_eq!(root_resp.status().as_u16(), 200);
+    assert!(root_resp.headers().get("content-security-policy").is_some());
+    assert!(root_resp
+        .headers()
+        .get_all("set-cookie")
+        .iter()
+        .any(|v| v.to_str().unwrap_or("").starts_with("cubirium_session=")));
+
     // 3. GET /api/status
     let st_resp = client.get(format!("{}/api/status", base)).send().await.unwrap();
     assert_eq!(st_resp.status().as_u16(), 200);

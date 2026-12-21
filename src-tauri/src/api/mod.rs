@@ -59,6 +59,36 @@ fn is_allowed_origin(origin: &str) -> bool {
     matches!(host, "localhost" | "127.0.0.1" | "::1" | "[::1]") && port == Some(4567)
 }
 
+fn api_session_token() -> &'static str {
+    static TOKEN: once_cell::sync::Lazy<String> = once_cell::sync::Lazy::new(|| {
+        format!("{}{}", uuid::Uuid::new_v4().simple(), uuid::Uuid::new_v4().simple())
+    });
+    TOKEN.as_str()
+}
+
+fn has_valid_session_cookie(req: &Request) -> bool {
+    let expected = api_session_token();
+    let Some(raw) = req.headers().get(header::COOKIE).and_then(|v| v.to_str().ok()) else {
+        return false;
+    };
+    for part in raw.split(';') {
+        if let Some((k, v)) = part.trim().split_once('=') {
+            if k.trim() == "cubirium_session" {
+                let got = v.trim().as_bytes();
+                let exp = expected.as_bytes();
+                if got.len() == exp.len() {
+                    let mut diff = 0u8;
+                    for (a, b) in got.iter().zip(exp.iter()) {
+                        diff |= a ^ b;
+                    }
+                    return diff == 0;
+                }
+            }
+        }
+    }
+    false
+}
+
 async fn security_middleware(req: Request, next: Next) -> Response {
     let host = req
         .headers()
@@ -105,6 +135,14 @@ async fn security_middleware(req: Request, next: Next) -> Response {
     }
 
     let req_path = req.uri().path().to_string();
+    if req.method() == Method::POST && req_path.starts_with("/api/") && !has_valid_session_cookie(&req) {
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(json!({ "error": "Session locale invalide ou expirée." })),
+        )
+            .into_response();
+    }
+    let is_html_route = req_path == "/" || req_path.ends_with(".html");
     let mut resp = next.run(req).await;
     let headers = resp.headers_mut();
     headers.insert(
@@ -115,8 +153,22 @@ async fn security_middleware(req: Request, next: Next) -> Response {
         header::X_FRAME_OPTIONS,
         HeaderValue::from_static("SAMEORIGIN"),
     );
-    if req_path == "/"
-        || req_path.ends_with(".html")
+    if is_html_route {
+        let cookie_val = format!(
+            "cubirium_session={}; HttpOnly; SameSite=Strict; Path=/",
+            api_session_token()
+        );
+        if let Ok(hv) = HeaderValue::from_str(&cookie_val) {
+            headers.append(header::SET_COOKIE, hv);
+        }
+        headers.insert(
+            header::CONTENT_SECURITY_POLICY,
+            HeaderValue::from_static(
+                "default-src 'self'; img-src 'self' data: blob: https:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' http://127.0.0.1:4567 http://localhost:4567 https://api.github.com https://mc-heads.net https://minotar.net; base-uri 'self'; object-src 'none'; frame-ancestors 'none'",
+            ),
+        );
+    }
+    if is_html_route
         || req_path.ends_with(".js")
         || req_path.ends_with(".css")
         || req_path.starts_with("/api/")
@@ -560,7 +612,8 @@ async fn post_apply_update(
     {
         return (StatusCode::BAD_REQUEST, Json(json!({ "error": "Version cible invalide" })));
     }
-    let expected_sha256 = body["sha256"]
+    // Vérifier aussi le SHA-256 directement depuis l'API GitHub (au lieu de faire confiance au POST client)
+    let mut expected_sha256 = body["sha256"]
         .as_str()
         .map(|s| {
             let trimmed = s.trim();
@@ -618,6 +671,35 @@ async fn post_apply_update(
             .timeout(Duration::from_secs(300))
             .build()
             .unwrap_or_default();
+
+        // Tenter de récupérer le digest SHA-256 officiel directement depuis GitHub API
+        if let Ok(meta_resp) = client
+            .get(format!(
+                "https://api.github.com/repos/Gabriel-Jagueneau/Cubirium/releases/tags/v{}",
+                target_ver
+            ))
+            .send()
+            .await
+        {
+            if meta_resp.status().is_success() {
+                if let Ok(rel) = meta_resp.json::<Value>().await {
+                    if let Some(assets) = rel["assets"].as_array() {
+                        for a in assets {
+                            let n = a["name"].as_str().unwrap_or("");
+                            if n.eq_ignore_ascii_case(&fname) {
+                                if let Some(d) = a["digest"].as_str() {
+                                    let hex = d.strip_prefix("sha256:").unwrap_or(d).to_lowercase();
+                                    if hex.len() == 64 && hex.chars().all(|c| c.is_ascii_hexdigit()) {
+                                        expected_sha256 = Some(hex);
+                                    }
+                                }
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+        }
 
         let resp = match client.get(&dl_url).send().await {
             Ok(r) if r.status().is_success() => r,
@@ -788,8 +870,8 @@ fn launch_downloaded_installer(installer_path: &std::path::Path) -> Result<bool,
         let ps = format!(
             r#"
 $ErrorActionPreference = 'SilentlyContinue'
-try {{ Wait-Process -Id {pid} -Timeout 12 -ErrorAction SilentlyContinue }} catch {{}}
-Start-Sleep -Milliseconds 400
+try {{ Wait-Process -Id {pid} -Timeout 30 -ErrorAction SilentlyContinue }} catch {{}}
+Start-Sleep -Milliseconds 500
 $inst = '{inst}'
 if (Test-Path $inst) {{
   $p = Start-Process -FilePath $inst -ArgumentList '/S' -Wait -PassThru
@@ -797,6 +879,7 @@ if (Test-Path $inst) {{
     Start-Process -FilePath $inst
     exit 0
   }}
+  Remove-Item -Path $inst -Force -ErrorAction SilentlyContinue
   $exe = Join-Path $env:LOCALAPPDATA 'Cubirium\Cubirium.exe'
   if (Test-Path $exe) {{
     Start-Process -FilePath $exe
@@ -1988,8 +2071,12 @@ async fn get_download_export(
     let Some((path, name)) = state.minecraft.take_pending_export(tok).await else {
         return (StatusCode::NOT_FOUND, Json(json!({ "error": "Export expiré ou introuvable." }))).into_response();
     };
-    let Ok(bytes) = fs::read(&path) else {
-        return (StatusCode::NOT_FOUND, Json(json!({ "error": "Fichier export introuvable." }))).into_response();
+    let file = match tokio::fs::File::open(&path).await {
+        Ok(f) => f,
+        Err(_) => {
+            let _ = fs::remove_file(&path);
+            return (StatusCode::NOT_FOUND, Json(json!({ "error": "Fichier export introuvable." }))).into_response();
+        }
     };
     let dl_name: String = q
         .file
@@ -1997,7 +2084,28 @@ async fn get_download_export(
         .chars()
         .filter(|c| !matches!(c, '"' | '\\' | '\r' | '\n' | '\0'))
         .collect();
-    let _ = fs::remove_file(&path);
+    let cleanup_path = path.clone();
+    let stream = futures_util::stream::unfold((file, true, cleanup_path), |(mut f, active, cp)| async move {
+        use tokio::io::AsyncReadExt;
+        if !active {
+            return None;
+        }
+        let mut buf = vec![0u8; 64 * 1024];
+        match f.read(&mut buf).await {
+            Ok(0) => {
+                let _ = tokio::fs::remove_file(&cp).await;
+                None
+            }
+            Ok(n) => {
+                buf.truncate(n);
+                Some((Ok::<Vec<u8>, std::io::Error>(buf), (f, true, cp)))
+            }
+            Err(e) => {
+                let _ = tokio::fs::remove_file(&cp).await;
+                Some((Err(e), (f, false, cp)))
+            }
+        }
+    });
     Response::builder()
         .status(StatusCode::OK)
         .header(header::CONTENT_TYPE, "application/zip")
@@ -2005,7 +2113,7 @@ async fn get_download_export(
             header::CONTENT_DISPOSITION,
             format!("attachment; filename=\"{}\"", dl_name),
         )
-        .body(Body::from(bytes))
+        .body(Body::from_stream(stream))
         .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
 }
 
@@ -2819,6 +2927,9 @@ async fn fallback_handler(State(state): State<AppState>, req: Request) -> Respon
             let bytes = axum::body::Bytes::from(raw);
             if flen <= 2 * 1024 * 1024 {
                 if let Ok(mut guard) = static_file_cache().write() {
+                    if guard.len() >= 64 {
+                        guard.clear();
+                    }
                     guard.insert(candidate.clone(), (mtime, flen, bytes.clone()));
                 }
             }

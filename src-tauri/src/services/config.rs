@@ -7,8 +7,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
-pub const DEFAULT_CUBIRIUM_HOST: &str = "141.253.126.241";
-pub const DEFAULT_CUBIRIUM_PORT: u16 = 80;
+pub const DEFAULT_CUBIRIUM_HOST: &str = "relay.cubirium.fr";
+pub const DEFAULT_CUBIRIUM_PORT: u16 = 443;
 pub const CUBIRIUM_DOMAIN: &str = "cubirium.fr";
 
 static CACHED_DOWNLOADS_DIR: OnceCell<PathBuf> = OnceCell::new();
@@ -387,6 +387,9 @@ pub fn get_settings() -> AppSettings {
             if cfg.tunnel_provider.trim().is_empty()
                 || cfg.tunnel_provider == "bore"
                 || cfg.tunnel_relay_host == "bore.pub"
+                || (cfg.tunnel_provider == "cubirium"
+                    && cfg.tunnel_relay_host == "141.253.126.241"
+                    && cfg.tunnel_relay_port == 80)
             {
                 cfg.tunnel_provider = "cubirium".to_string();
                 cfg.tunnel_relay_host = DEFAULT_CUBIRIUM_HOST.to_string();
@@ -417,13 +420,17 @@ pub fn get_settings() -> AppSettings {
             }
             return cfg;
         }
-        // JSON corrompu : conserver une copie .corrupt au lieu d'écraser silencieusement
+        // JSON corrompu : sauvegarder une seule copie .corrupt par version du fichier et conserver un fallback stable en cache
         let _ = fs::copy(&path, path.with_extension("json.corrupt"));
-        return settings_cache()
+        let fallback = settings_cache()
             .read()
             .ok()
             .and_then(|g| g.as_ref().map(|(_, _, c)| c.clone()))
             .unwrap_or_default();
+        if let Ok(mut guard) = settings_cache().write() {
+            *guard = Some((mtime, flen, fallback.clone()));
+        }
+        return fallback;
     }
 
     let initial = AppSettings::default();

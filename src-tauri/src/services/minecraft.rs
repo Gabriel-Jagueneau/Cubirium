@@ -516,114 +516,6 @@ impl MinecraftService {
             .sum()
     }
 
-    fn count_mca_files(dir: &Path) -> usize {
-        if !dir.exists() {
-            return 0;
-        }
-        WalkDir::new(dir)
-            .max_depth(3)
-            .into_iter()
-            .flatten()
-            .filter(|e| {
-                e.file_type().is_file()
-                    && e.path()
-                        .extension()
-                        .map(|x| x.eq_ignore_ascii_case("mca"))
-                        .unwrap_or(false)
-            })
-            .count()
-    }
-
-    /// Résout les informations d'une dimension en supportant à la fois :
-    /// - l'ancien format Minecraft / Paper (`world/region`, `world/DIM-1`, `world_nether`, `world/DIM1`, `world_the_end`)
-    /// - le format Minecraft 26.x (`world/dimensions/minecraft/{overworld,the_nether,the_end}`)
-    fn inspect_dimension(
-        world_path: &Path,
-        level_name: &str,
-        dim_id: &str,
-    ) -> (bool, u64, usize, String) {
-        let data_dir = world_path.join(level_name);
-        let modern_base = data_dir.join("dimensions").join("minecraft");
-
-        let (modern_dir, classic_dirs): (PathBuf, Vec<PathBuf>) = match dim_id {
-            "overworld" => (
-                modern_base.join("overworld"),
-                vec![data_dir.join("region"), data_dir.join("entities"), data_dir.join("poi")],
-            ),
-            "nether" => (
-                modern_base.join("the_nether"),
-                vec![
-                    data_dir.join("DIM-1"),
-                    world_path.join(format!("{}_nether", level_name)),
-                    world_path.join("world_nether"),
-                ],
-            ),
-            "the_end" => (
-                modern_base.join("the_end"),
-                vec![
-                    data_dir.join("DIM1"),
-                    world_path.join(format!("{}_the_end", level_name)),
-                    world_path.join("world_the_end"),
-                ],
-            ),
-            _ => return (false, 0, 0, String::new()),
-        };
-
-        // 1. Format moderne Minecraft 26.x (`world/dimensions/minecraft/<dim>`)
-        if modern_dir.exists() {
-            let region_dir = modern_dir.join("region");
-            let mca_count = Self::count_mca_files(&region_dir);
-            let bytes = Self::dir_size_bytes(&modern_dir);
-            let is_loaded = mca_count > 0 || bytes > 0;
-            let rel = modern_dir
-                .strip_prefix(world_path)
-                .unwrap_or(&modern_dir)
-                .to_string_lossy()
-                .to_string();
-            return (is_loaded, if is_loaded { bytes } else { 0 }, mca_count, rel);
-        }
-
-        // 2. Format classique (≤ 1.21.x / Paper / Spigot / Forge / NeoForge)
-        if dim_id == "overworld" {
-            let region_dir = &classic_dirs[0];
-            let mca_count = Self::count_mca_files(region_dir);
-            let bytes: u64 = classic_dirs.iter().map(|p| Self::dir_size_bytes(p)).sum();
-            let is_loaded = region_dir.exists() && (mca_count > 0 || bytes > 0);
-            let rel = format!("{}/region", level_name);
-            return (is_loaded, if is_loaded { bytes } else { 0 }, mca_count, rel);
-        }
-
-        for cand in &classic_dirs {
-            if cand.exists() {
-                let region_sub = if cand.join("region").exists() {
-                    cand.join("region")
-                } else if cand.join("DIM-1").join("region").exists() {
-                    cand.join("DIM-1").join("region")
-                } else if cand.join("DIM1").join("region").exists() {
-                    cand.join("DIM1").join("region")
-                } else {
-                    cand.clone()
-                };
-                let mca_count = Self::count_mca_files(&region_sub);
-                let bytes = Self::dir_size_bytes(cand);
-                let is_loaded = mca_count > 0 || bytes > 0;
-                let rel = cand
-                    .strip_prefix(world_path)
-                    .unwrap_or(cand)
-                    .to_string_lossy()
-                    .to_string();
-                return (is_loaded, if is_loaded { bytes } else { 0 }, mca_count, rel);
-            }
-        }
-
-        let fallback = match dim_id {
-            "nether" => format!("{}/DIM-1", level_name),
-            "the_end" => format!("{}/DIM1", level_name),
-            _ => format!("{}/region", level_name),
-        };
-        (false, 0, 0, fallback)
-    }
-
     fn format_bytes(bytes: u64) -> String {
         let base: f64 = if cfg!(target_os = "macos") { 1000.0 } else { 1024.0 };
         let kb = base;
@@ -799,12 +691,8 @@ impl MinecraftService {
         };
         let total_runtime = base_runtime + elapsed;
 
-        let (ow_loaded, ow_bytes, ow_regions, ow_folder) =
-            Self::inspect_dimension(path, &level_name, "overworld");
-        let (ne_loaded, ne_bytes, ne_regions, ne_folder) =
-            Self::inspect_dimension(path, &level_name, "nether");
-        let (en_loaded, en_bytes, en_regions, en_folder) =
-            Self::inspect_dimension(path, &level_name, "the_end");
+        let (world_bytes, (ow_loaded, ow_bytes, ow_regions, ow_folder), (ne_loaded, ne_bytes, ne_regions, ne_folder), (en_loaded, en_bytes, en_regions, en_folder)) =
+            Self::inspect_world_sizes_single_pass(path, &level_name);
 
         let dimensions = json!([
             {
@@ -841,7 +729,6 @@ impl MinecraftService {
             .map(|h| h.status.as_str())
             .unwrap_or("healthy");
 
-        let world_bytes = Self::dir_size_bytes(path);
         Some(json!({
             "id": id,
             "name": id,
@@ -997,13 +884,152 @@ impl MinecraftService {
         }
     }
 
-    fn runtime_base_dir() -> PathBuf {
-        #[cfg(target_os = "windows")]
-        {
-            if let Ok(local) = std::env::var("LOCALAPPDATA") {
-                return PathBuf::from(local).join("Cubirium").join("runtime");
+    /// Parcours unique (single-pass WalkDir) d'un monde : calcule la taille totale
+    /// ainsi que l'état, la taille et le nombre de fichiers .mca pour Overworld, Nether et End.
+    fn inspect_world_sizes_single_pass(
+        world_path: &Path,
+        level_name: &str,
+    ) -> (
+        u64,
+        (bool, u64, usize, String),
+        (bool, u64, usize, String),
+        (bool, u64, usize, String),
+    ) {
+        let data_dir = world_path.join(level_name);
+        let modern_base = data_dir.join("dimensions").join("minecraft");
+        let mod_ow = modern_base.join("overworld");
+        let mod_ne = modern_base.join("the_nether");
+        let mod_en = modern_base.join("the_end");
+
+        let cls_ow_dirs = [data_dir.join("region"), data_dir.join("entities"), data_dir.join("poi")];
+        let cls_ne_dir = [
+            data_dir.join("DIM-1"),
+            world_path.join(format!("{}_nether", level_name)),
+            world_path.join("world_nether"),
+        ]
+        .into_iter()
+        .find(|p| p.exists());
+        let cls_en_dir = [
+            data_dir.join("DIM1"),
+            world_path.join(format!("{}_the_end", level_name)),
+            world_path.join("world_the_end"),
+        ]
+        .into_iter()
+        .find(|p| p.exists());
+
+        let use_mod_ow = mod_ow.exists();
+        let use_mod_ne = mod_ne.exists();
+        let use_mod_en = mod_en.exists();
+
+        let mut total_bytes: u64 = 0;
+        let mut ow_bytes: u64 = 0;
+        let mut ow_mca: usize = 0;
+        let mut ne_bytes: u64 = 0;
+        let mut ne_mca: usize = 0;
+        let mut en_bytes: u64 = 0;
+        let mut en_mca: usize = 0;
+
+        let is_mca = |p: &Path| {
+            p.extension()
+                .map(|x| x.eq_ignore_ascii_case("mca"))
+                .unwrap_or(false)
+        };
+
+        for entry in walkdir::WalkDir::new(world_path).into_iter().flatten() {
+            if !entry.file_type().is_file() {
+                continue;
+            }
+            let sz = entry.metadata().map(|m| m.len()).unwrap_or(0);
+            total_bytes = total_bytes.saturating_add(sz);
+            let p = entry.path();
+            let mca = is_mca(p);
+
+            if use_mod_ow {
+                if p.starts_with(&mod_ow) {
+                    ow_bytes = ow_bytes.saturating_add(sz);
+                    if mca && p.parent() == Some(mod_ow.join("region").as_path()) {
+                        ow_mca += 1;
+                    }
+                }
+            } else if cls_ow_dirs.iter().any(|d| p.starts_with(d)) {
+                ow_bytes = ow_bytes.saturating_add(sz);
+                if mca && p.parent() == Some(cls_ow_dirs[0].as_path()) {
+                    ow_mca += 1;
+                }
+            }
+
+            if use_mod_ne {
+                if p.starts_with(&mod_ne) {
+                    ne_bytes = ne_bytes.saturating_add(sz);
+                    if mca && p.parent() == Some(mod_ne.join("region").as_path()) {
+                        ne_mca += 1;
+                    }
+                }
+            } else if let Some(ref d) = cls_ne_dir {
+                if p.starts_with(d) {
+                    ne_bytes = ne_bytes.saturating_add(sz);
+                    if mca {
+                        ne_mca += 1;
+                    }
+                }
+            }
+
+            if use_mod_en {
+                if p.starts_with(&mod_en) {
+                    en_bytes = en_bytes.saturating_add(sz);
+                    if mca && p.parent() == Some(mod_en.join("region").as_path()) {
+                        en_mca += 1;
+                    }
+                }
+            } else if let Some(ref d) = cls_en_dir {
+                if p.starts_with(d) {
+                    en_bytes = en_bytes.saturating_add(sz);
+                    if mca {
+                        en_mca += 1;
+                    }
+                }
             }
         }
+
+        let rel = |p: &Path| {
+            p.strip_prefix(world_path)
+                .unwrap_or(p)
+                .to_string_lossy()
+                .to_string()
+        };
+
+        let ow_loaded = (use_mod_ow || cls_ow_dirs[0].exists()) && (ow_mca > 0 || ow_bytes > 0);
+        let ow_folder = if use_mod_ow {
+            rel(&mod_ow)
+        } else {
+            format!("{}/region", level_name)
+        };
+        let ne_loaded = (use_mod_ne || cls_ne_dir.is_some()) && (ne_mca > 0 || ne_bytes > 0);
+        let ne_folder = if use_mod_ne {
+            rel(&mod_ne)
+        } else if let Some(ref d) = cls_ne_dir {
+            rel(d)
+        } else {
+            format!("{}/DIM-1", level_name)
+        };
+        let en_loaded = (use_mod_en || cls_en_dir.is_some()) && (en_mca > 0 || en_bytes > 0);
+        let en_folder = if use_mod_en {
+            rel(&mod_en)
+        } else if let Some(ref d) = cls_en_dir {
+            rel(d)
+        } else {
+            format!("{}/DIM1", level_name)
+        };
+
+        (
+            total_bytes,
+            (ow_loaded, if ow_loaded { ow_bytes } else { 0 }, ow_mca, ow_folder),
+            (ne_loaded, if ne_loaded { ne_bytes } else { 0 }, ne_mca, ne_folder),
+            (en_loaded, if en_loaded { en_bytes } else { 0 }, en_mca, en_folder),
+        )
+    }
+
+    fn runtime_base_dir() -> PathBuf {
         resolve_base_data_dir().join("runtime")
     }
 
@@ -1015,9 +1041,13 @@ impl MinecraftService {
             "java"
         };
 
-        // 1. Local Cubirium runtimes
+        // 1. Local Cubirium runtimes (avec repli lecture sur l'ancien dossier %LOCALAPPDATA%\Cubirium\runtime sous Windows)
         let mut rt_dirs = vec![Self::runtime_base_dir(), app_support_dir().join("runtime")];
         rt_dirs.push(legacy_app_support_dir().join("runtime"));
+        #[cfg(target_os = "windows")]
+        if let Ok(local) = std::env::var("LOCALAPPDATA") {
+            rt_dirs.push(PathBuf::from(local).join("Cubirium").join("runtime"));
+        }
         for rt in rt_dirs {
             if let Ok(entries) = fs::read_dir(&rt) {
                 for e in entries.flatten() {

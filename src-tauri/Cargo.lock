@@ -778,7 +778,7 @@ dependencies = [
 
 [[package]]
 name = "cubirium"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -793,6 +793,7 @@ dependencies = [
  "rand 0.8.8",
  "regex",
  "reqwest 0.12.28",
+ "rustls",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -804,12 +805,14 @@ dependencies = [
  "tauri-plugin-global-shortcut",
  "tauri-plugin-opener",
  "tokio",
+ "tokio-rustls",
  "tokio-stream",
  "toml 0.8.23",
  "tower-http",
  "url",
  "uuid",
  "walkdir",
+ "webpki-roots",
  "zip",
  "zstd",
 ]

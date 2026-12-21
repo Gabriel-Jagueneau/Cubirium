@@ -8,12 +8,77 @@ use serde_json::{json, Value};
 use std::collections::{HashMap, VecDeque};
 use std::fs::{self, OpenOptions};
 use std::io::Write as _;
+use std::pin::Pin;
 use std::sync::Arc;
+use std::task::{Context, Poll};
 use std::time::{Duration, Instant};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadBuf};
 use tokio::net::{TcpStream, UdpSocket};
 use tokio::sync::{broadcast, mpsc, Mutex, RwLock};
 use tokio::task::JoinHandle;
+
+enum RelayStream {
+    Plain(TcpStream),
+    Tls(tokio_rustls::client::TlsStream<TcpStream>),
+}
+
+impl AsyncRead for RelayStream {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &mut ReadBuf<'_>,
+    ) -> Poll<std::io::Result<()>> {
+        match &mut *self {
+            RelayStream::Plain(s) => Pin::new(s).poll_read(cx, buf),
+            RelayStream::Tls(s) => Pin::new(s).poll_read(cx, buf),
+        }
+    }
+}
+
+impl AsyncWrite for RelayStream {
+    fn poll_write(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &[u8],
+    ) -> Poll<std::io::Result<usize>> {
+        match &mut *self {
+            RelayStream::Plain(s) => Pin::new(s).poll_write(cx, buf),
+            RelayStream::Tls(s) => Pin::new(s).poll_write(cx, buf),
+        }
+    }
+
+    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        match &mut *self {
+            RelayStream::Plain(s) => Pin::new(s).poll_flush(cx),
+            RelayStream::Tls(s) => Pin::new(s).poll_flush(cx),
+        }
+    }
+
+    fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        match &mut *self {
+            RelayStream::Plain(s) => Pin::new(s).poll_shutdown(cx),
+            RelayStream::Tls(s) => Pin::new(s).poll_shutdown(cx),
+        }
+    }
+}
+
+fn tls_connector() -> Result<tokio_rustls::TlsConnector, String> {
+    static CONFIG: once_cell::sync::OnceCell<Arc<rustls::ClientConfig>> =
+        once_cell::sync::OnceCell::new();
+    let cfg = CONFIG.get_or_try_init(|| {
+        #[allow(deprecated)]
+        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let mut root_store = rustls::RootCertStore::empty();
+        root_store.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+        let client_cfg = rustls::ClientConfig::builder_with_provider(provider)
+            .with_safe_default_protocol_versions()
+            .map_err(|e| format!("Config TLS invalide: {}", e))?
+            .with_root_certificates(root_store)
+            .with_no_client_auth();
+        Ok::<Arc<rustls::ClientConfig>, String>(Arc::new(client_cfg))
+    })?;
+    Ok(tokio_rustls::TlsConnector::from(cfg.clone()))
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -347,7 +412,11 @@ impl TunnelService {
 
     async fn relay_base_url(&self) -> String {
         let inner = self.inner.read().await;
-        format!("http://{}:{}", inner.relay_host, inner.relay_port)
+        if inner.relay_port == 443 {
+            format!("https://{}", inner.relay_host)
+        } else {
+            format!("http://{}:{}", inner.relay_host, inner.relay_port)
+        }
     }
 
     pub async fn check_subdomain(&self, subdomain: &str) -> Result<Value, (u16, String)> {
@@ -693,8 +762,8 @@ impl TunnelService {
         host: &str,
         port: u16,
         is_cubirium: bool,
-    ) -> Result<(TcpStream, Vec<u8>), String> {
-        let mut stream = tokio::time::timeout(
+    ) -> Result<(RelayStream, Vec<u8>), String> {
+        let raw_stream = tokio::time::timeout(
             Duration::from_secs(10),
             TcpStream::connect((host, port)),
         )
@@ -702,7 +771,23 @@ impl TunnelService {
         .map_err(|_| "Timeout connexion au relais".to_string())?
         .map_err(|e| format!("Erreur connexion relais: {}", e))?;
 
-        let _ = stream.set_nodelay(true);
+        let _ = raw_stream.set_nodelay(true);
+
+        let mut stream = if is_cubirium && port == 443 {
+            let connector = tls_connector()?;
+            let server_name = rustls::pki_types::ServerName::try_from(host.to_string())
+                .map_err(|_| format!("Nom d'hôte TLS invalide: {}", host))?;
+            let tls_stream = tokio::time::timeout(
+                Duration::from_secs(10),
+                connector.connect(server_name, raw_stream),
+            )
+            .await
+            .map_err(|_| "Timeout handshake TLS relais".to_string())?
+            .map_err(|e| format!("Erreur TLS relais: {}", e))?;
+            RelayStream::Tls(tls_stream)
+        } else {
+            RelayStream::Plain(raw_stream)
+        };
 
         if !is_cubirium {
             return Ok((stream, Vec::new()));
@@ -842,7 +927,7 @@ impl TunnelService {
                 obj
             };
 
-            let (mut reader, writer) = stream.into_split();
+            let (mut reader, writer) = tokio::io::split(stream);
             let writer = Arc::new(Mutex::new(writer));
 
             let hello_bytes = format!("{}\0", hello);
@@ -979,7 +1064,7 @@ impl TunnelService {
         msg: &Value,
         inner: &Arc<RwLock<TunnelInner>>,
         sse_tx: &broadcast::Sender<Value>,
-        writer: &Arc<Mutex<tokio::net::tcp::OwnedWriteHalf>>,
+        writer: &Arc<Mutex<tokio::io::WriteHalf<RelayStream>>>,
         udp_peers: &Arc<Mutex<HashMap<String, (Arc<UdpSocket>, Instant)>>>,
         host: &str,
         port: u16,
@@ -1169,7 +1254,7 @@ impl TunnelService {
         peer: String,
         payload: Vec<u8>,
         udp_peers: &Arc<Mutex<HashMap<String, (Arc<UdpSocket>, Instant)>>>,
-        writer: &Arc<Mutex<tokio::net::tcp::OwnedWriteHalf>>,
+        writer: &Arc<Mutex<tokio::io::WriteHalf<RelayStream>>>,
         local_bedrock_port: u16,
     ) {
         let sock = {
