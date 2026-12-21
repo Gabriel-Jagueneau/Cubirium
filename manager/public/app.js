@@ -10252,26 +10252,48 @@ if (document.readyState === 'loading') {
   syncAppVersionLabels();
 }
 
-function showCurrentUpdateNotes() {
-  const version = getAppVersion() || '—';
-  const summary = {
-    version: version,
-    releaseName: `Cubirium v${version}`,
-    releaseNotes: `### Nouveautés et Améliorations (v${version})
-
-- **Sécurité Locale & Isolation Réseau** :
-  - Écoute restreinte à \`127.0.0.1:4567\`, protection stricte anti-CSRF et anti-DNS Rebinding, et suppression des appels shell sur l'ouverture de liens ou dossiers.
-- **Relais Oracle & Capacité Multi-Joueurs** :
-  - Pages publiques minimales sur les sous-domaines \`*.cubirium.fr\` (statut en direct, dernière activité, page \`404\` dédiée et protection anti-scan \`429\`) sans aucune fuite d'IP.
-  - Plafonds ajustés pour supporter sereinement 20+ joueurs simultanés (Java & Bedrock Crossplay) et limite \`max-players\` bornée de \`1\` à \`100\` dans l'application.
-- **Harmonisation de l'Interface** :
-  - Alignement des menus déroulants de \`server.properties\` sur les champs numériques et rayon de bordure unifié sur le renommage de monde.`
+async function showCurrentUpdateNotes() {
+  const version = getAppVersion() || '';
+  const initialSummary = {
+    version: version || '—',
+    releaseName: version ? `Cubirium v${version}` : 'Cubirium',
+    releaseNotes: 'Chargement des notes de version depuis GitHub...'
   };
-  showUpdateSummaryModal(summary);
+  showUpdateSummaryModal(initialSummary);
   const title = document.getElementById('updateSummaryTitle');
   if (title) title.textContent = 'Notes de version';
   const subtitle = document.getElementById('updateSummarySubtitle');
-  if (subtitle) subtitle.textContent = 'Nouveautés et améliorations de Cubirium';
+  if (subtitle) subtitle.textContent = 'Récupération depuis GitHub...';
+
+  const notesEl = document.getElementById('updateSummaryNotesContent');
+  const versionBadge = document.getElementById('updateSummaryVersionBadge');
+  try {
+    const query = version ? `?version=${encodeURIComponent(version)}` : '';
+    const res = await fetch(`/api/app/release-notes${query}`);
+    const data = await res.json();
+    if (data && data.success) {
+      const resolvedVer = data.version || version;
+      if (versionBadge && resolvedVer) versionBadge.textContent = `Version v${resolvedVer}`;
+      if (subtitle) subtitle.textContent = 'Notes officielles récupérées depuis GitHub';
+      if (notesEl) {
+        const rawNotes = (data.releaseNotes || '').trim() || 'Aucune note publiée pour cette version.';
+        notesEl.innerHTML = typeof renderMarkdownToHtml === 'function'
+          ? renderMarkdownToHtml(rawNotes)
+          : escapeHtml(rawNotes);
+      }
+      return;
+    }
+    if (subtitle) subtitle.textContent = 'GitHub indisponible';
+    if (notesEl) {
+      const msg = (data && data.error) || 'Impossible de récupérer les notes de version depuis GitHub.';
+      notesEl.textContent = msg;
+    }
+  } catch (_) {
+    if (subtitle) subtitle.textContent = 'GitHub indisponible';
+    if (notesEl) {
+      notesEl.textContent = 'Impossible de récupérer les notes de version depuis GitHub. Vérifiez votre connexion internet.';
+    }
+  }
 }
 window.showCurrentUpdateNotes = showCurrentUpdateNotes;
 

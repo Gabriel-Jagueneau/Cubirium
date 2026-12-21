@@ -202,6 +202,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/app/toggle-maximize", post(post_toggle_maximize))
         .route("/api/app/close-window", post(post_close_window))
         .route("/api/app/version", get(get_app_version))
+        .route("/api/app/release-notes", get(get_release_notes))
         .route("/api/app/check-update", get(get_check_update))
         .route("/api/app/update-summary", get(get_update_summary))
         .route("/api/app/apply-update", post(post_apply_update))
@@ -466,6 +467,94 @@ async fn post_close_window(
 
 async fn get_app_version() -> Json<Value> {
     Json(json!({ "version": APP_VERSION }))
+}
+
+#[derive(serde::Deserialize, Default)]
+struct ReleaseNotesQuery {
+    version: Option<String>,
+}
+
+async fn get_release_notes(Query(q): Query<ReleaseNotesQuery>) -> Json<Value> {
+    static NOTES_CACHE: once_cell::sync::Lazy<
+        tokio::sync::RwLock<std::collections::HashMap<String, (std::time::Instant, Value)>>,
+    > = once_cell::sync::Lazy::new(|| tokio::sync::RwLock::new(std::collections::HashMap::new()));
+    static NOTES_CLIENT: once_cell::sync::Lazy<reqwest::Client> = once_cell::sync::Lazy::new(|| {
+        reqwest::Client::builder()
+            .user_agent(concat!("Cubirium-Updater/", env!("CARGO_PKG_VERSION")))
+            .timeout(Duration::from_secs(8))
+            .build()
+            .unwrap_or_default()
+    });
+
+    let raw_ver = q
+        .version
+        .as_deref()
+        .unwrap_or(APP_VERSION)
+        .trim()
+        .trim_start_matches('v')
+        .to_string();
+    let ver = if raw_ver.is_empty()
+        || raw_ver.len() > 32
+        || !raw_ver
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '+'))
+    {
+        APP_VERSION.to_string()
+    } else {
+        raw_ver
+    };
+
+    if let Some((ts, cached)) = NOTES_CACHE.read().await.get(&ver) {
+        if ts.elapsed() < Duration::from_secs(600) {
+            return Json(cached.clone());
+        }
+    }
+
+    let url = format!(
+        "https://api.github.com/repos/Gabriel-Jagueneau/Cubirium/releases/tags/v{}",
+        ver
+    );
+    match NOTES_CLIENT.get(&url).send().await {
+        Ok(resp) if resp.status().is_success() => {
+            if let Ok(rel) = resp.json::<Value>().await {
+                let body = rel["body"].as_str().unwrap_or("").trim().to_string();
+                let payload = json!({
+                    "success": true,
+                    "version": ver,
+                    "releaseName": rel["name"].as_str().unwrap_or(&format!("Cubirium v{}", ver)),
+                    "releaseNotes": body,
+                    "releaseUrl": rel["html_url"].as_str().unwrap_or(""),
+                    "publishedAt": rel["published_at"].as_str().unwrap_or(""),
+                });
+                let mut guard = NOTES_CACHE.write().await;
+                if guard.len() >= 16 {
+                    guard.clear();
+                }
+                guard.insert(ver, (std::time::Instant::now(), payload.clone()));
+                return Json(payload);
+            }
+        }
+        Ok(resp) => {
+            return Json(json!({
+                "success": false,
+                "version": ver,
+                "error": format!("Notes de version introuvables sur GitHub (HTTP {}).", resp.status().as_u16()),
+            }));
+        }
+        Err(_) => {
+            return Json(json!({
+                "success": false,
+                "version": ver,
+                "error": "Impossible de récupérer les notes de version depuis GitHub. Vérifiez votre connexion internet.",
+            }));
+        }
+    }
+
+    Json(json!({
+        "success": false,
+        "version": ver,
+        "error": "Réponse invalide de GitHub.",
+    }))
 }
 
 async fn get_check_update() -> Json<Value> {
