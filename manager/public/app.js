@@ -14354,3 +14354,91 @@ if (new URLSearchParams(window.location.search).get('view') === 'uninstall') {
   } catch (_) { }
 }
 
+// Indicateur de scrollbar overlay ultra-fin (3px, sans fond, 0px réservé) sur macOS
+(function initUltraThinOverlayScrollbar() {
+  if (!document.body || !document.body.classList.contains('platform-macos')) return;
+
+  const thumb = document.createElement('div');
+  thumb.className = 'mac-overlay-scrollbar-thumb';
+  thumb.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(thumb);
+
+  let hideTimer = null;
+  let activeEl = null;
+  let rafId = 0;
+
+  function findScrollableParent(node) {
+    let cur = node instanceof Element ? node : null;
+    while (cur && cur !== document.body && cur !== document.documentElement) {
+      if (cur.scrollHeight > cur.clientHeight + 2) {
+        const oy = getComputedStyle(cur).overflowY;
+        if (oy === 'auto' || oy === 'scroll' || oy === 'overlay') {
+          return cur;
+        }
+      }
+      cur = cur.parentElement;
+    }
+    return null;
+  }
+
+  function updateThumb(el, keepVisible) {
+    if (!el || !el.isConnected || el.scrollHeight <= el.clientHeight + 2) {
+      thumb.classList.remove('visible');
+      return;
+    }
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) {
+      thumb.classList.remove('visible');
+      return;
+    }
+    const inset = 4;
+    const trackH = Math.max(20, rect.height - inset * 2);
+    const ratio = el.clientHeight / el.scrollHeight;
+    const thumbH = Math.min(trackH, Math.max(24, Math.round(trackH * ratio)));
+    const maxScroll = Math.max(1, el.scrollHeight - el.clientHeight);
+    const progress = Math.min(1, Math.max(0, el.scrollTop / maxScroll));
+    const top = Math.round(rect.top + inset + progress * (trackH - thumbH));
+    const left = Math.round(rect.right - 6);
+
+    thumb.style.height = `${thumbH}px`;
+    thumb.style.transform = `translate3d(${left}px, ${top}px, 0)`;
+
+    if (keepVisible) {
+      thumb.classList.add('visible');
+      if (hideTimer) clearTimeout(hideTimer);
+      hideTimer = setTimeout(() => {
+        thumb.classList.remove('visible');
+      }, 850);
+    }
+  }
+
+  function scheduleUpdate(el, keepVisible) {
+    activeEl = el;
+    if (rafId) cancelAnimationFrame(rafId);
+    rafId = requestAnimationFrame(() => {
+      rafId = 0;
+      updateThumb(activeEl, keepVisible);
+    });
+  }
+
+  document.addEventListener('scroll', (e) => {
+    const target = e.target;
+    if (!(target instanceof Element)) return;
+    if (target.scrollHeight <= target.clientHeight + 2) return;
+    scheduleUpdate(target, true);
+  }, { capture: true, passive: true });
+
+  document.addEventListener('pointerover', (e) => {
+    const scrollable = findScrollableParent(e.target);
+    if (scrollable && scrollable !== activeEl) {
+      scheduleUpdate(scrollable, true);
+    }
+  }, { passive: true });
+
+  window.addEventListener('resize', () => {
+    if (activeEl && thumb.classList.contains('visible')) {
+      scheduleUpdate(activeEl, true);
+    }
+  }, { passive: true });
+})();
+
