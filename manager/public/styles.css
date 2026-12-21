@@ -1361,8 +1361,8 @@ body.welcome-standalone-window .app-titlebar {
   max-width: 78%;
   max-height: 78%;
   object-fit: contain;
-  filter: grayscale(100%) brightness(0.5);
-  opacity: 0.03;
+  filter: grayscale(100%) brightness(0.7);
+  opacity: 0.04;
   pointer-events: none;
 }
 
