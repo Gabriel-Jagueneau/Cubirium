@@ -10218,8 +10218,42 @@ function switchLegalTab(tab, btn) {
 }
 window.switchLegalTab = switchLegalTab;
 
+let cachedAppVersion = (document.body && document.body.dataset && document.body.dataset.appVersion) || '';
+
+function getAppVersion() {
+  return cachedAppVersion || (document.body && document.body.dataset && document.body.dataset.appVersion) || '';
+}
+
+function applyAppVersionLabels(ver) {
+  if (!ver) return;
+  cachedAppVersion = ver;
+  document.querySelectorAll('[data-app-version]').forEach(el => {
+    if (el.tagName === 'BODY') return;
+    el.textContent = `v${ver}`;
+  });
+}
+
+async function syncAppVersionLabels() {
+  const current = getAppVersion();
+  if (current) {
+    applyAppVersionLabels(current);
+  }
+  try {
+    const res = await fetch('/api/app/version');
+    if (res.ok) {
+      const data = await res.json();
+      if (data && data.version) applyAppVersionLabels(data.version);
+    }
+  } catch (_) { }
+}
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', () => syncAppVersionLabels());
+} else {
+  syncAppVersionLabels();
+}
+
 function showCurrentUpdateNotes() {
-  const version = (typeof APP_VERSION !== 'undefined' ? APP_VERSION : '2.0.1');
+  const version = getAppVersion() || '—';
   const summary = {
     version: version,
     releaseName: `Cubirium v${version}`,
@@ -10389,18 +10423,8 @@ async function openAppSettingsModal() {
       applySettingsState(initialSettingsState);
     }
 
-    // Charger la version actuelle de l'application
-    const versionTag = document.getElementById('settingsCurrentVersionTag');
-    if (versionTag) {
-      fetch('/api/app/check-update')
-        .then(r => r.json())
-        .then(vData => {
-          if (vData && vData.currentVersion) {
-            versionTag.textContent = `v${vData.currentVersion}`;
-          }
-        })
-        .catch(() => { });
-    }
+    // Synchroniser la version installée depuis les données internes du binaire
+    syncAppVersionLabels();
   } catch (err) {
     console.warn('Erreur chargement paramètres:', err);
   }

@@ -279,7 +279,7 @@ function renderError(container, message, isRateLimit = false) {
  */
 function updateHeaderVersions(latestRelease) {
   if (!latestRelease) return;
-  const version = latestRelease.tag_name || "v2.0.1";
+  const version = latestRelease.tag_name || "";
 
   const navBadge = document.getElementById("nav-version-badge");
   const heroBadge = document.getElementById("hero-badge-text");

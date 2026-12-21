@@ -39,8 +39,18 @@ fi
 # Création du fichier standard PkgInfo
 echo -n "APPL????" > "$PROJECT_ROOT/Cubirium.app/Contents/PkgInfo"
 
-# Mise à jour automatique de Info.plist avec la version de Cargo.toml
-APP_VERSION=$(grep -m1 '^version' "$PROJECT_ROOT/src-tauri/Cargo.toml" | sed -E 's/.*"([^"]+)".*/\1/' || echo "2.0.1")
+# Mise à jour automatique de Info.plist avec la version de Cargo.toml (source unique de vérité)
+APP_VERSION=$(grep -m1 '^version' "$PROJECT_ROOT/src-tauri/Cargo.toml" | sed -E 's/.*"([^"]+)".*/\1/')
+if [ -z "$APP_VERSION" ]; then
+  echo "Erreur: impossible de lire la version dans src-tauri/Cargo.toml" >&2
+  exit 1
+fi
+TAURI_VERSION=$(node -e "console.log(JSON.parse(require('fs').readFileSync('$PROJECT_ROOT/src-tauri/tauri.conf.json','utf8')).version)")
+PKG_VERSION=$(node -e "console.log(JSON.parse(require('fs').readFileSync('$PROJECT_ROOT/package.json','utf8')).version)")
+if [ "$APP_VERSION" != "$TAURI_VERSION" ] || [ "$APP_VERSION" != "$PKG_VERSION" ]; then
+  echo "Erreur: versions désynchronisées (Cargo.toml=$APP_VERSION, tauri.conf.json=$TAURI_VERSION, package.json=$PKG_VERSION). Lancez npm run version:set -- $APP_VERSION" >&2
+  exit 1
+fi
 PLIST_FILE="$PROJECT_ROOT/Cubirium.app/Contents/Info.plist"
 if [ -f "$PROJECT_ROOT/src-tauri/Info.plist" ]; then
   cp "$PROJECT_ROOT/src-tauri/Info.plist" "$PLIST_FILE"

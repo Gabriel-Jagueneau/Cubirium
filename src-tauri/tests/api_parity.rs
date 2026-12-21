@@ -62,7 +62,7 @@ async fn test_api_parity_and_security() {
         .unwrap();
     assert_eq!(no_cookie_post.status().as_u16(), 401);
 
-    // 2c. Security: GET / issues HttpOnly session cookie + CSP header
+    // 2c. Security: GET / issues HttpOnly session cookie + CSP header + injects APP_VERSION
     let root_resp = client.get(format!("{}/", base)).send().await.unwrap();
     assert_eq!(root_resp.status().as_u16(), 200);
     assert!(root_resp.headers().get("content-security-policy").is_some());
@@ -71,6 +71,16 @@ async fn test_api_parity_and_security() {
         .get_all("set-cookie")
         .iter()
         .any(|v| v.to_str().unwrap_or("").starts_with("cubirium_session=")));
+    let root_html = root_resp.text().await.unwrap();
+    let expected_ver = env!("CARGO_PKG_VERSION");
+    assert!(root_html.contains(&format!("data-app-version=\"{}\"", expected_ver)));
+    assert!(!root_html.contains("__APP_VERSION__"));
+
+    // 2d. Single source of truth: GET /api/app/version
+    let ver_resp = client.get(format!("{}/api/app/version", base)).send().await.unwrap();
+    assert_eq!(ver_resp.status().as_u16(), 200);
+    let ver_json: Value = ver_resp.json().await.unwrap();
+    assert_eq!(ver_json["version"], expected_ver);
 
     // 3. GET /api/status
     let st_resp = client.get(format!("{}/api/status", base)).send().await.unwrap();

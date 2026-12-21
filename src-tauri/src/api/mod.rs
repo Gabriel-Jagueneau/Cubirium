@@ -201,6 +201,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/app/minimize-window", post(post_minimize_window))
         .route("/api/app/toggle-maximize", post(post_toggle_maximize))
         .route("/api/app/close-window", post(post_close_window))
+        .route("/api/app/version", get(get_app_version))
         .route("/api/app/check-update", get(get_check_update))
         .route("/api/app/update-summary", get(get_update_summary))
         .route("/api/app/apply-update", post(post_apply_update))
@@ -461,6 +462,10 @@ async fn post_close_window(
         }
     }
     Json(json!({ "success": true }))
+}
+
+async fn get_app_version() -> Json<Value> {
+    Json(json!({ "version": APP_VERSION }))
 }
 
 async fn get_check_update() -> Json<Value> {
@@ -3163,7 +3168,22 @@ async fn fallback_handler(State(state): State<AppState>, req: Request) -> Respon
 
     match tokio::fs::read(&canon_file).await {
         Ok(raw) => {
-            let bytes = axum::body::Bytes::from(raw);
+            let is_html = canon_file
+                .extension()
+                .and_then(|s| s.to_str())
+                .map(|s| s.eq_ignore_ascii_case("html"))
+                .unwrap_or(false);
+            let bytes = if is_html {
+                let html = String::from_utf8_lossy(&raw).replace("__APP_VERSION__", APP_VERSION);
+                let replaced = if html.contains("<body>") {
+                    html.replacen("<body>", &format!("<body data-app-version=\"{}\">", APP_VERSION), 1)
+                } else {
+                    html.replacen("<body ", &format!("<body data-app-version=\"{}\" ", APP_VERSION), 1)
+                };
+                axum::body::Bytes::from(replaced.into_bytes())
+            } else {
+                axum::body::Bytes::from(raw)
+            };
             if flen <= 2 * 1024 * 1024 {
                 if let Ok(mut guard) = static_file_cache().write() {
                     if guard.len() >= 64 {

@@ -10,6 +10,7 @@
     "sync:app": "cp src-tauri/target/release/cubirium /Applications/Cubirium.app/Contents/MacOS/Cubirium && rm -rf /Applications/Cubirium.app/Contents/Resources/bin /Applications/Cubirium.app/Contents/Resources/manager/src && mkdir -p /Applications/Cubirium.app/Contents/Resources/manager/public && cp -R manager/public/* /Applications/Cubirium.app/Contents/Resources/manager/public/ && cp src-tauri/icons/icon.icns /Applications/Cubirium.app/Contents/Resources/AppIcon.icns && codesign --force --deep --sign - /Applications/Cubirium.app 2>/dev/null || true",
     "package:pkg": "bash scripts/build-pkg.sh",
     "package:mac": "bash scripts/build-pkg.sh",
+    "version:set": "node scripts/set-version.js",
     "site:preview": "npx -y serve website -l 5000"
   }
 }
