@@ -30,7 +30,8 @@ const MAX_TRACKED_IPS = 5000;
 const STATS_RETENTION_MS = 30 * 86400000;
 const DOMAIN_KEEP_DAYS = 30;
 const ADMIN_COOKIE_NAME = "cubirium_admin";
-const ADMIN_SESSION_TTL_MS = 7 * 86400000;
+const ADMIN_SESSION_TTL_MS = 2 * 60 * 60 * 1000;
+const ADMIN_TAB_LEAVE_GRACE_MS = 10000;
 
 let activeUpgradeSockets = 0;
 const recentUdpPeers = new Map();
@@ -63,6 +64,21 @@ function loadOrCreateAdminSecret() {
 
 const ADMIN_SECRET = loadOrCreateAdminSecret();
 const ADMIN_SESSIONS = new Map(); // token -> expiresAt
+const ADMIN_LEAVE_TIMERS = new Map(); // token -> Timeout
+
+function cancelAdminLeaveTimer(tok) {
+  const t = ADMIN_LEAVE_TIMERS.get(tok);
+  if (t) {
+    clearTimeout(t);
+    ADMIN_LEAVE_TIMERS.delete(tok);
+  }
+}
+
+function deleteAdminSession(tok) {
+  if (!tok) return;
+  cancelAdminLeaveTimer(tok);
+  ADMIN_SESSIONS.delete(tok);
+}
 
 function timingSafeEqualStr(a, b) {
   try {
@@ -99,8 +115,12 @@ function isAdminAuthorized(req) {
   const sess = cookies[ADMIN_COOKIE_NAME];
   if (sess && ADMIN_SESSIONS.has(sess)) {
     const exp = ADMIN_SESSIONS.get(sess);
-    if (exp > Date.now()) return true;
-    ADMIN_SESSIONS.delete(sess);
+    if (exp > Date.now()) {
+      cancelAdminLeaveTimer(sess);
+      ADMIN_SESSIONS.set(sess, Date.now() + ADMIN_SESSION_TTL_MS);
+      return true;
+    }
+    deleteAdminSession(sess);
   }
   return false;
 }
@@ -302,7 +322,7 @@ setInterval(() => {
     if (now - rec.start > 86400000) dailyNewClaimsByIp.delete(k);
   }
   for (const [tok, exp] of ADMIN_SESSIONS.entries()) {
-    if (exp <= now) ADMIN_SESSIONS.delete(tok);
+    if (exp <= now) deleteAdminSession(tok);
   }
 }, 30000).unref();
 
@@ -1200,6 +1220,7 @@ function show(name) {
 async function api(url, opts) {
   const res = await fetch(url, Object.assign({ headers: { 'Content-Type': 'application/json' } }, opts));
   if (res.status === 401) {
+    try { sessionStorage.removeItem('cubirium_admin_tab'); } catch (_) {}
     show('login');
     if (autoTimer) { clearInterval(autoTimer); autoTimer = null; }
     return null;
@@ -1366,6 +1387,7 @@ document.getElementById('loginForm').addEventListener('submit', async (e) => {
   }
   err.classList.remove('show');
   document.getElementById('tokenInput').value = '';
+  try { sessionStorage.setItem('cubirium_admin_tab', '1'); } catch (_) {}
   load(false);
 });
 
@@ -1373,12 +1395,31 @@ document.getElementById('searchBox').addEventListener('input', render);
 document.getElementById('btnRefresh').addEventListener('click', () => load(false));
 document.getElementById('btnLogout').addEventListener('click', async () => {
   if (autoTimer) { clearInterval(autoTimer); autoTimer = null; }
+  try { sessionStorage.removeItem('cubirium_admin_tab'); } catch (_) {}
   await fetch('/api/admin/logout', { method: 'POST' });
   stateData = null;
   show('login');
 });
 
-load(false);
+window.addEventListener('pagehide', (ev) => {
+  if (ev.persisted) return;
+  try {
+    if (sessionStorage.getItem('cubirium_admin_tab') === '1' && navigator.sendBeacon) {
+      navigator.sendBeacon('/api/admin/tab-leave');
+    }
+  } catch (_) {}
+});
+
+(async function bootAdminSession() {
+  let hasTabSession = false;
+  try { hasTabSession = sessionStorage.getItem('cubirium_admin_tab') === '1'; } catch (_) {}
+  if (!hasTabSession) {
+    await fetch('/api/admin/logout', { method: 'POST' }).catch(() => {});
+    show('login');
+    return;
+  }
+  load(false);
+})();
 </script>
 </body>
 </html>`;
@@ -1457,13 +1498,28 @@ const httpServer = http.createServer(async (req, res) => {
       res,
       200,
       { success: true },
-      { "Set-Cookie": `${ADMIN_COOKIE_NAME}=${encodeURIComponent(sessTok)}; HttpOnly; SameSite=Strict;${req.headers["x-forwarded-proto"] === "https" ? " Secure;" : ""} Path=/; Max-Age=${Math.floor(ADMIN_SESSION_TTL_MS / 1000)}` }
+      { "Set-Cookie": `${ADMIN_COOKIE_NAME}=${encodeURIComponent(sessTok)}; HttpOnly; SameSite=Strict;${req.headers["x-forwarded-proto"] === "https" ? " Secure;" : ""} Path=/` }
     );
+  }
+
+  if (pathname === "/api/admin/tab-leave" && req.method === "POST") {
+    const cookies = parseCookies(req);
+    const sess = cookies[ADMIN_COOKIE_NAME];
+    if (sess && ADMIN_SESSIONS.has(sess)) {
+      cancelAdminLeaveTimer(sess);
+      const t = setTimeout(() => {
+        ADMIN_LEAVE_TIMERS.delete(sess);
+        ADMIN_SESSIONS.delete(sess);
+      }, ADMIN_TAB_LEAVE_GRACE_MS);
+      if (typeof t.unref === "function") t.unref();
+      ADMIN_LEAVE_TIMERS.set(sess, t);
+    }
+    return sendJson(res, 200, { ok: true });
   }
 
   if (pathname === "/api/admin/logout" && req.method === "POST") {
     const cookies = parseCookies(req);
-    if (cookies[ADMIN_COOKIE_NAME]) ADMIN_SESSIONS.delete(cookies[ADMIN_COOKIE_NAME]);
+    if (cookies[ADMIN_COOKIE_NAME]) deleteAdminSession(cookies[ADMIN_COOKIE_NAME]);
     return sendJson(
       res,
       200,
