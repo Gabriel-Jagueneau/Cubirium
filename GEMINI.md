@@ -24,7 +24,8 @@ Ce document recense les règles d'architecture technique, d'ergonomie et de conc
   * **Priorité absolue** : toute fonctionnalité, correctif ou refonte UI/backend doit être fonctionnel sur **macOS et Windows** avant toute autre considération.
   * Vérifier systématiquement les deux plateformes : branches Rust `#[cfg(target_os = "macos")]` / `#[cfg(target_os = "windows")]`, `std::path::Path` (pas de `/` codé en dur ni de shell Unix-only sans équivalent Windows), compatibilité WebView **WKWebView (macOS)** et **WebView2/Chromium (Windows)**, et libellés de raccourcis adaptés (`Cmd`/`Option` vs `Ctrl`/`Alt`).
 * **Synchronisation et redémarrage automatique de l'app locale** :
-  * Après chaque modification de l'application Cubirium (Rust `src-tauri/` ou frontend `manager/public/`), recompiler si nécessaire (`cargo build --release`), synchroniser dans `/Applications/Cubirium.app` (`npm run sync:app`), puis quitter et relancer `/Applications/Cubirium.app` (sauf si un serveur Minecraft est actuellement en cours d'exécution) afin que l'utilisateur voie immédiatement les changements.
+  * **Ne jamais synchroniser, écraser ni relancer `/Applications/Cubirium.app`** : ce bundle est réservé aux tests de désinstallation et d'auto-updater.
+  * Après chaque modification de l'application Cubirium (Rust `src-tauri/` ou frontend `manager/public/`), recompiler si nécessaire (`cargo build --release`), synchroniser uniquement le bundle local du dépôt (`app/Cubirium.app`), puis quitter et relancer `app/Cubirium.app` (sauf si un serveur Minecraft est actuellement en cours d'exécution).
 * **Release uniquement sur demande explicite** :
   * Ne jamais incrémenter le numéro de version, créer un tag Git, publier une GitHub Release ni regénérer `dist/` (macOS + Windows) tant que l'utilisateur ne demande pas explicitement de faire une release.
 * **Validation et tests systématiques (Windows & macOS)** :
