@@ -1,6 +1,6 @@
 [package]
 name = "cubirium"
-version = "2.1.0"
+version = "2.1.1"
 description = "Cubirium - Gestionnaire local de serveurs Minecraft avec tunnel public"
 authors = ["Gabriel Jagueneau"]
 edition = "2021"
