@@ -979,6 +979,58 @@ pub fn open_official_minecraft_launcher() -> Result<(), String> {
     }
 }
 
+/// Désactive l'écran d'accueil d'accessibilité (Narrator) dans l'instance isolée
+/// sans écraser les autres réglages du joueur dans `options.txt`.
+fn ensure_client_options_no_narrator(instance_dir: &Path) {
+    let options_path = instance_dir.join("options.txt");
+    let raw = fs::read_to_string(&options_path).unwrap_or_default();
+    let eol = if raw.contains("\r\n") { "\r\n" } else { "\n" };
+
+    let mut has_onboard = false;
+    let mut has_narrator = false;
+    let mut changed = !options_path.exists();
+    let mut lines: Vec<String> = Vec::new();
+
+    for line in raw.lines() {
+        if let Some((k, v)) = line.split_once(':') {
+            match k.trim() {
+                "onboardAccessibility" => {
+                    has_onboard = true;
+                    if v.trim() != "false" {
+                        lines.push("onboardAccessibility:false".to_string());
+                        changed = true;
+                    } else {
+                        lines.push(line.to_string());
+                    }
+                    continue;
+                }
+                "narrator" => {
+                    has_narrator = true;
+                    lines.push(line.to_string());
+                    continue;
+                }
+                _ => {}
+            }
+        }
+        lines.push(line.to_string());
+    }
+
+    if !has_onboard {
+        lines.push("onboardAccessibility:false".to_string());
+        changed = true;
+    }
+    if !has_narrator {
+        lines.push("narrator:0".to_string());
+        changed = true;
+    }
+
+    if changed {
+        let mut content = lines.join(eol);
+        content.push_str(eol);
+        let _ = fs::write(&options_path, content);
+    }
+}
+
 /// Prépare une instance client isolée (CurseForge-style) pour le monde donné,
 /// synchronise les mods, pré-remplit `servers.dat`, enregistre le profil dans le Launcher officiel,
 /// et lance le Launcher Minecraft.
@@ -1005,6 +1057,9 @@ pub async fn prepare_and_launch_minecraft_client(
         .join(sanitize_profile_key(world_id));
     fs::create_dir_all(&instance_dir)
         .map_err(|e| format!("Impossible de créer l'instance client : {}", e))?;
+
+    // Désactiver l'écran d'accessibilité / Narrator au premier lancement de l'instance isolée
+    ensure_client_options_no_narrator(&instance_dir);
 
     // 1. Synchroniser les mods (serveur + mods client exclus)
     let mods_synced = sync_client_instance_mods(world_path, &instance_dir)?;
