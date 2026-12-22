@@ -988,6 +988,7 @@ fn ensure_client_options_no_narrator(instance_dir: &Path) {
 
     let mut has_onboard = false;
     let mut has_narrator = false;
+    let mut has_hotkey = false;
     let mut changed = !options_path.exists();
     let mut lines: Vec<String> = Vec::new();
 
@@ -1009,6 +1010,11 @@ fn ensure_client_options_no_narrator(instance_dir: &Path) {
                     lines.push(line.to_string());
                     continue;
                 }
+                "narratorHotkey" => {
+                    has_hotkey = true;
+                    lines.push(line.to_string());
+                    continue;
+                }
                 _ => {}
             }
         }
@@ -1021,6 +1027,10 @@ fn ensure_client_options_no_narrator(instance_dir: &Path) {
     }
     if !has_narrator {
         lines.push("narrator:0".to_string());
+        changed = true;
+    }
+    if !has_hotkey {
+        lines.push("narratorHotkey:false".to_string());
         changed = true;
     }
 
